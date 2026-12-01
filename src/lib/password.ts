@@ -105,3 +105,100 @@ export function generatePin(length: number): string {
   for (let i = 0; i < length; i += 1) out += String(randomInt(10))
   return out
 }
+
+/** The URL-safe alphabet Nano ID uses by default. */
+export const NANOID_ALPHABET = 'useandom-26T198340PX75pxJACKVERYMINDBUSHWOLF_GQZbfghjklqvwyzrict'
+
+/** A Nano ID: `size` unbiased picks from `alphabet`. */
+export function generateNanoId(size = 21, alphabet = NANOID_ALPHABET): string {
+  const chars = [...new Set(alphabet)]
+  if (chars.length < 2) throw new Error('The alphabet needs at least two different characters.')
+  if (chars.length > 65536) throw new Error('The alphabet is too long.')
+  const n = Math.max(1, Math.floor(size))
+  let out = ''
+  for (let i = 0; i < n; i += 1) out += chars[randomInt(chars.length)]
+  return out
+}
+
+/**
+ * How many ids can be made before there is a 1% chance that two match:
+ * the birthday bound n ≈ sqrt(2 · N · ln(1 / (1 − p))) for N possible ids.
+ */
+export function nanoIdSafeCount(size: number, alphabetSize: number, probability = 0.01): number {
+  if (alphabetSize < 2 || size < 1) return 0
+  const lnSpace = size * Math.log(alphabetSize)
+  const lnCount = 0.5 * (Math.log(2) + lnSpace + Math.log(-Math.log(1 - probability)))
+  return Math.exp(lnCount)
+}
+
+function uuidFromBytes(bytes: Uint8Array): string {
+  const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
+
+/** UUID v7 (RFC 9562): a 48-bit Unix millisecond time, then 74 random bits. Sorts by creation time. */
+export function generateUuidV7(time = Date.now(), random = crypto.getRandomValues(new Uint8Array(10))): string {
+  const bytes = new Uint8Array(16)
+  let ms = Math.max(0, Math.floor(time))
+  for (let i = 5; i >= 0; i -= 1) {
+    bytes[i] = ms % 256
+    ms = Math.floor(ms / 256)
+  }
+  bytes.set(random.subarray(0, 10), 6)
+  bytes[6] = (bytes[6] & 0x0f) | 0x70
+  bytes[8] = (bytes[8] & 0x3f) | 0x80
+  return uuidFromBytes(bytes)
+}
+
+/** 100-nanosecond intervals between 1582-10-15 (the Gregorian epoch) and 1970-01-01. */
+const GREGORIAN_OFFSET = 0x01b21dd213814000n
+
+let v1Last = 0n
+
+/**
+ * UUID v1 (RFC 9562): a 60-bit count of 100 ns ticks since 1582, a 14-bit clock
+ * sequence, and a 48-bit node. The node is random with the multicast bit set, as
+ * the RFC asks when no real MAC address is used.
+ */
+export function generateUuidV1(
+  time = Date.now(),
+  random = crypto.getRandomValues(new Uint8Array(8)),
+  ticksWithinMs?: number,
+): string {
+  let ticks = BigInt(Math.floor(time)) * 10_000n + GREGORIAN_OFFSET
+  if (ticksWithinMs !== undefined) ticks += BigInt(ticksWithinMs)
+  else {
+    // Several ids in the same millisecond still get distinct, increasing timestamps.
+    if (ticks <= v1Last) ticks = v1Last + 1n
+    v1Last = ticks
+  }
+  const low = ticks & 0xffffffffn
+  const mid = (ticks >> 32n) & 0xffffn
+  const high = (ticks >> 48n) & 0x0fffn
+  const bytes = new Uint8Array(16)
+  const view = new DataView(bytes.buffer)
+  view.setUint32(0, Number(low))
+  view.setUint16(4, Number(mid))
+  view.setUint16(6, Number(high) | 0x1000)
+  bytes[8] = (random[0] & 0x3f) | 0x80
+  bytes[9] = random[1]
+  bytes.set(random.subarray(2, 8), 10)
+  bytes[10] |= 0x01
+  return uuidFromBytes(bytes)
+}
+
+/** Reads the creation time back out of a v1 or v7 UUID. */
+export function uuidTime(id: string): Date | null {
+  const hex = id.replace(/-/g, '').toLowerCase()
+  if (!/^[0-9a-f]{32}$/.test(hex)) return null
+  const version = hex[12]
+  if (version === '7') return new Date(parseInt(hex.slice(0, 12), 16))
+  if (version === '1') {
+    const ticks =
+      (BigInt(`0x${hex.slice(13, 16)}`) << 48n) |
+      (BigInt(`0x${hex.slice(8, 12)}`) << 32n) |
+      BigInt(`0x${hex.slice(0, 8)}`)
+    return new Date(Number((ticks - GREGORIAN_OFFSET) / 10_000n))
+  }
+  return null
+}

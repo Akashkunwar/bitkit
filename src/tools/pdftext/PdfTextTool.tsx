@@ -8,9 +8,9 @@ import { PdfPassword } from '../../components/PdfPassword'
 import { downloadNamed } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { destroyPdfJs, isPdfPasswordError, openPdfJs } from '../../lib/pdfJs'
-import { extractPdfText, NO_TEXT_LAYER, type ExtractOptions } from '../../lib/pdfText'
+import { blocksToStandaloneHtml, extractPdfText, NO_TEXT_LAYER, type ExtractOptions } from '../../lib/pdfText'
 import { buildDocx } from '../../lib/docx'
-import { blocksToMarkdown, blocksToText, countWords, type DocBlock } from '../../lib/docBlocks'
+import { blocksToMarkdown, blocksToText, countWords, documentTitle, type DocBlock } from '../../lib/docBlocks'
 
 type Result = { name: string; blocks: DocBlock[]; pages: string[] }
 
@@ -24,6 +24,7 @@ export default function PdfTextTool() {
   const [headings, setHeadings] = useState(true)
   const [pageBreaks, setPageBreaks] = useState(true)
   const [dropRunningHeads, setDropRunningHeads] = useState(true)
+  const [htmlSections, setHtmlSections] = useState(false)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -99,6 +100,15 @@ export default function PdfTextTool() {
     )
   }
 
+  const saveHtml = () => {
+    if (!result) return
+    const html = blocksToStandaloneHtml(result.blocks, {
+      title: documentTitle(result.blocks, baseName(result.name)),
+      sections: htmlSections && pageBreaks,
+    })
+    void downloadNamed(new Blob([html], { type: 'text/html;charset=utf-8' }), `${baseName(result.name)}.html`)
+  }
+
   const saveText = (kind: 'md' | 'txt') => {
     if (!result) return
     void downloadNamed(
@@ -110,7 +120,7 @@ export default function PdfTextTool() {
   return (
     <ToolLayout
       title="PDF to Word & text"
-      lede="Pull the text layer out of a PDF as .docx, Markdown, or plain text. The file never leaves this tab."
+      lede="Pull the text layer out of a PDF as .docx, Markdown, HTML, or plain text. The file never leaves this tab."
     >
       <DropZone
         accept="application/pdf,.pdf"
@@ -171,7 +181,19 @@ export default function PdfTextTool() {
                 <button type="button" className="btn" onClick={() => saveText('txt')}>
                   Download .txt
                 </button>
+                <button type="button" className="btn" onClick={saveHtml}>
+                  Download .html
+                </button>
               </div>
+              <label className="row">
+                <input
+                  type="checkbox"
+                  checked={htmlSections}
+                  disabled={!pageBreaks}
+                  onChange={(e) => setHtmlSections(e.target.checked)}
+                />
+                HTML: one section per PDF page (uses the page breaks kept above)
+              </label>
               <p className="hint">
                 A PDF stores glyphs at coordinates, not paragraphs, so this is a careful reconstruction of the words —
                 not a rebuild of the original Word file.

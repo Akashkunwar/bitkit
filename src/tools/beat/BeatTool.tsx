@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
+import { Segmented } from '../../components/Segmented'
+import { BinauralPanel } from './BinauralPanel'
+import { DtmfPanel } from './DtmfPanel'
+import { SweepPanel } from './SweepPanel'
+
+type Tab = 'metronome' | 'sweep' | 'binaural' | 'dtmf'
 
 export default function BeatTool() {
+  const [tab, setTab] = useState<Tab>('metronome')
   const [bpm, setBpm] = useState(100)
   const [playing, setPlaying] = useState(false)
   const [freq, setFreq] = useState(440)
@@ -94,54 +101,100 @@ export default function BeatTool() {
     if (average > 0) setBpm(Math.round(Math.min(240, Math.max(30, 60000 / average))))
   }
 
+  const switchTab = (next: Tab) => {
+    // Only one kind of sound at a time: leaving the metronome tab silences it.
+    if (next !== 'metronome') {
+      if (playing) {
+        setPlaying(false)
+        const ctx = clockRef.current
+        clockRef.current = null
+        if (ctx) void ctx.close()
+      }
+      if (tone.current) {
+        tone.current.osc.stop()
+        void tone.current.ctx.close()
+        tone.current = null
+        setToneOn(false)
+      }
+    }
+    setTab(next)
+  }
+
   return (
-    <ToolLayout title="Beat" lede="A metronome, a tap tempo, and a steady tone. Sound stays in this tab.">
-      <section className="panel">
-        <label className="field">
-          <span>Metronome — {bpm} bpm</span>
-          <input type="range" min={30} max={240} value={bpm} onChange={(event) => setBpm(Number(event.target.value))} />
-        </label>
-        <div className="row">
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              if (playing) {
-                setPlaying(false)
-                const ctx = clockRef.current
-                clockRef.current = null
-                if (ctx) void ctx.close()
-                return
-              }
-              if (!clockRef.current || clockRef.current.state === 'closed') {
-                clockRef.current = new AudioContext()
-              }
-              void clockRef.current.resume()
-              setPlaying(true)
-            }}
-          >
-            {playing ? 'Stop' : 'Start'}
-          </button>
-          <button type="button" className="btn" onClick={tap}>
-            Tap tempo
-          </button>
-        </div>
-      </section>
-      <section className="panel">
-        <label className="field">
-          <span>Tone — {freq} Hz</span>
-          <input
-            type="range"
-            min={80}
-            max={2000}
-            value={freq}
-            onChange={(event) => retune(Number(event.target.value))}
-          />
-        </label>
-        <button type="button" className="btn" onClick={() => void toggleTone()}>
-          {toneOn ? 'Stop tone' : 'Play tone'}
-        </button>
-      </section>
+    <ToolLayout
+      title="Beat"
+      lede="A metronome, tap tempo, steady tone, frequency sweeps, binaural beats and DTMF tones. Sound stays in this tab."
+    >
+      <Segmented
+        label="Tool"
+        value={tab}
+        onChange={switchTab}
+        options={[
+          { value: 'metronome', label: 'Metronome' },
+          { value: 'sweep', label: 'Sweep' },
+          { value: 'binaural', label: 'Binaural' },
+          { value: 'dtmf', label: 'DTMF' },
+        ]}
+      />
+      {tab === 'sweep' ? <SweepPanel /> : null}
+      {tab === 'binaural' ? <BinauralPanel /> : null}
+      {tab === 'dtmf' ? <DtmfPanel /> : null}
+      {tab === 'metronome' ? (
+        <>
+          <section className="panel">
+            <label className="field">
+              <span>Metronome — {bpm} bpm</span>
+              <input
+                type="range"
+                min={30}
+                max={240}
+                value={bpm}
+                onChange={(event) => setBpm(Number(event.target.value))}
+              />
+            </label>
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  if (playing) {
+                    setPlaying(false)
+                    const ctx = clockRef.current
+                    clockRef.current = null
+                    if (ctx) void ctx.close()
+                    return
+                  }
+                  if (!clockRef.current || clockRef.current.state === 'closed') {
+                    clockRef.current = new AudioContext()
+                  }
+                  void clockRef.current.resume()
+                  setPlaying(true)
+                }}
+              >
+                {playing ? 'Stop' : 'Start'}
+              </button>
+              <button type="button" className="btn" onClick={tap}>
+                Tap tempo
+              </button>
+            </div>
+          </section>
+          <section className="panel">
+            <label className="field">
+              <span>Tone — {freq} Hz</span>
+              <input
+                type="range"
+                min={80}
+                max={2000}
+                value={freq}
+                onChange={(event) => retune(Number(event.target.value))}
+              />
+            </label>
+            <button type="button" className="btn" onClick={() => void toggleTone()}>
+              {toneOn ? 'Stop tone' : 'Play tone'}
+            </button>
+          </section>
+        </>
+      ) : null}
     </ToolLayout>
   )
 }

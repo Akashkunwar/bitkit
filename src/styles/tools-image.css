@@ -1,0 +1,247 @@
+/* image batch: styles for the tools this batch added. */
+
+/* ---------- Photo filters (/photo-filters) ---------- */
+
+.flt-stage {
+  position: relative;
+  min-height: 16rem;
+  max-height: 36rem;
+}
+
+.flt-stage canvas {
+  max-height: 33rem;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.flt-badge {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.flt-sub,
+.sht-sub {
+  margin: 1.1rem 0 0.6rem;
+  font-size: 0.9rem;
+}
+
+.flt-files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.flt-files li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding-right: 0.15rem;
+}
+
+.flt-files li[data-current='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.flt-file-name {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+
+.flt-more {
+  margin-top: 1rem;
+  align-items: stretch;
+}
+
+.flt-more .dropzone {
+  flex: 1 1 16rem;
+}
+
+.flt-params {
+  margin-top: 0.25rem;
+}
+
+.flt-colors {
+  gap: 1rem;
+}
+
+.flt-toggle {
+  margin-bottom: var(--space-4);
+}
+
+.flt-stack {
+  list-style: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.flt-step {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: 0.35rem 0.5rem;
+  background: var(--bg-sunken);
+}
+
+.flt-step .flt-params {
+  padding: 0.5rem 0.25rem 0;
+}
+
+.flt-step-head {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.flt-step-name {
+  flex: 1 1 auto;
+  justify-content: flex-start;
+  text-align: left;
+  min-width: 0;
+}
+
+.flt-add {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.flt-add .field {
+  flex: 1 1 auto;
+}
+
+.flt-add .btn {
+  margin-bottom: var(--space-4);
+}
+
+.flt-zip {
+  margin-top: 0.5rem;
+}
+
+.flt-progress,
+.sht-progress {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* ---------- Color key (/remove-color) ---------- */
+
+.ck-stage {
+  min-height: 16rem;
+  max-height: 36rem;
+}
+
+.ck-stage[data-zoom='fit'] canvas {
+  max-height: 33rem;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+/* Zoomed: the canvas keeps its scaled width and the frame scrolls. */
+.ck-stage:not([data-zoom='fit']) {
+  place-items: start;
+}
+
+.ck-stage:not([data-zoom='fit']) canvas {
+  image-rendering: pixelated;
+}
+
+.ck-pickable {
+  cursor: crosshair;
+}
+
+.ck-meta {
+  margin-top: 0.6rem;
+  justify-content: space-between;
+}
+
+.ck-more,
+.sht-more {
+  margin-top: 1rem;
+}
+
+.ck-key {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: var(--space-4);
+}
+
+.ck-key .hint {
+  margin: 0.15rem 0 0;
+}
+
+.ck-swatch {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line-strong);
+}
+
+.ck-key-row {
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.ck-key-row .btn {
+  margin-bottom: var(--space-4);
+}
+
+.ck-check,
+.sht-check {
+  margin-bottom: 0.75rem;
+}
+
+/* ---------- Sprite & grid (/image-sheets) ---------- */
+
+.sht-stage {
+  min-height: 14rem;
+  max-height: 34rem;
+}
+
+.sht-stage canvas {
+  max-height: 31rem;
+  width: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.sht-pixelated {
+  image-rendering: pixelated;
+}
+
+/* Long checkbox labels wrap beside the box, not under it. */
+.flt-toggle,
+.ck-check,
+.sht-check {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.sht-stage + .toolbar {
+  margin-top: 1rem;
+}

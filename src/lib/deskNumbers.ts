@@ -200,6 +200,95 @@ export function describeNumbers(values: number[]): Stats {
   }
 }
 
+export type PercentileMethod = 'inc' | 'exc'
+
+/** Excel PERCENTILE.INC / PERCENTILE.EXC on ascending values; p from 0 to 1. */
+export function percentile(sorted: number[], p: number, method: PercentileMethod = 'inc'): number {
+  const n = sorted.length
+  if (!n) throw new Error('Enter at least one number.')
+  if (!(p >= 0 && p <= 1)) throw new Error('Percentiles run from 0 to 100.')
+  // 0-based fractional rank into the sorted list.
+  const rank = method === 'inc' ? p * (n - 1) : p * (n + 1) - 1
+  if (method === 'exc' && (rank < 0 || rank > n - 1)) {
+    throw new Error(
+      `The exclusive method needs P between ${formatQuantity(100 / (n + 1), 2)} and ${formatQuantity((100 * n) / (n + 1), 2)} for ${n} values.`,
+    )
+  }
+  const lo = Math.floor(rank)
+  const hi = Math.min(n - 1, lo + 1)
+  return sorted[lo] + (rank - lo) * (sorted[hi] - sorted[lo])
+}
+
+export function parsePercentiles(input: string): number[] {
+  const parts = input
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean)
+  if (!parts.length) throw new Error('List at least one percentile, such as 25 or P90.')
+  return parts.map((part) => {
+    const n = Number(part.replace(/^p/i, '').replace(/%$/, ''))
+    if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error(`“${part}” is not a percentile from 0 to 100.`)
+    return n
+  })
+}
+
+export type Spread = {
+  min: number
+  q1: number
+  median: number
+  q3: number
+  max: number
+  iqr: number
+  lowFence: number
+  highFence: number
+  outliers: number[]
+  mean: number
+  sstdev: number | null
+  pstdev: number
+  z: { value: number; z: number | null }[]
+}
+
+/** Five-number summary, 1.5 × IQR fences and z-scores (sample or population SD). */
+export function spreadOf(
+  values: number[],
+  method: PercentileMethod = 'inc',
+  sd: 'sample' | 'population' = 'sample',
+): Spread {
+  const sorted = [...values].sort((a, b) => a - b)
+  const stats = describeNumbers(values)
+  const q1 = percentile(sorted, 0.25, method)
+  const q3 = percentile(sorted, 0.75, method)
+  const iqr = q3 - q1
+  const lowFence = q1 - 1.5 * iqr
+  const highFence = q3 + 1.5 * iqr
+  const divisor = sd === 'sample' ? stats.sstdev : stats.pstdev
+  return {
+    min: stats.min,
+    q1,
+    median: percentile(sorted, 0.5, method),
+    q3,
+    max: stats.max,
+    iqr,
+    lowFence,
+    highFence,
+    outliers: sorted.filter((v) => v < lowFence || v > highFence),
+    mean: stats.mean,
+    sstdev: stats.sstdev,
+    pstdev: stats.pstdev,
+    z: values.map((value) => ({ value, z: divisor ? (value - stats.mean) / divisor : null })),
+  }
+}
+
+const METHOD_FIELD = {
+  id: 'method',
+  label: 'Method',
+  sample: 'inc',
+  options: [
+    { value: 'inc', label: 'Inclusive (PERCENTILE.INC)' },
+    { value: 'exc', label: 'Exclusive (PERCENTILE.EXC)' },
+  ],
+}
+
 function roots(
   a: number,
   b: number,
@@ -359,6 +448,73 @@ export const NUMBER_FORMULAS: Formula[] = [
         { label: 'Range', value: formatQuantity(stats.range) },
         { label: 'Stdev (sample)', value: stats.sstdev === null ? '—' : formatQuantity(stats.sstdev) },
         { label: 'Stdev (population)', value: formatQuantity(stats.pstdev) },
+      ]
+    },
+  },
+  {
+    id: 'percentile',
+    label: 'Percentiles',
+    hint: 'Any percentile of a list. Inclusive matches Excel PERCENTILE.INC; exclusive matches PERCENTILE.EXC.',
+    fields: [
+      { id: 'data', label: 'Numbers', area: true, sample: '12 15 17 20 22 25 28 31 35 40 48 90' },
+      { id: 'ps', label: 'Percentiles', sample: '10 25 50 75 90 95 99' },
+      METHOD_FIELD,
+    ],
+    run: (raw) => {
+      const sorted = parseNumberList(raw.data ?? '').sort((a, b) => a - b)
+      const method = raw.method === 'exc' ? 'exc' : 'inc'
+      return parsePercentiles(raw.ps ?? '').map((p) => {
+        try {
+          return { label: `P${formatQuantity(p, 2)}`, value: formatQuantity(percentile(sorted, p / 100, method)) }
+        } catch {
+          // The exclusive method has no value for very low or high P on short lists.
+          return { label: `P${formatQuantity(p, 2)}`, value: 'Out of range' }
+        }
+      })
+    },
+  },
+  {
+    id: 'quartiles',
+    label: 'Quartiles and outliers',
+    hint: 'Five-number summary, IQR, 1.5 × IQR outlier fences, and a z-score for each value.',
+    fields: [
+      { id: 'data', label: 'Numbers', area: true, sample: '12 15 17 20 22 25 28 31 35 40 48 90' },
+      METHOD_FIELD,
+      {
+        id: 'sd',
+        label: 'z-scores use',
+        sample: 'sample',
+        options: [
+          { value: 'sample', label: 'Sample SD (n − 1)' },
+          { value: 'population', label: 'Population SD (n)' },
+        ],
+      },
+    ],
+    run: (raw) => {
+      const values = parseNumberList(raw.data ?? '')
+      const s = spreadOf(
+        values,
+        raw.method === 'exc' ? 'exc' : 'inc',
+        raw.sd === 'population' ? 'population' : 'sample',
+      )
+      const z = s.z
+        .slice(0, 200)
+        .map((row) => `${formatQuantity(row.value)} → ${row.z == null ? '—' : formatQuantity(row.z, 3)}`)
+        .join('\n')
+      return [
+        { label: 'Min', value: formatQuantity(s.min) },
+        { label: 'Q1', value: formatQuantity(s.q1) },
+        { label: 'Median', value: formatQuantity(s.median) },
+        { label: 'Q3', value: formatQuantity(s.q3) },
+        { label: 'Max', value: formatQuantity(s.max) },
+        { label: 'IQR', value: formatQuantity(s.iqr) },
+        { label: 'Lower fence', value: formatQuantity(s.lowFence) },
+        { label: 'Upper fence', value: formatQuantity(s.highFence) },
+        { label: 'Outliers', value: s.outliers.length ? s.outliers.map((v) => formatQuantity(v)).join(', ') : 'None' },
+        { label: 'Mean', value: formatQuantity(s.mean) },
+        { label: 'SD (sample)', value: s.sstdev == null ? '—' : formatQuantity(s.sstdev) },
+        { label: 'SD (population)', value: formatQuantity(s.pstdev) },
+        { label: values.length > 200 ? 'z-scores (first 200)' : 'z-scores', value: z },
       ]
     },
   },

@@ -4,6 +4,12 @@ import { useCopied } from '../../lib/useCopied'
 import {
   bezierCss,
   boxShadowCss,
+  brutalCss,
+  buttonCss,
+  neumorphismCss,
+  neumorphismParts,
+  noiseCss,
+  textShadowCss,
   checkboxCss,
   clipCss,
   glassCss,
@@ -14,7 +20,13 @@ import {
   radiusCss,
   switchCss,
   triangleCss,
+  type BrutalOptions,
+  type ButtonOptions,
+  type ButtonVariant,
   type ClipShape,
+  type NeuShape,
+  type NoiseCssOptions,
+  type TextShadowPreset,
   type PatternKind,
   type TrianglePoint,
 } from '../../lib/cssStudio'
@@ -32,6 +44,11 @@ type Kind =
   | 'check'
   | 'glitch'
   | 'native'
+  | 'textshadow'
+  | 'neu'
+  | 'brutal'
+  | 'button'
+  | 'noise'
 
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'shadow', label: 'Box shadow' },
@@ -46,7 +63,15 @@ const KINDS: { value: Kind; label: string }[] = [
   { value: 'check', label: 'Checkbox' },
   { value: 'glitch', label: 'Text glitch' },
   { value: 'native', label: 'React Native shadow' },
+  { value: 'textshadow', label: 'Text shadow' },
+  { value: 'neu', label: 'Neumorphism' },
+  { value: 'brutal', label: 'Neo-brutalism' },
+  { value: 'button', label: 'Button' },
+  { value: 'noise', label: 'CSS noise' },
 ]
+
+const BTN_PREVIEW = 'css-btn-preview'
+const BRUTAL_PREVIEW = 'css-brutal-preview'
 
 export default function CssStudioTool() {
   const [kind, setKind] = useState<Kind>('shadow')
@@ -72,6 +97,45 @@ export default function CssStudioTool() {
   const [size, setSize] = useState(36)
   const [on, setOn] = useState(true)
   const [glitch, setGlitch] = useState('BitKit')
+  const [tsPreset, setTsPreset] = useState<TextShadowPreset>('long')
+  const [tsAccent, setTsAccent] = useState('#c9f150')
+  const [tsFill, setTsFill] = useState('#ffffff')
+  const [tsSize, setTsSize] = useState(8)
+  const [tsAngle, setTsAngle] = useState(45)
+  const [tsText, setTsText] = useState('Shadow')
+  const [neuShape, setNeuShape] = useState<NeuShape>('flat')
+  const [neuColor, setNeuColor] = useState('#e0e5ec')
+  const [neuSize, setNeuSize] = useState(180)
+  const [neuRadius, setNeuRadius] = useState(36)
+  const [neuDistance, setNeuDistance] = useState(16)
+  const [neuIntensity, setNeuIntensity] = useState(0.15)
+  const [neuBlur, setNeuBlur] = useState(32)
+  const [brutal, setBrutal] = useState<BrutalOptions>({
+    target: 'button',
+    border: 3,
+    offsetX: 6,
+    offsetY: 6,
+    radius: 6,
+    background: '#c9f150',
+    text: '#111111',
+    ink: '#111111',
+  })
+  const [button, setButton] = useState<ButtonOptions>({
+    variant: 'solid',
+    color: '#1c5e41',
+    text: '#ffffff',
+    padX: 20,
+    padY: 10,
+    radius: 10,
+    fontSize: 16,
+    fontWeight: 600,
+  })
+  const [noise, setNoise] = useState<NoiseCssOptions>({
+    baseFrequency: 0.8,
+    octaves: 3,
+    opacity: 0.35,
+    background: '#e8e4da',
+  })
   const { copied, copy } = useCopied()
 
   const css = useMemo(() => {
@@ -86,8 +150,81 @@ export default function CssStudioTool() {
     if (kind === 'switch') return switchCss(color, '#c8c2b8')
     if (kind === 'check') return checkboxCss(color)
     if (kind === 'native') return nativeShadow(x, y, blur, color, alpha)
+    if (kind === 'textshadow')
+      return `color: ${tsFill};\ntext-shadow: ${textShadowCss({ preset: tsPreset, color, accent: tsAccent, size: tsSize, angle: tsAngle })};`
+    if (kind === 'neu') {
+      try {
+        return neumorphismCss({
+          shape: neuShape,
+          color: neuColor,
+          size: neuSize,
+          radius: neuRadius,
+          distance: neuDistance,
+          intensity: neuIntensity,
+          blur: neuBlur,
+        })
+      } catch {
+        return '/* Use a hex color like #e0e5ec. */'
+      }
+    }
+    if (kind === 'brutal') return brutalCss(brutal)
+    if (kind === 'button') return buttonCss(button)
+    if (kind === 'noise') return noiseCss(noise)
     return glitchCss(color)
-  }, [kind, x, y, blur, spread, inset, color, tl, tr, br, bl, clip, x1, y1, x2, y2, alpha, pattern, gap, size, point])
+  }, [
+    kind,
+    x,
+    y,
+    blur,
+    spread,
+    inset,
+    color,
+    tl,
+    tr,
+    br,
+    bl,
+    clip,
+    x1,
+    y1,
+    x2,
+    y2,
+    alpha,
+    pattern,
+    gap,
+    size,
+    point,
+    tsPreset,
+    tsAccent,
+    tsFill,
+    tsSize,
+    tsAngle,
+    neuShape,
+    neuColor,
+    neuSize,
+    neuRadius,
+    neuDistance,
+    neuIntensity,
+    neuBlur,
+    brutal,
+    button,
+    noise,
+  ])
+
+  const neuPreview = useMemo(() => {
+    try {
+      return neumorphismParts({
+        shape: neuShape,
+        color: neuColor,
+        size: neuSize,
+        radius: neuRadius,
+        distance: neuDistance,
+        intensity: neuIntensity,
+        blur: neuBlur,
+      })
+    } catch {
+      return null
+    }
+  }, [neuShape, neuColor, neuSize, neuRadius, neuDistance, neuIntensity, neuBlur])
 
   const previewStyle = useMemo(() => {
     if (kind === 'shadow') return { boxShadow: boxShadowCss(x, y, blur, spread, color, inset) }
@@ -207,9 +344,281 @@ export default function CssStudioTool() {
               </select>
             </label>
           ) : null}
-          {kind !== 'radius' && kind !== 'bezier' ? (
+          {kind === 'textshadow' ? (
+            <>
+              <label className="field">
+                <span>Style</span>
+                <select
+                  className="text-input"
+                  value={tsPreset}
+                  onChange={(e) => {
+                    const next = e.target.value as TextShadowPreset
+                    setTsPreset(next)
+                    setTsSize(next === 'neon' ? 10 : next === 'outline' ? 2 : next === 'layered' ? 4 : 8)
+                    setTsFill(next === 'layered' ? '#161613' : '#ffffff')
+                  }}
+                >
+                  <option value="layered">Layered</option>
+                  <option value="long">Long / 3D</option>
+                  <option value="neon">Neon</option>
+                  <option value="outline">Outline</option>
+                </select>
+              </label>
+              <Slider
+                label={
+                  tsPreset === 'neon'
+                    ? 'Glow'
+                    : tsPreset === 'outline'
+                      ? 'Stroke'
+                      : tsPreset === 'long'
+                        ? 'Length'
+                        : 'Offset'
+                }
+                value={tsSize}
+                min={tsPreset === 'outline' ? 0.5 : 1}
+                max={tsPreset === 'long' ? 40 : 24}
+                step={tsPreset === 'outline' ? 0.5 : 1}
+                onChange={setTsSize}
+              />
+              {tsPreset === 'layered' || tsPreset === 'long' ? (
+                <Slider label="Angle" value={tsAngle} min={0} max={359} onChange={setTsAngle} />
+              ) : null}
+              {tsPreset === 'layered' ? (
+                <label className="field">
+                  <span>Second color</span>
+                  <input type="color" value={tsAccent} onChange={(e) => setTsAccent(e.target.value)} />
+                </label>
+              ) : null}
+              <label className="field">
+                <span>Text color</span>
+                <input type="color" value={tsFill} onChange={(e) => setTsFill(e.target.value)} />
+              </label>
+              <label className="field">
+                <span>Text</span>
+                <input className="text-input" value={tsText} onChange={(e) => setTsText(e.target.value)} />
+              </label>
+            </>
+          ) : null}
+          {kind === 'neu' ? (
+            <>
+              <label className="field">
+                <span>Shape</span>
+                <select
+                  className="text-input"
+                  value={neuShape}
+                  onChange={(e) => setNeuShape(e.target.value as NeuShape)}
+                >
+                  <option value="flat">Flat</option>
+                  <option value="concave">Concave</option>
+                  <option value="convex">Convex</option>
+                  <option value="pressed">Pressed</option>
+                </select>
+              </label>
+              <Slider label="Size" value={neuSize} min={60} max={260} onChange={setNeuSize} />
+              <Slider label="Radius" value={neuRadius} min={0} max={130} onChange={setNeuRadius} />
+              <Slider label="Distance" value={neuDistance} min={2} max={50} onChange={setNeuDistance} />
+              <Slider
+                label="Intensity"
+                value={neuIntensity}
+                min={0.01}
+                max={0.6}
+                step={0.01}
+                onChange={setNeuIntensity}
+              />
+              <Slider label="Blur" value={neuBlur} min={0} max={100} onChange={setNeuBlur} />
+              <label className="field">
+                <span>Surface color</span>
+                <input type="color" value={neuColor} onChange={(e) => setNeuColor(e.target.value)} />
+              </label>
+              <p className="hint">
+                Set the page behind it to the same color. Very dark or pure black surfaces cannot lighten.
+              </p>
+            </>
+          ) : null}
+          {kind === 'brutal' ? (
+            <>
+              <label className="field">
+                <span>Apply to</span>
+                <select
+                  className="text-input"
+                  value={brutal.target}
+                  onChange={(e) => setBrutal((b) => ({ ...b, target: e.target.value as BrutalOptions['target'] }))}
+                >
+                  <option value="button">Button</option>
+                  <option value="card">Card</option>
+                </select>
+              </label>
+              <Slider
+                label="Border"
+                value={brutal.border}
+                min={1}
+                max={8}
+                onChange={(v) => setBrutal((b) => ({ ...b, border: v }))}
+              />
+              <Slider
+                label="Shadow X"
+                value={brutal.offsetX}
+                min={-16}
+                max={16}
+                onChange={(v) => setBrutal((b) => ({ ...b, offsetX: v }))}
+              />
+              <Slider
+                label="Shadow Y"
+                value={brutal.offsetY}
+                min={-16}
+                max={16}
+                onChange={(v) => setBrutal((b) => ({ ...b, offsetY: v }))}
+              />
+              <Slider
+                label="Radius"
+                value={brutal.radius}
+                min={0}
+                max={32}
+                onChange={(v) => setBrutal((b) => ({ ...b, radius: v }))}
+              />
+              <div className="row">
+                <label className="field">
+                  <span>Fill</span>
+                  <input
+                    type="color"
+                    value={brutal.background}
+                    onChange={(e) => setBrutal((b) => ({ ...b, background: e.target.value }))}
+                  />
+                </label>
+                <label className="field">
+                  <span>Text</span>
+                  <input
+                    type="color"
+                    value={brutal.text}
+                    onChange={(e) => setBrutal((b) => ({ ...b, text: e.target.value }))}
+                  />
+                </label>
+                <label className="field">
+                  <span>Border and shadow</span>
+                  <input
+                    type="color"
+                    value={brutal.ink}
+                    onChange={(e) => setBrutal((b) => ({ ...b, ink: e.target.value }))}
+                  />
+                </label>
+              </div>
+            </>
+          ) : null}
+          {kind === 'button' ? (
+            <>
+              <label className="field">
+                <span>Variant</span>
+                <select
+                  className="text-input"
+                  value={button.variant}
+                  onChange={(e) => setButton((b) => ({ ...b, variant: e.target.value as ButtonVariant }))}
+                >
+                  <option value="solid">Solid</option>
+                  <option value="outline">Outline</option>
+                  <option value="soft">Soft</option>
+                  <option value="ghost">Ghost</option>
+                  <option value="brutal">Neo-brutal</option>
+                </select>
+              </label>
+              <Slider
+                label="Padding X"
+                value={button.padX}
+                min={4}
+                max={48}
+                onChange={(v) => setButton((b) => ({ ...b, padX: v }))}
+              />
+              <Slider
+                label="Padding Y"
+                value={button.padY}
+                min={2}
+                max={28}
+                onChange={(v) => setButton((b) => ({ ...b, padY: v }))}
+              />
+              <Slider
+                label="Radius"
+                value={button.radius}
+                min={0}
+                max={40}
+                onChange={(v) => setButton((b) => ({ ...b, radius: v }))}
+              />
+              <Slider
+                label="Font size"
+                value={button.fontSize}
+                min={11}
+                max={28}
+                onChange={(v) => setButton((b) => ({ ...b, fontSize: v }))}
+              />
+              <Slider
+                label="Font weight"
+                value={button.fontWeight}
+                min={300}
+                max={900}
+                step={100}
+                onChange={(v) => setButton((b) => ({ ...b, fontWeight: v }))}
+              />
+              <div className="row">
+                <label className="field">
+                  <span>Brand color</span>
+                  <input
+                    type="color"
+                    value={button.color}
+                    onChange={(e) => setButton((b) => ({ ...b, color: e.target.value }))}
+                  />
+                </label>
+                <label className="field">
+                  <span>Label color</span>
+                  <input
+                    type="color"
+                    value={button.text}
+                    onChange={(e) => setButton((b) => ({ ...b, text: e.target.value }))}
+                  />
+                </label>
+              </div>
+            </>
+          ) : null}
+          {kind === 'noise' ? (
+            <>
+              <Slider
+                label="Base frequency"
+                value={noise.baseFrequency}
+                min={0.05}
+                max={2}
+                step={0.05}
+                onChange={(v) => setNoise((n) => ({ ...n, baseFrequency: v }))}
+              />
+              <Slider
+                label="Octaves"
+                value={noise.octaves}
+                min={1}
+                max={8}
+                onChange={(v) => setNoise((n) => ({ ...n, octaves: v }))}
+              />
+              <Slider
+                label="Opacity"
+                value={noise.opacity}
+                min={0.02}
+                max={1}
+                step={0.01}
+                onChange={(v) => setNoise((n) => ({ ...n, opacity: v }))}
+              />
+              <label className="field">
+                <span>Background</span>
+                <input
+                  type="color"
+                  value={noise.background}
+                  onChange={(e) => setNoise((n) => ({ ...n, background: e.target.value }))}
+                />
+              </label>
+            </>
+          ) : null}
+          {kind !== 'radius' &&
+          kind !== 'bezier' &&
+          kind !== 'neu' &&
+          kind !== 'brutal' &&
+          kind !== 'button' &&
+          kind !== 'noise' ? (
             <label className="field">
-              <span>Color</span>
+              <span>{kind === 'textshadow' ? 'Shadow color' : 'Color'}</span>
               <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
             </label>
           ) : null}
@@ -219,7 +628,51 @@ export default function CssStudioTool() {
           </button>
         </section>
         <aside className="panel css-stage" data-kind={kind}>
-          {kind === 'pattern' ? <style>{`.css-card { ${css} }`}</style> : null}
+          {kind === 'pattern' || kind === 'noise' ? <style>{`.css-card { ${css} }`}</style> : null}
+          {kind === 'button' ? <style>{buttonCss(button, `.${BTN_PREVIEW}`)}</style> : null}
+          {kind === 'brutal' ? <style>{brutalCss(brutal, `.${BRUTAL_PREVIEW}`)}</style> : null}
+          {kind === 'textshadow' ? (
+            <p
+              className="css-text-preview"
+              style={{
+                color: tsFill,
+                textShadow: textShadowCss({ preset: tsPreset, color, accent: tsAccent, size: tsSize, angle: tsAngle }),
+              }}
+            >
+              {tsText || 'Shadow'}
+            </p>
+          ) : null}
+          {kind === 'neu' && neuPreview ? (
+            <div className="css-neu-stage" style={{ background: neuColor }}>
+              <div
+                style={{
+                  width: neuSize,
+                  height: neuSize,
+                  maxWidth: '100%',
+                  borderRadius: neuPreview.borderRadius,
+                  background: neuPreview.background,
+                  boxShadow: neuPreview.boxShadow,
+                }}
+              />
+            </div>
+          ) : null}
+          {kind === 'brutal' ? (
+            brutal.target === 'button' ? (
+              <button type="button" className={BRUTAL_PREVIEW}>
+                Press me
+              </button>
+            ) : (
+              <div className={`${BRUTAL_PREVIEW} css-brutal-card`}>
+                <strong>Card title</strong>
+                <span>Thick border, hard shadow.</span>
+              </div>
+            )
+          ) : null}
+          {kind === 'button' ? (
+            <button type="button" className={BTN_PREVIEW}>
+              Button
+            </button>
+          ) : null}
           {kind === 'loader' ? (
             <div className="css-loader" style={{ width: size, height: size, borderTopColor: color }} />
           ) : null}
@@ -283,7 +736,15 @@ export default function CssStudioTool() {
               }}
             />
           ) : null}
-          {kind !== 'loader' && kind !== 'switch' && kind !== 'check' && kind !== 'glitch' && kind !== 'triangle' ? (
+          {kind !== 'loader' &&
+          kind !== 'switch' &&
+          kind !== 'check' &&
+          kind !== 'glitch' &&
+          kind !== 'triangle' &&
+          kind !== 'textshadow' &&
+          kind !== 'neu' &&
+          kind !== 'brutal' &&
+          kind !== 'button' ? (
             <div className="css-card" style={previewStyle} data-move={kind === 'bezier' ? '1' : undefined} />
           ) : null}
         </aside>

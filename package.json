@@ -22,6 +22,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
+    "@cantoo/pdf-lib": "^2.11.1",
     "@fontsource-variable/inter": "^5.3.0",
     "@mediapipe/tasks-vision": "^1.0.1",
     "dexie": "^4.0.11",
@@ -69,7 +70,7 @@
     "vitest": "^3.2.4",
     "wrangler": "^4.123.0"
   },
-  "description": "195 privacy-first browser tools. Images, PDFs, documents, calculators, data, media, games, and code utilities that run entirely on your device.",
+  "description": "238 privacy-first browser tools. Images, PDFs, documents, calculators, data, media, games, and code utilities that run entirely on your device.",
   "license": "MIT",
   "engines": {
     "node": ">=20"

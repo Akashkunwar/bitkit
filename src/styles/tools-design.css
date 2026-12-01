@@ -1,0 +1,439 @@
+/* design batch: styles for the tools this batch added. */
+
+.dz-heading {
+  margin: var(--space-2) 0 0;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+/* ---------- Code to image ---------- */
+
+.ci-stage {
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  max-height: 70vh;
+}
+
+.ci-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto;
+}
+
+.ci-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.ci-swatch {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-xs);
+  border: 2px solid var(--line);
+  cursor: pointer;
+}
+
+.ci-swatch[aria-checked='true'] {
+  border-color: var(--ink);
+  box-shadow: var(--ring);
+}
+
+/* ---------- Image palette ---------- */
+
+.pal-image {
+  display: block;
+  max-width: 100%;
+  max-height: 18rem;
+  margin: 0 auto;
+  border-radius: var(--radius-sm);
+  object-fit: contain;
+}
+
+.pal-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--space-3);
+}
+
+.pal-card {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.pal-swatch {
+  height: 5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  cursor: pointer;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  padding: var(--space-1);
+}
+
+.pal-swatch:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+}
+
+.pal-share {
+  font-size: 0.75rem;
+  font-weight: 600;
+  background: var(--bg-elev);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+}
+
+.pal-value {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.pal-contrast {
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.pal-strip {
+  display: flex;
+  height: 1.5rem;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.pal-strip > span {
+  flex-basis: 0;
+  min-width: 2px;
+}
+
+/* ---------- Placeholders & textures ---------- */
+
+.tx-size {
+  flex: 1 1 7rem;
+}
+
+.tx-preview {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  overflow: auto;
+}
+
+.tx-preview img,
+.tx-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  height: auto;
+  object-fit: contain;
+}
+
+.tx-wall {
+  box-shadow: var(--shadow);
+}
+
+.tx-pattern {
+  height: 16rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- SVG optimizer ---------- */
+
+.svo-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.svo-figure {
+  margin: 0;
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.svo-view {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--space-2);
+  overflow: hidden;
+}
+
+.svo-view img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.svo-issues {
+  margin: 0;
+  padding-left: 1.2rem;
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.svo-issues strong {
+  color: var(--danger);
+}
+
+.svo-list {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+/* ---------- Font preview ---------- */
+
+.fv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.fv-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  padding: var(--space-1) var(--space-2);
+}
+
+.fv-item[data-on='true'] {
+  border-color: var(--accent);
+}
+
+.fv-pick {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.5rem;
+  display: grid;
+  text-align: left;
+  background: none;
+  border: 0;
+  color: var(--ink);
+  cursor: pointer;
+  padding: var(--space-1);
+}
+
+.fv-pick-name {
+  font-size: 1.1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fv-waterfall {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.fv-row {
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-2);
+}
+
+.fv-size {
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fv-text {
+  margin: 0;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+.fv-table th {
+  width: 10rem;
+}
+
+.fv-table td {
+  overflow-wrap: anywhere;
+}
+
+.fv-glyphs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(4rem, 1fr));
+  gap: var(--space-1);
+}
+
+.fv-glyph {
+  width: 100%;
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  padding: var(--space-2) var(--space-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elev);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.fv-glyph:hover {
+  border-color: var(--accent);
+}
+
+.fv-glyph-char {
+  font-size: 1.6rem;
+  line-height: 1.2;
+}
+
+.fv-glyph-code {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--muted);
+}
+
+.fv-compare {
+  margin: 0;
+  display: grid;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: var(--space-3);
+}
+
+/* ---------- Layout maths ---------- */
+
+.lm-num {
+  flex: 1 1 7rem;
+}
+
+.lm-bars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.lm-bars li {
+  display: grid;
+  gap: 0.2rem;
+}
+
+.lm-bar-label {
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lm-bar {
+  display: block;
+  height: 0.6rem;
+  min-width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.lm-golden {
+  display: flex;
+  height: 3rem;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+  border: 1px solid var(--line);
+}
+
+.lm-golden span {
+  flex-basis: 0;
+  display: grid;
+  place-items: center;
+  font-weight: 600;
+}
+
+.lm-golden span:first-child {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.lm-golden span:last-child {
+  background: var(--bg-mute);
+  color: var(--ink);
+}
+
+.lm-type {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-1);
+  overflow-x: auto;
+}
+
+.lm-type li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.lm-type-meta {
+  flex: 0 0 7rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.lm-type-sample {
+  line-height: 1.1;
+}
+
+/* ---------- CSS studio additions ---------- */
+
+.css-text-preview {
+  margin: 0;
+  padding: var(--space-4);
+  font-size: clamp(2.2rem, 9vw, 4rem);
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+
+.css-neu-stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 280px;
+  padding: var(--space-6) var(--space-4);
+  border-radius: var(--radius-sm);
+}
+
+.css-brutal-card {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 16rem;
+}

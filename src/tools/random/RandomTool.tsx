@@ -3,6 +3,8 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
 import { useCopied } from '../../lib/useCopied'
+import { ColorsPanel } from './ColorsPanel'
+import { NamesPanel } from './NamesPanel'
 import {
   angleForIndex,
   flipCoins,
@@ -15,13 +17,15 @@ import {
   wheelSlices,
 } from '../../lib/randomize'
 
-type Mode = 'wheel' | 'teams' | 'dice' | 'number'
+type Mode = 'wheel' | 'teams' | 'dice' | 'number' | 'names' | 'colors'
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'wheel', label: 'Wheel' },
   { value: 'teams', label: 'Teams' },
   { value: 'dice', label: 'Dice & coins' },
   { value: 'number', label: 'Numbers' },
+  { value: 'names', label: 'Names' },
+  { value: 'colors', label: 'Colors' },
 ]
 
 const SAMPLE = 'Asha\nRohan\nMaya\nKabir\nNina\nArjun'
@@ -82,12 +86,14 @@ export default function RandomTool() {
             ]
               .filter(Boolean)
               .join('\n')
-          : numbers.join(', ')
+          : mode === 'number'
+            ? numbers.join(', ')
+            : ''
 
   return (
     <ToolLayout
       title="Random picker"
-      lede="Pick a name, split teams, roll dice, or draw numbers — using the browser's cryptographic randomness, not Math.random."
+      lede="Pick a name, split teams, roll dice, draw numbers, or make random names and colors — using the browser's cryptographic randomness, not Math.random."
     >
       <Segmented label="Mode" value={mode} options={MODES} onChange={setMode} />
 
@@ -360,6 +366,9 @@ export default function RandomTool() {
           ) : null}
         </>
       ) : null}
+
+      {mode === 'names' ? <NamesPanel /> : null}
+      {mode === 'colors' ? <ColorsPanel /> : null}
 
       {summary ? (
         <div className="row" style={{ marginTop: '1rem' }}>

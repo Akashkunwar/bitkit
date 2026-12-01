@@ -1,0 +1,505 @@
+/* business batch: styles for the tools this batch added. */
+
+/* ---------- Business documents ---------- */
+
+/* Wide grids scroll inside their own box instead of widening the page. */
+.bzd-controls,
+.bzd-paper-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.bzd-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0 var(--space-3);
+}
+
+.bzd-h {
+  margin: var(--space-4) 0 var(--space-3);
+  font-size: 1.05rem;
+}
+
+.bzd-profile {
+  margin-bottom: var(--space-4);
+}
+
+.bzd-profile > summary {
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 24px;
+}
+
+.bzd-profile[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
+.bzd-logo-thumb {
+  max-height: 2.5rem;
+  max-width: 6rem;
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+}
+
+.bzd-numbering {
+  align-items: end;
+}
+
+.bzd-numbering .field {
+  flex: 1 1 9rem;
+  margin-bottom: 0;
+}
+
+.bzd-numbering .btn {
+  margin-bottom: 0;
+}
+
+.bzd-grid {
+  max-height: none;
+}
+
+.bzd-grid .grid-input {
+  min-width: 4.5rem;
+}
+
+.bzd-add,
+.bzd-actions {
+  margin: var(--space-3) 0;
+}
+
+/* The paper is a fixed light page in every theme, like the printed copy. */
+.bzd-paper-wrap {
+  overflow-x: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+
+.bzd-paper {
+  --bzd-ink: #1a1a1a;
+  --bzd-muted: #555;
+  --bzd-rule: #cfcfcf;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 210mm;
+  min-height: 0;
+  margin: 0 auto;
+  padding: clamp(1rem, 4vw, 16mm);
+  background: #fff;
+  color: var(--bzd-ink);
+  font-size: 0.82rem;
+  line-height: 1.45;
+  box-shadow: var(--shadow);
+}
+
+@media (min-width: 900px) {
+  .bzd-paper {
+    min-height: 297mm;
+  }
+}
+
+.bzd-paper p {
+  margin: 0;
+}
+
+.bzd-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--bzd-rule);
+}
+
+.bzd-from {
+  display: flex;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1 1 14rem;
+}
+
+.bzd-logo {
+  max-width: 5rem;
+  max-height: 3.5rem;
+  object-fit: contain;
+}
+
+.bzd-name {
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.bzd-small {
+  font-size: 0.76rem;
+  color: var(--bzd-muted);
+  overflow-wrap: anywhere;
+}
+
+.bzd-titleblock {
+  text-align: right;
+  margin-left: auto;
+}
+
+.bzd-title {
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.bzd-parties {
+  display: grid;
+  gap: 1rem;
+  margin: 0.9rem 0;
+}
+
+.bzd-label {
+  font-weight: 700;
+  margin-bottom: 0.15rem !important;
+}
+
+.bzd-pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bzd-intro {
+  margin: 0.6rem 0 1rem !important;
+}
+
+.bzd-table-wrap {
+  overflow-x: auto;
+  margin: 0.6rem 0;
+}
+
+.bzd-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.bzd-table th {
+  text-align: left;
+  border-bottom: 1px solid var(--bzd-rule);
+  padding: 0.3rem 0.4rem;
+  white-space: nowrap;
+}
+
+.bzd-table td {
+  padding: 0.3rem 0.4rem;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.bzd-table [data-align='right'] {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bzd-table tfoot td {
+  border-top: 1px solid var(--bzd-rule);
+  font-weight: 700;
+}
+
+.bzd-totals {
+  margin: 0.4rem 0 0 auto;
+  max-width: 18rem;
+  border-top: 1px solid var(--bzd-rule);
+  padding-top: 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.bzd-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.1rem 0;
+}
+
+.bzd-totals dt,
+.bzd-totals dd {
+  margin: 0;
+}
+
+.bzd-totals > div[data-strong='true'] {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.bzd-words {
+  margin: 0.8rem 0 !important;
+  font-style: italic;
+}
+
+.bzd-section {
+  margin-top: 0.8rem;
+}
+
+.bzd-sign {
+  margin: 2rem 0 0 auto;
+  width: 12rem;
+  max-width: 100%;
+  text-align: right;
+}
+
+.bzd-sign-line {
+  display: block;
+  height: 2.6rem;
+  border-bottom: 1px solid var(--bzd-ink);
+  margin-bottom: 0.2rem;
+}
+
+@media print {
+  .bzd-paper-wrap {
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
+  }
+
+  .bzd-paper {
+    max-width: none;
+    min-height: 0;
+    padding: 0 !important;
+    font-size: 10pt;
+  }
+}
+
+/* ---------- Marketing maths ---------- */
+
+.mkt-top,
+.sal-top {
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.mkt-currency,
+.sal-currency {
+  margin-bottom: 0;
+  min-width: 10rem;
+}
+
+.mkt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.mkt-card .field {
+  margin-bottom: var(--space-3);
+}
+
+.mkt-answer {
+  margin: 0 0 var(--space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.mkt-fields,
+.sal-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0 var(--space-3);
+}
+
+.mkt-stats,
+.sal-stats {
+  margin: var(--space-3) 0;
+}
+
+.mkt-table,
+.sal-table {
+  margin: var(--space-3) 0;
+}
+
+.mkt-slab,
+.sal-slab {
+  align-items: end;
+  flex-wrap: nowrap;
+}
+
+.mkt-slab .field,
+.sal-slab .field {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-bottom: var(--space-2);
+}
+
+.mkt-slab .btn-ghost,
+.sal-slab .btn-ghost {
+  margin-bottom: var(--space-2);
+}
+
+/* ---------- Salary & rates ---------- */
+
+.sal-h {
+  margin: var(--space-5, 1.5rem) 0 var(--space-3);
+  font-size: 1.05rem;
+}
+
+.sal-table .grid-input {
+  min-width: 4.5rem;
+}
+
+.sal-add .field {
+  min-width: min(100%, 16rem);
+  margin-bottom: 0;
+}
+
+/* ---------- Timers: countdown to a date ---------- */
+
+.tmd-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0 var(--space-3);
+}
+
+.tmd-stage {
+  position: relative;
+  margin: var(--space-3) 0;
+  padding: 1.5rem 1rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--ink);
+  text-align: center;
+}
+
+.tmd-stage[data-past='true'] {
+  border-color: var(--accent);
+}
+
+.tmd-caption {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.tmd-when {
+  font-weight: 400;
+  font-size: 0.85rem;
+}
+
+.tmd-units {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  margin: 1rem 0;
+}
+
+.tmd-unit {
+  display: grid;
+  gap: 0.2rem;
+  min-width: 0;
+}
+
+.tmd-num {
+  font-family: var(--font-mono);
+  font-size: clamp(1.6rem, 8vw, 3.6rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.tmd-label {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.tmd-full-btn {
+  margin-top: var(--space-2);
+}
+
+.tmd-stage[data-full='true'] {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--bg);
+}
+
+.tmd-stage[data-full='true'] .tmd-units {
+  width: min(100%, 70rem);
+}
+
+.tmd-stage[data-full='true'] .tmd-num {
+  font-size: clamp(2.5rem, 12vw, 10rem);
+}
+
+.tmd-stage[data-full='true'] .tmd-caption {
+  font-size: clamp(1rem, 3vw, 2rem);
+}
+
+/* ---------- Random picker: names and colors ---------- */
+
+.rnd-names {
+  columns: 14rem auto;
+  column-gap: var(--space-4);
+  margin: var(--space-3) 0;
+  padding-left: 1.8rem;
+}
+
+.rnd-names li {
+  break-inside: avoid;
+  padding: 0.1rem 0;
+}
+
+.rnd-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-2);
+  margin: var(--space-3) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rnd-swatch {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  min-width: 0;
+}
+
+.rnd-swatch[data-locked='true'] {
+  border-color: var(--accent);
+}
+
+.rnd-chip {
+  display: block;
+  height: 4.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
+.rnd-code {
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.rnd-swatch-actions {
+  display: flex;
+  gap: 0.3rem;
+}
+
+/* ---------- Date maths: long ISO strings wrap inside their card ---------- */
+
+.dtm-desk .stat-value {
+  overflow-wrap: anywhere;
+}
+
+.sal-table td:first-child .grid-input,
+.bzd-grid td:first-child .grid-input {
+  min-width: 9rem;
+}

@@ -1,0 +1,613 @@
+/* data-writing batch: styles for the tools this batch added. */
+
+/* ---------- CSV profiler (prf-) ---------- */
+
+.prf-paste {
+  margin: 0.8rem 0;
+}
+
+.prf-paste summary {
+  cursor: pointer;
+  min-height: 24px;
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.prf-paste[open] summary {
+  margin-bottom: 0.6rem;
+}
+
+.prf-paste .btn {
+  margin-top: 0.5rem;
+}
+
+.prf-progress {
+  margin: 0.8rem 0;
+}
+
+.prf-heading {
+  font-size: 1.05rem;
+  margin: 1.2rem 0 0.6rem;
+  overflow-wrap: anywhere;
+}
+
+.prf-actions {
+  flex-wrap: wrap;
+  margin: 0.8rem 0 0.4rem;
+}
+
+.prf-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-3);
+  margin-top: 0.8rem;
+}
+
+.prf-card {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  padding: 0.8rem 0.9rem;
+}
+
+.prf-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.prf-card-head h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prf-card-head .pill {
+  flex: none;
+}
+
+.prf-card .pill[data-type='mixed'] {
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+  color: var(--warn);
+}
+
+.prf-chart {
+  margin: 0.6rem 0 0.2rem;
+}
+
+.prf-chart svg {
+  display: block;
+  width: 100%;
+  height: 2.6rem;
+  fill: var(--accent);
+}
+
+.prf-chart figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.prf-stats {
+  margin: 0.5rem 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.15rem 0.8rem;
+  font-size: 0.82rem;
+}
+
+.prf-stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  min-width: 0;
+  border-bottom: 1px dashed var(--line);
+  padding: 0.15rem 0;
+}
+
+.prf-stats dt {
+  color: var(--muted);
+}
+
+.prf-stats dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.prf-note {
+  margin: 0.4rem 0 0;
+  font-size: 0.78rem;
+  overflow-wrap: anywhere;
+}
+
+.prf-sub {
+  margin: 0.7rem 0 0.3rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.prf-top {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.prf-top li {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  padding: 0.12rem 0.35rem;
+  border-radius: var(--radius-xs);
+  overflow: hidden;
+}
+
+.prf-top-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent-soft);
+  z-index: 0;
+}
+
+.prf-top-value,
+.prf-top-count {
+  position: relative;
+  z-index: 1;
+}
+
+.prf-top-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.prf-top-count {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* ---------- CSV utilities (csk-) ---------- */
+
+.csk-row {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  margin: 0.6rem 0;
+}
+
+.csk-row .field {
+  flex: 0 1 14rem;
+}
+
+.csk-panel {
+  margin: 0.8rem 0;
+}
+
+.csk-switches {
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
+  margin: 0.6rem 0;
+}
+
+.csk-cols,
+.csk-out {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.8rem 0.8rem;
+  margin: 0.8rem 0;
+  min-width: 0;
+}
+
+.csk-cols {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.2rem;
+}
+
+.csk-cols legend,
+.csk-out legend {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0 0.3rem;
+}
+
+.csk-out .switch {
+  margin-top: 0.6rem;
+}
+
+.csk-heading {
+  font-size: 1.05rem;
+  margin: 0 0 0.3rem;
+}
+
+.csk-issues {
+  margin: 0.4rem 0 0;
+  padding-left: 1.4rem;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  max-height: 24rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.csk-preview {
+  max-height: 18rem;
+  margin: 0.4rem 0 0.8rem;
+}
+
+/* ---------- File check (fck-) ---------- */
+
+.fck-section {
+  margin-top: 0.4rem;
+}
+
+.fck-row {
+  flex-wrap: wrap;
+  margin: 0.8rem 0;
+}
+
+.fck-progress {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: start;
+  margin: 0.8rem 0;
+}
+
+.fck-progress .progress {
+  width: 100%;
+}
+
+.fck-groups {
+  list-style: none;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
+}
+
+.fck-group {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  padding: 0.6rem 0.8rem;
+  min-width: 0;
+}
+
+.fck-group-head {
+  margin: 0 0 0.3rem;
+  font-size: 0.86rem;
+}
+
+.fck-group-head code,
+.fck-hash {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.fck-hash {
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.fck-group ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.fck-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-3);
+}
+
+.fck-table {
+  min-width: 32rem;
+}
+
+.fck-sub {
+  font-size: 0.92rem;
+  margin: 1.1rem 0 0.4rem;
+}
+
+.fck-hex-pair {
+  min-width: 0;
+}
+
+.fck-hex {
+  position: relative;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  overflow: auto;
+}
+
+.fck-hex-title {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.fck-hex pre {
+  margin: 0;
+  padding: 0.5rem 0.7rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.fck-hex mark {
+  background: color-mix(in srgb, var(--danger) 28%, transparent);
+  color: var(--ink);
+  border-radius: 2px;
+}
+
+.fck-hex-off,
+.fck-hex-ascii {
+  color: var(--muted);
+}
+
+.fck-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-4);
+}
+
+.fck-bar {
+  display: block;
+  height: 4px;
+  margin-top: 0.25rem;
+  border-radius: 999px;
+  background: var(--accent);
+  min-width: 2px;
+}
+
+.fck-path {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.fck-tree {
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  padding: 0.5rem 0.6rem;
+  overflow: auto;
+  max-height: 32rem;
+}
+
+.fck-tree summary,
+.fck-leaf {
+  min-height: 24px;
+  padding: 0.15rem 0;
+}
+
+.fck-tree summary {
+  cursor: pointer;
+}
+
+.fck-leaf {
+  padding-left: 1.1rem;
+}
+
+.fck-children {
+  padding-left: 1rem;
+  border-left: 1px solid var(--line);
+  margin-left: 0.35rem;
+}
+
+.fck-node {
+  display: inline-grid;
+  grid-template-columns: minmax(5rem, 1fr) minmax(3rem, 8rem) auto;
+  align-items: center;
+  gap: 0.6rem;
+  width: calc(100% - 1.4rem);
+  vertical-align: middle;
+  font-size: 0.84rem;
+}
+
+.fck-node-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fck-node-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--bg-mute);
+  overflow: hidden;
+}
+
+.fck-node-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  min-width: 1px;
+}
+
+.fck-node-size {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 0.78rem;
+}
+
+@media (max-width: 520px) {
+  .fck-node {
+    grid-template-columns: minmax(4rem, 1fr) auto;
+  }
+
+  .fck-node-bar {
+    display: none;
+  }
+}
+
+/* ---------- Extract & clean (ext-) ---------- */
+
+.ext-input,
+.ext-output {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ext-section {
+  margin-top: 0.8rem;
+}
+
+.ext-switches {
+  flex-wrap: wrap;
+  gap: 0.6rem 1.2rem;
+  margin: 0.6rem 0;
+}
+
+.ext-table {
+  max-height: 22rem;
+  margin-bottom: 0.8rem;
+}
+
+.ext-table td {
+  overflow-wrap: anywhere;
+}
+
+.ext-fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.6rem 0.8rem 0.8rem;
+  margin: 0 0 0.6rem;
+  min-width: 0;
+}
+
+.ext-fieldset legend {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--muted);
+  padding: 0 0.3rem;
+}
+
+.ext-repeats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-4);
+}
+
+.ext-sub {
+  font-size: 0.92rem;
+  margin: 0 0 0.4rem;
+}
+
+.ext-list {
+  margin: 0;
+  padding-left: 1.3rem;
+  font-size: 0.86rem;
+  line-height: 1.6;
+  max-height: 22rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.ext-inline {
+  max-width: 10rem;
+  margin-bottom: 0.4rem;
+}
+
+/* ---------- Markdown utilities (mdk-) ---------- */
+
+.mdk-input,
+.mdk-output {
+  min-height: 12rem;
+}
+
+.mdk-sub {
+  font-size: 0.92rem;
+  margin: 0.8rem 0 0.3rem;
+}
+
+.mdk-issues {
+  margin: 0;
+  padding-left: 1.2rem;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.mdk-issues li[data-kind='duplicate'] {
+  color: var(--muted);
+}
+
+.mdk-table {
+  max-height: 24rem;
+}
+
+.mdk-table td {
+  overflow-wrap: anywhere;
+}
+
+.mdk-url {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+
+.mdk-panes .code-area {
+  min-width: 0;
+}
+
+.mdk-row {
+  flex-wrap: wrap;
+  margin: 0.6rem 0;
+}
+
+.mdk-previews {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.mdk-preview {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  padding: 0.6rem 1rem;
+  overflow: auto;
+  max-height: 32rem;
+}
+
+/* The tool body is a grid item; long diff lines must scroll inside, not widen it. */
+.mdk-section,
+.ext-section,
+.fck-section {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.mdk-section .diff-view {
+  max-width: 100%;
+}

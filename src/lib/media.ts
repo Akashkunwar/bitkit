@@ -125,6 +125,10 @@ export type TrimOptions = {
   mimeType?: string
   /** Burned into the picture. The browser re-encodes the clip to do this. */
   captions?: Cue[]
+  /** Playback rate while recording: 2 halves the clip's length. Pitch is kept where the browser can. */
+  speed?: number
+  /** Output size and painter that replace the default scaled draw, e.g. to crop, rotate or flip. */
+  frame?: { width: number; height: number; paint: (ctx: CanvasRenderingContext2D, media: HTMLVideoElement) => void }
 }
 
 export type TrimResult = { blob: Blob; mime: string; durationSec: number }
@@ -172,14 +176,21 @@ export async function trimMedia(
     let canvas: HTMLCanvasElement | null = null
 
     if (!wantAudioOnly) {
-      const size = scaledSize(media.videoWidth, media.videoHeight, options.maxEdge)
+      const size = options.frame ?? scaledSize(media.videoWidth, media.videoHeight, options.maxEdge)
       canvas = document.createElement('canvas')
       canvas.width = Math.max(2, size.width)
       canvas.height = Math.max(2, size.height)
       const ctx = canvas.getContext('2d')
       if (!ctx) throw new Error('Canvas is unavailable in this browser.')
+      const paint = options.frame?.paint
       draw = () => {
-        ctx.drawImage(media, 0, 0, canvas!.width, canvas!.height)
+        if (paint) {
+          ctx.save()
+          paint(ctx, media)
+          ctx.restore()
+        } else {
+          ctx.drawImage(media, 0, 0, canvas!.width, canvas!.height)
+        }
         const line = options.captions ? cueAt(options.captions, media.currentTime) : ''
         if (!line) return
         const size = Math.max(16, Math.round(canvas!.height / 18))
@@ -226,8 +237,18 @@ export async function trimMedia(
     }
 
     // Web Audio owns the sound now, so the element itself stays silent-by-routing
-    // rather than muted, which would starve the recorder.
-    media.muted = false
+    // rather than muted, which would starve the recorder. With the sound dropped
+    // there is no Web Audio route, so the element stays muted or it would play aloud.
+    media.muted = Boolean(options.mute)
+    const speed = Math.min(16, Math.max(0.0625, options.speed ?? 1))
+    if (speed !== 1) {
+      const pitched = media as HTMLVideoElement & { webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean }
+      pitched.preservesPitch = true
+      pitched.webkitPreservesPitch = true
+      pitched.mozPreservesPitch = true
+      media.defaultPlaybackRate = speed
+      media.playbackRate = speed
+    }
     media.currentTime = start
     await new Promise<void>((resolve) => {
       const onSeek = () => resolve()
@@ -259,12 +280,14 @@ export async function trimMedia(
 
     recorder.start(250)
     await media.play()
+    // Some browsers reset the rate when playback starts.
+    if (media.playbackRate !== speed) media.playbackRate = speed
     raf = requestAnimationFrame(step)
 
     const blob = await finished
     if (signal?.aborted) throw new Error('Cancelled.')
     onProgress?.(1)
-    return { blob, mime: recorder.mimeType || mime, durationSec: end - start }
+    return { blob, mime: recorder.mimeType || mime, durationSec: (end - start) / speed }
   } finally {
     media.pause()
     media.removeAttribute('src')

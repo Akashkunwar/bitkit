@@ -18,12 +18,14 @@ const ASSETS = join(DIST, 'assets')
 /** Gzipped kilobytes. Raise these deliberately, with a reason in the commit. */
 const BUDGETS = {
   // The home page and command palette list every tool, so titles, blurbs, and
-  // keywords ship in the entry. The catalog at 195 tools measures about 182 KB
-  // gzipped, 12 KB past the 170 KB line set at 173 tools.
-  entryJs: 185,
-  css: 30,
+  // keywords ship in the entry. The catalog at 238 tools measures about 193 KB
+  // gzipped, 11 KB past the 182 KB measured at 195 tools.
+  entryJs: 198,
+  // Tool styles are eager. The 43 tools added at 238 bring about 17 KB of
+  // batch stylesheets (tools-*.css), which put the total near 30.4 KB gzipped.
+  css: 32,
   /** Anything not lazy-loaded, together. */
-  totalEager: 210,
+  totalEager: 230,
 }
 
 function gzipKb(path) {

@@ -6,6 +6,8 @@ import {
   atbash,
   basicAuthHeader,
   caesar,
+  checkXml,
+  codesToText,
   convertHost,
   decodeBase32,
   decodeBase58,
@@ -28,11 +30,15 @@ import {
   makePassphrase,
   randomMac,
   sriHash,
+  textToCodes,
   toDataUri,
   toNato,
   ulid,
+  unicodeEscape,
+  unicodeUnescape,
   xorFromHex,
   xorHex,
+  type UnicodeStyle,
 } from '../../lib/codes'
 
 type Mode =
@@ -49,8 +55,12 @@ type Mode =
   | 'hmac'
   | 'auth'
   | 'data'
+  | 'unicode'
+  | 'decimal'
+  | 'octal'
   | 'types'
   | 'xml'
+  | 'xmlcheck'
   | 'chmod'
   | 'http'
   | 'luhn'
@@ -74,8 +84,12 @@ const MODES: { id: Mode; label: string }[] = [
   { id: 'hmac', label: 'HMAC-SHA256' },
   { id: 'auth', label: 'Basic auth' },
   { id: 'data', label: 'Data URI' },
+  { id: 'unicode', label: 'Unicode escape' },
+  { id: 'decimal', label: 'Decimal character codes' },
+  { id: 'octal', label: 'Octal character codes' },
   { id: 'types', label: 'JSON to TypeScript' },
   { id: 'xml', label: 'XML format' },
+  { id: 'xmlcheck', label: 'XML validate' },
   { id: 'chmod', label: 'chmod' },
   { id: 'http', label: 'HTTP status' },
   { id: 'luhn', label: 'Luhn check' },
@@ -86,13 +100,36 @@ const MODES: { id: Mode; label: string }[] = [
   { id: 'phrase', label: 'Passphrase' },
 ]
 
-const REVERSIBLE = new Set<Mode>(['base32', 'base58', 'puny', 'caesar', 'xor', 'nato', 'qp', 'gzip', 'data'])
+const REVERSIBLE = new Set<Mode>([
+  'base32',
+  'base58',
+  'puny',
+  'caesar',
+  'xor',
+  'nato',
+  'qp',
+  'gzip',
+  'data',
+  'unicode',
+  'decimal',
+  'octal',
+])
+
+const UNICODE_STYLES: { id: UnicodeStyle; label: string }[] = [
+  { id: 'js', label: 'JavaScript \\uXXXX' },
+  { id: 'es6', label: 'ES6 \\u{…}' },
+  { id: 'html', label: 'HTML &#x…;' },
+  { id: 'css', label: 'CSS \\…' },
+  { id: 'python', label: 'Python \\u and \\U' },
+]
 
 export default function CodesTool() {
   const [mode, setMode] = useState<Mode>('base32')
   const [input, setInput] = useState('hello')
   const [extra, setExtra] = useState('')
   const [shift, setShift] = useState('3')
+  const [unicodeStyle, setUnicodeStyle] = useState<UnicodeStyle>('js')
+  const [escapeAll, setEscapeAll] = useState(false)
   const [decode, setDecode] = useState(false)
   const [output, setOutput] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -108,7 +145,7 @@ export default function CodesTool() {
     setError(null)
     setBusy(true)
     try {
-      setOutput(await convert(mode, input, { extra, shift: Number(shift) || 0, decode }))
+      setOutput(await convert(mode, input, { extra, shift: Number(shift) || 0, decode, unicodeStyle, escapeAll }))
     } catch (err) {
       setOutput('')
       setError(err instanceof Error ? err.message : 'Could not convert that.')
@@ -185,6 +222,35 @@ export default function CodesTool() {
                   <option value="decode">Decode</option>
                 </select>
               </label>
+            ) : null}
+            {mode === 'unicode' && !decode ? (
+              <>
+                <label className="field">
+                  <span>Style</span>
+                  <select
+                    className="text-input"
+                    value={unicodeStyle}
+                    onChange={(event) => setUnicodeStyle(event.target.value as UnicodeStyle)}
+                  >
+                    {UNICODE_STYLES.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Escape</span>
+                  <select
+                    className="text-input"
+                    value={escapeAll ? 'all' : 'non-ascii'}
+                    onChange={(event) => setEscapeAll(event.target.value === 'all')}
+                  >
+                    <option value="non-ascii">Only non-ASCII</option>
+                    <option value="all">Every character</option>
+                  </select>
+                </label>
+              </>
             ) : null}
             {mode === 'caesar' ? (
               <label className="field">
@@ -263,8 +329,14 @@ const HINTS: Record<Mode, string> = {
   hmac: 'HMAC-SHA256 of the text, as hex.',
   auth: 'An Authorization header. The input is the username.',
   data: 'A Base64 data URI, or the text inside one.',
+  unicode: 'Decoding reads \\uXXXX pairs, \\u{…}, \\U…, \\xHH, &#x…;, &#…;, and CSS escapes, even mixed.',
+  decimal:
+    'Each character as its code, separated by spaces. ASCII text gives ASCII codes; other characters give their Unicode code point.',
+  octal:
+    'Each character as an octal code, separated by spaces. Other characters give their Unicode code point in octal.',
   types: 'A TypeScript type for the JSON value.',
   xml: 'Indents a well-formed XML document.',
+  xmlcheck: 'Checks that the XML is well-formed with this browser’s parser. It does not check a schema or DTD.',
   chmod: '755 or rwxr-xr-x. Setuid bits are not shown.',
   http: 'A common status code, such as 404.',
   luhn: 'The check used on payment-card numbers. This does not talk to a bank.',
@@ -278,7 +350,7 @@ const HINTS: Record<Mode, string> = {
 async function convert(
   mode: Mode,
   input: string,
-  options: { extra: string; shift: number; decode: boolean },
+  options: { extra: string; shift: number; decode: boolean; unicodeStyle: UnicodeStyle; escapeAll: boolean },
 ): Promise<string> {
   const bytes = () => new TextEncoder().encode(input)
   if (mode === 'base32') {
@@ -298,6 +370,20 @@ async function convert(
   if (mode === 'hmac') return hmacSha256(input, options.extra)
   if (mode === 'auth') return basicAuthHeader(input, options.extra)
   if (mode === 'data') return options.decode ? fromDataUri(input) : toDataUri(options.extra, input)
+  if (mode === 'unicode') {
+    return options.decode ? unicodeUnescape(input) : unicodeEscape(input, options.unicodeStyle, options.escapeAll)
+  }
+  if (mode === 'decimal') return options.decode ? codesToText(input, 10) : textToCodes(input, 10)
+  if (mode === 'octal') return options.decode ? codesToText(input, 8) : textToCodes(input, 8)
+  if (mode === 'xmlcheck') {
+    const result = checkXml(input)
+    if (result.ok) {
+      return `Well-formed.\nRoot element <${result.root}>, ${result.elements} element${result.elements === 1 ? '' : 's'} in all.`
+    }
+    const where =
+      result.line !== null ? `Line ${result.line}${result.column !== null ? `, column ${result.column}` : ''}: ` : ''
+    throw new Error(`Not well-formed. ${where}${result.message}`)
+  }
   if (mode === 'types') return jsonToTypes(input)
   if (mode === 'xml') return formatXml(input)
   if (mode === 'chmod') {

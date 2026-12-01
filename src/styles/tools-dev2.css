@@ -1,0 +1,472 @@
+/* dev2 batch: styles for the tools this batch added. */
+
+/* ---------- Shared bits ---------- */
+
+.dv2-mono {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+}
+
+.dv2-grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.dv2-narrow {
+  max-width: 14rem;
+}
+
+.dv2-h {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.dv2-h3 {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.dv2-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.dv2-fact {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+}
+
+.dv2-fact dt {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dv2-fact dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.dv2-copyval {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.dv2-copyval code {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 0.86rem;
+  overflow-wrap: anywhere;
+}
+
+.dv2-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 24px;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.dv2-check input {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: var(--accent);
+}
+
+.dv2-pre {
+  margin: 0;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow: auto;
+}
+
+.dv2-wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dv2-inline {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.dv2-details summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  font-weight: 600;
+  min-height: 24px;
+}
+
+.dv2-yes {
+  color: var(--ok);
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.dv2-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 24rem;
+  overflow: auto;
+}
+
+/* ---------- IP & subnet ---------- */
+
+.dv2-binary {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+  overflow-x: auto;
+}
+
+.dv2-binline {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  white-space: nowrap;
+}
+
+.dv2-binlabel {
+  flex: 0 0 5.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dv2-binline code {
+  font-family: var(--font-mono);
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.dv2-netbits {
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+/* ---------- Key pairs ---------- */
+
+.dv2-out {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.dv2-outhead {
+  align-items: center;
+}
+
+.dv2-keytext {
+  white-space: pre;
+  overflow: auto;
+  font-size: 0.78rem;
+}
+
+.dv2-fp {
+  max-width: 40rem;
+}
+
+/* ---------- Encrypt file ---------- */
+
+.dv2-rowerr {
+  flex: 1 1 12rem;
+  min-width: 0;
+  font-size: 0.84rem;
+}
+
+.file-row .dv2-rowerr {
+  text-align: right;
+}
+
+/* ---------- Git helpers ---------- */
+
+.dv2-checks {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 0.2rem;
+  font-size: 0.875rem;
+}
+
+/* ---------- Dev reference ---------- */
+
+.dv2-tall {
+  max-height: 34rem;
+}
+
+.dv2-ref td {
+  vertical-align: top;
+}
+
+.dv2-ref td.dv2-mono {
+  white-space: nowrap;
+}
+
+.dv2-tag {
+  display: inline-block;
+  margin-left: 0.3rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: var(--bg-mute);
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.dv2-example {
+  display: block;
+  margin-top: 0.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.dv2-codebtn {
+  display: block;
+  width: 100%;
+  min-height: 24px;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.dv2-codebtn:hover,
+.dv2-codebtn:focus-visible {
+  border-color: var(--line-strong);
+  background: var(--bg-mute);
+}
+
+.dv2-codebtn code {
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.dv2-answer {
+  margin: 0;
+  min-height: 1.5rem;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.dv2-answer code {
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+.dv2-ascii td,
+.dv2-ascii th {
+  white-space: nowrap;
+}
+
+.dv2-char {
+  font-weight: 700;
+}
+
+.dv2-feats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.875rem;
+}
+
+.dv2-feats li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.dv2-feats .status-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: var(--line-strong);
+  flex: none;
+}
+
+.dv2-feats li[data-ok='true'] .status-dot {
+  background: var(--ok);
+}
+
+/* ---------- Code playground ---------- */
+
+.dv2-pgbar {
+  gap: 0.6rem;
+}
+
+.dv2-inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.dv2-inline-field .text-input {
+  width: auto;
+  min-width: 8rem;
+}
+
+.dv2-pg {
+  display: grid;
+  gap: var(--space-4);
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 900px) {
+  .dv2-pg[data-layout='side'] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+.dv2-pgcol {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.dv2-pghead {
+  align-items: center;
+}
+
+.dv2-pghead .field {
+  margin-bottom: 0;
+}
+
+.dv2-editor {
+  min-height: 22rem;
+  tab-size: 2;
+  resize: vertical;
+  overflow: auto;
+}
+
+.dv2-pg[data-layout='stacked'] .dv2-editor {
+  min-height: 16rem;
+}
+
+.dv2-frame {
+  display: block;
+  width: 100%;
+  height: 22rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.dv2-console {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.dv2-consolehead {
+  align-items: center;
+}
+
+.dv2-count {
+  margin-left: 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.dv2-log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 14rem;
+  min-height: 4rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.dv2-log li {
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.3rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.dv2-log li:last-child {
+  border-bottom: 0;
+}
+
+.dv2-log pre {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.dv2-level {
+  flex: 0 0 3rem;
+  color: var(--muted);
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding-top: 0.1rem;
+}
+
+.dv2-log li[data-level='warn'] {
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.dv2-log li[data-level='warn'] .dv2-level {
+  color: var(--warn);
+}
+
+.dv2-log li[data-level='error'] {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.dv2-log li[data-level='error'] .dv2-level {
+  color: var(--danger);
+}
+
+.dv2-log .dv2-empty {
+  color: var(--muted);
+  font-family: var(--font-ui);
+}

@@ -1,7 +1,7 @@
 <div align="center">
   <img src="public/favicon.svg" width="72" height="72" alt="">
   <h1>BitKit</h1>
-  <p><strong>195 everyday tools that run entirely in your browser.</strong></p>
+  <p><strong>238 everyday tools that run entirely in your browser.</strong></p>
   <p>No account. No server. Nothing you open ever leaves your device.</p>
 </div>
 
@@ -16,26 +16,27 @@ first load it works offline.
 
 | Group | Tools |
 | --- | --- |
-| **Daily** | **Calculator** (scientific, typed or tapped), **Unit converter** (16 quantities), **Finance** (EMI, SIP, compound interest, CAGR, discounts, income tax), **Exchange rate** (a rate you type), **Authenticator** (TOTP), Convert (time, zones, CSS units, percent, GST), Links & cards, Meeting planner, Age & date difference, Deadline calculator, Timers, **Live clock**, Random picker, Number to words, Health calculators, Trip cost |
-| **Image** | **Image converter** (JPG/PNG/WebP/AVIF/BMP), **Rotate & flip**, **Image collage**, **Screenshot frame** (plus quote and code cards), **Screenshot markup**, **Strip metadata**, **Image compare**, Clipboard download, Resize & compress, Image finishing, Image metadata (EXIF/GPS), Favicon set, Passport sheet, Background cutout, SVG convert, Carousel splitter, Meme generator, ASCII from image |
-| **Document** | **Images to PDF** (reorder, rotate, page setup), **PDF to images** (PNG/JPEG/WebP, any DPI, plus embedded images), **Word to image** (and exact-look PDF), **Markdown to PDF** (themes, paginated), PDF editor (including permanent redaction), **PDF compare**, PDF merge & split, OCR, PDF form fill, Office to PDF, PDF to Word & text, Watermark & page numbers, PDF shrink, Markdown table, Invoice |
-| **Data** | Data table (CSV/TSV/JSON/XLSX), Chart maker, ZIP archive (stored, deflated, or .tar.gz), **Batch rename** |
-| **Media** | Video & audio trim, **Captions** (SRT/VTT shift and merge), Screen & camera recorder, Noise generator, Sound meter |
-| **Developer** | **Barcode generator** (Code 128, EAN-13, UPC-A, EAN-8, Code 39), JSON formatter, **JSON query**, Text diff, Password generator, QR code, Encode (Base64/JWT/SHA), Text bench, Regex tester, Checksum, **Hex view**, JSON·YAML·TOML, Cron builder, Number base |
-| **Design** | Gradient builder, Tailwind theme builder, Contrast checker, Colour picker, Diagram (Mermaid), Colour vision |
-| **Writing** | **Text to speech**, Unicode text styler, Emoji search, Platform counter, Readability, Box drawing |
+| **Daily** | Calculator (scientific, typed or tapped), Unit converter (16 quantities), Finance (EMI, SIP, compound interest, CAGR, discounts, income tax), Exchange rate (a rate you type), Authenticator (TOTP), Convert (time, zones, CSS units, percent, GST), Links & cards, Meeting planner, Age & date difference, Deadline calculator, Timers, Live clock, Random picker, Number to words, Health calculators, Trip cost, **Marketing maths** (ROAS, CTR, CPM, funnels, commission, LTV), **Salary & rates** (pay converter, freelance rate, electricity cost) |
+| **Image** | Image converter (JPG/PNG/WebP/AVIF/BMP), Rotate & flip, Image collage, Screenshot frame (plus quote and code cards), Screenshot markup, Strip metadata, Image compare, Clipboard download, Resize & compress, Image finishing, Image metadata (EXIF/GPS), Favicon set, Passport sheet, Background cutout, SVG convert, Carousel splitter, Meme generator, ASCII from image, **Photo filters** (20 filters, stackable, batch), **Color key** (white, solid, green screen, signature), **GIF maker** (make and split), **Device mockups**, **App icons** (iOS, Android, PWA), **Sprite & grid** |
+| **Document** | Images to PDF (reorder, rotate, page setup), PDF to images (PNG/JPEG/WebP, any DPI, plus embedded images), Word to image (and exact-look PDF), Markdown to PDF (themes, paginated), PDF editor (including permanent redaction), PDF compare, PDF merge & split, OCR, PDF form fill, Office to PDF, PDF to Word & text, Watermark & page numbers, PDF shrink, Markdown table, Invoice, **PDF password** (AES-256 protect, change, remove, restrict), **PDF page tools** (N-up, interleave, odd/even, resize, margins), **Text to PDF**, **PDF viewer** (search, presentation mode), **PDF inspector**, **Business documents** (receipts, quotes, POs, credit notes, challans, expenses, timesheets) |
+| **Data** | Data table (CSV/TSV/JSON/XLSX), Chart maker, ZIP archive (stored, deflated, or .tar.gz), Batch rename, **CSV profiler**, **CSV utilities**, **File check** (duplicates, byte compare, folder overview) |
+| **Media** | Video & audio trim, Captions (SRT/VTT shift and merge), Screen & camera recorder, Noise generator, Sound meter, **Audio editor** (gain, fades, silence, tempo, pitch, WAV), **Audio joiner**, **Spectrogram**, **Video frames**, **Video transform** (crop, rotate, speed, MP4/WebM) |
+| **Developer** | Barcode generator (Code 128, EAN-13, UPC-A, EAN-8, Code 39), JSON formatter, JSON query, Text diff, Password generator, QR code, Encode (Base64/JWT/SHA), Text bench, Regex tester, Checksum, Hex view, JSON·YAML·TOML, Cron builder, Number base, **Request code** (curl to fetch, Axios, Python, and back), **JSON utilities**, **SQL from data**, **Mock data**, **IP & subnet** (IPv4/IPv6), **Key pairs** (RSA, ECDSA, Ed25519, OpenSSH), **Encrypt file** (AES-256-GCM), **Code to image**, **Git helpers** (.gitignore, commits, SemVer), **Dev reference**, **Code playground** |
+| **Design** | Gradient builder, Tailwind theme builder, Contrast checker, Colour picker, Diagram (Mermaid), Colour vision, **Image palette**, **Placeholders & textures**, **SVG optimizer**, **Font preview**, **Layout maths** |
+| **Writing** | Text to speech, Unicode text styler, Emoji search, Platform counter, Readability, Box drawing, **Extract & clean** (extract, redact, clean, repeats), **Markdown utilities** |
+| **Social** | Platform counter, Mockups, Tier list, Social screens, **Social image maker** (12 platform sizes with safe areas), **Social resizer** (focal-point crops, profile pictures), **Post formatter** (threads, line breaks, hashtags) |
 | **Notes** | Local notes, Data & settings, Pipelines |
 
 New in this release are in **bold**. Drop any file on the home page to see every tool that can open it.
 
-The latest twelve are **Number desk**, **Workshop maths**, **Body estimates**, **Date maths**, **Physics desk**, **Codes**, **Glyphs**, **Lists**, **Letters**, **Citations**, **Beat**, and **Ink colors**.
+The latest 43 are in bold above. Ten existing tools also grew: Password (Nano ID, UUID v1/v7), Codes (Unicode escapes, octal, XML validate), Regex tester (pattern library, split, extract), CSS studio (text shadow, neumorphism, neo-brutalism, buttons, noise), Beat (sweeps, binaural beats, DTMF), PDF to Word & text (HTML), Number desk (percentiles), Date maths (relative time, ISO 8601), Timers (countdown to a date), and Random picker (names, colors).
 
 Press <kbd>⌘K</kbd> (or <kbd>Ctrl</kbd> <kbd>K</kbd>, or <kbd>/</kbd>) for the command
 palette — it runs actions too, not just navigation ("compress an image to 450 KB").
 Press <kbd>?</kbd> for every shortcut and <kbd>[</kbd> to hide the sidebar.
 
 Every tool has a chord. Twenty-four keep a single letter (<kbd>G</kbd> <kbd>R</kbd> for
-resize), and all 195 are reachable by category (<kbd>G</kbd> <kbd>4</kbd> <kbd>D</kbd> —
+resize), and all 238 are reachable by category (<kbd>G</kbd> <kbd>4</kbd> <kbd>D</kbd> —
 fourth group, Data table). Digits can never collide with the single-letter chords, which
 is what made room for the rest.
 

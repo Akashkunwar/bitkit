@@ -1,0 +1,242 @@
+/** Common patterns for the regex tester. Each one has an example that it matches. */
+
+export type LibraryPattern = {
+  id: string
+  label: string
+  pattern: string
+  flags: string
+  example: string
+  note?: string
+}
+
+const H = '[0-9a-fA-F]{1,4}'
+const IPV6 = [
+  `(?:${H}:){7}${H}`,
+  `${H}:(?::${H}){1,6}`,
+  `(?:${H}:){1,2}(?::${H}){1,5}`,
+  `(?:${H}:){1,3}(?::${H}){1,4}`,
+  `(?:${H}:){1,4}(?::${H}){1,3}`,
+  `(?:${H}:){1,5}(?::${H}){1,2}`,
+  `(?:${H}:){1,6}:${H}`,
+  `:(?:(?::${H}){1,7}|:)`,
+  `(?:${H}:){1,7}:`,
+].join('|')
+
+export const REGEX_LIBRARY: LibraryPattern[] = [
+  {
+    id: 'email',
+    label: 'Email address',
+    pattern: '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}',
+    flags: 'g',
+    example: 'asha.rao@example.com',
+    note: 'Practical, not the full RFC 5322 grammar.',
+  },
+  {
+    id: 'url',
+    label: 'URL (http or https)',
+    pattern: 'https?:\\/\\/[^\\s/$.?#][^\\s]*',
+    flags: 'gi',
+    example: 'https://example.com/path?q=1',
+  },
+  {
+    id: 'domain',
+    label: 'Domain name',
+    pattern: '\\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}\\b',
+    flags: 'gi',
+    example: 'docs.example.co.in',
+  },
+  {
+    id: 'ipv4',
+    label: 'IPv4 address',
+    pattern: '\\b(?:(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)\\b',
+    flags: 'g',
+    example: '192.168.1.254',
+  },
+  {
+    id: 'ipv6',
+    label: 'IPv6 address',
+    pattern: IPV6,
+    flags: 'g',
+    example: '2001:db8::8a2e:370:7334',
+    note: 'Full and :: shortened forms. Not embedded IPv4 or zone ids.',
+  },
+  {
+    id: 'mac',
+    label: 'MAC address',
+    pattern: '\\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\\b',
+    flags: 'g',
+    example: '3c:22:fb:9a:10:4e',
+  },
+  {
+    id: 'hex',
+    label: 'Hex colour',
+    pattern: '#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\\b',
+    flags: 'g',
+    example: '#1a73e8',
+  },
+  {
+    id: 'date-iso',
+    label: 'Date (YYYY-MM-DD)',
+    pattern: '\\b\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])\\b',
+    flags: 'g',
+    example: '2026-03-09',
+  },
+  {
+    id: 'date-dmy',
+    label: 'Date (DD/MM/YYYY)',
+    pattern: '\\b(?:0[1-9]|[12]\\d|3[01])[/.-](?:0[1-9]|1[0-2])[/.-]\\d{4}\\b',
+    flags: 'g',
+    example: '09/03/2026',
+  },
+  {
+    id: 'time-24',
+    label: 'Time (24-hour)',
+    pattern: '\\b(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?\\b',
+    flags: 'g',
+    example: '18:45:00',
+  },
+  {
+    id: 'time-12',
+    label: 'Time (12-hour)',
+    pattern: '\\b(?:0?[1-9]|1[0-2]):[0-5]\\d\\s?[AaPp][Mm]\\b',
+    flags: 'g',
+    example: '6:45 pm',
+  },
+  {
+    id: 'phone-in',
+    label: 'Indian mobile number',
+    pattern: '(?:\\+91[\\s-]?)?\\b[6-9]\\d{4}[\\s-]?\\d{5}\\b',
+    flags: 'g',
+    example: '+91 98765 43210',
+  },
+  {
+    id: 'pin',
+    label: 'Indian PIN code',
+    pattern: '\\b[1-9]\\d{2}\\s?\\d{3}\\b',
+    flags: 'g',
+    example: '560001',
+  },
+  {
+    id: 'pan',
+    label: 'PAN',
+    pattern: '\\b[A-Z]{5}\\d{4}[A-Z]\\b',
+    flags: 'g',
+    example: 'ABCDE1234F',
+    note: 'Checks the shape only.',
+  },
+  {
+    id: 'gstin',
+    label: 'GSTIN',
+    pattern: '\\b\\d{2}[A-Z]{5}\\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\\b',
+    flags: 'g',
+    example: '27ABCDE1234F1Z5',
+    note: 'Checks the shape only, not the check digit.',
+  },
+  {
+    id: 'ifsc',
+    label: 'IFSC code',
+    pattern: '\\b[A-Z]{4}0[A-Z0-9]{6}\\b',
+    flags: 'g',
+    example: 'HDFC0001234',
+  },
+  {
+    id: 'vehicle-in',
+    label: 'Indian vehicle number',
+    pattern: '\\b[A-Z]{2}[ -]?\\d{1,2}[ -]?[A-Z]{1,3}[ -]?\\d{4}\\b',
+    flags: 'g',
+    example: 'MH 12 AB 1234',
+  },
+  {
+    id: 'zip-us',
+    label: 'US ZIP code',
+    pattern: '\\b\\d{5}(?:-\\d{4})?\\b',
+    flags: 'g',
+    example: '94105-1804',
+  },
+  {
+    id: 'uuid',
+    label: 'UUID',
+    pattern: '\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b',
+    flags: 'g',
+    example: '0190a6e2-7c1b-7f3a-9d2e-5b8c1d4e6f70',
+  },
+  {
+    id: 'slug',
+    label: 'URL slug (whole line)',
+    pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$',
+    flags: 'gm',
+    example: 'my-first-post',
+  },
+  {
+    id: 'username',
+    label: 'Username (whole line)',
+    pattern: '^[A-Za-z0-9_]{3,16}$',
+    flags: 'gm',
+    example: 'asha_rao',
+  },
+  {
+    id: 'password',
+    label: 'Strong password (whole line)',
+    pattern: '^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9]).{8,}$',
+    flags: 'gm',
+    example: 'Tr4in-Kettle',
+    note: 'At least 8 characters with lower, upper, digit, and symbol.',
+  },
+  {
+    id: 'number',
+    label: 'Number (integer or decimal)',
+    pattern: '-?\\b\\d+(?:\\.\\d+)?\\b',
+    flags: 'g',
+    example: '-42.75',
+  },
+  {
+    id: 'rupees',
+    label: 'Rupee amount',
+    pattern: '₹\\s?\\d+(?:,\\d+)*(?:\\.\\d{1,2})?',
+    flags: 'g',
+    example: '₹1,24,999.50',
+  },
+  {
+    id: 'card',
+    label: 'Card number (shape only)',
+    pattern: '\\b(?:\\d[ -]?){12,18}\\d\\b',
+    flags: 'g',
+    example: '4111 1111 1111 1111',
+    note: 'Use the Luhn check in Codes to test the digits.',
+  },
+  {
+    id: 'hashtag',
+    label: 'Hashtag',
+    pattern: '(?<![\\p{L}\\p{N}_&])#[\\p{L}\\p{N}_]*\\p{L}[\\p{L}\\p{N}_]*',
+    flags: 'gu',
+    example: '#weekend',
+  },
+  {
+    id: 'mention',
+    label: '@mention',
+    pattern: '(?<![\\w.@])@[A-Za-z0-9_]{1,30}\\b',
+    flags: 'g',
+    example: '@bitkit_app',
+  },
+  {
+    id: 'html-tag',
+    label: 'HTML tag',
+    pattern: '<\\/?[a-zA-Z][^>]*>',
+    flags: 'g',
+    example: '<a href="/">',
+  },
+  {
+    id: 'trailing-space',
+    label: 'Spaces at line end',
+    pattern: '[ \\t]+$',
+    flags: 'gm',
+    example: 'text   ',
+  },
+  {
+    id: 'repeat-word',
+    label: 'Repeated word',
+    pattern: '\\b(\\w+)\\s+\\1\\b',
+    flags: 'gi',
+    example: 'the the',
+  },
+]

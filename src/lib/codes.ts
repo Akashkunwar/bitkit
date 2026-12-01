@@ -868,3 +868,120 @@ export function makePassphrase(
   const phrase = [...bytes.slice(0, count)].map((byte) => PASSPHRASE_WORDS[byte]).join(' ')
   return { phrase, bits: count * 8 }
 }
+
+/* ---------------------------------------------------------------- unicode escapes */
+
+export type UnicodeStyle = 'js' | 'es6' | 'html' | 'css' | 'python'
+
+function hexOf(code: number, width: number): string {
+  return code.toString(16).toUpperCase().padStart(width, '0')
+}
+
+/**
+ * Escapes characters as Unicode escapes in one style. By default only
+ * characters outside printable ASCII are escaped.
+ */
+export function unicodeEscape(input: string, style: UnicodeStyle, everything = false): string {
+  const chars = [...input]
+  let out = ''
+  chars.forEach((ch, index) => {
+    const code = ch.codePointAt(0) ?? 0
+    const plain = code >= 0x20 && code < 0x7f
+    if (plain && !everything) {
+      out += ch
+      return
+    }
+    if (style === 'js') {
+      for (let i = 0; i < ch.length; i += 1) out += `\\u${hexOf(ch.charCodeAt(i), 4)}`
+    } else if (style === 'es6') {
+      out += `\\u{${hexOf(code, 1)}}`
+    } else if (style === 'html') {
+      out += `&#x${hexOf(code, 1)};`
+    } else if (style === 'python') {
+      out += code > 0xffff ? `\\U${hexOf(code, 8)}` : `\\u${hexOf(code, 4)}`
+    } else {
+      // CSS ends an escape at a space, so one is needed only when the next character could extend it.
+      const next = chars[index + 1] ?? ''
+      out += `\\${hexOf(code, 1)}${/^[0-9a-fA-F\s]$/.test(next) ? ' ' : ''}`
+    }
+  })
+  return out
+}
+
+/** Reads every common Unicode escape form back to text: \uXXXX pairs, \u{…}, \U…, \xHH, &#x…;, &#…;, and CSS \HEX. */
+export function unicodeUnescape(input: string): string {
+  const re =
+    /\\u\{([0-9a-fA-F]{1,6})\}|((?:\\u[0-9a-fA-F]{4})+)|\\U([0-9a-fA-F]{8})|\\x([0-9a-fA-F]{2})|&#[xX]([0-9a-fA-F]{1,6});|&#(\d{1,7});|\\([0-9a-fA-F]{1,6})[ \t\n]?/g
+  return input.replace(
+    re,
+    (whole, braced: string, units: string, big: string, byte: string, hex: string, dec: string, css: string) => {
+      if (units) {
+        const codes = units
+          .split('\\u')
+          .filter(Boolean)
+          .map((unit) => parseInt(unit, 16))
+        return String.fromCharCode(...codes)
+      }
+      const raw = braced ?? big ?? byte ?? hex ?? css
+      const code = raw !== undefined ? parseInt(raw, 16) : parseInt(dec, 10)
+      if (!Number.isFinite(code) || code > 0x10ffff)
+        throw new Error(`${whole.trim()} is past the last Unicode code point.`)
+      return String.fromCodePoint(code)
+    },
+  )
+}
+
+/* ---------------------------------------------------------------- character codes */
+
+/** Text to space-separated code points in base 10 or 8. ASCII text gives ASCII codes. */
+export function textToCodes(input: string, base: 10 | 8): string {
+  return [...input].map((ch) => (ch.codePointAt(0) ?? 0).toString(base)).join(' ')
+}
+
+/** Space- or comma-separated codes in base 10 or 8 back to text. */
+export function codesToText(input: string, base: 10 | 8): string {
+  const tokens = input
+    .trim()
+    .split(/[\s,]+/)
+    .filter(Boolean)
+  const digit = base === 8 ? /^(?:0o|\\)?[0-7]+$/i : /^\d+$/
+  return tokens
+    .map((token) => {
+      if (!digit.test(token)) throw new Error(`"${token}" is not ${base === 8 ? 'an octal' : 'a decimal'} code.`)
+      const code = parseInt(token.replace(/^(?:0o|\\)/i, ''), base)
+      if (code > 0x10ffff) throw new Error(`${token} is past the last Unicode code point.`)
+      return String.fromCodePoint(code)
+    })
+    .join('')
+}
+
+/* ---------------------------------------------------------------- XML check */
+
+export type XmlCheck =
+  | { ok: true; root: string; elements: number }
+  | { ok: false; message: string; line: number | null; column: number | null }
+
+/** Checks that XML is well-formed with the browser's own parser. It does not validate against a schema or DTD. */
+export function checkXml(source: string): XmlCheck {
+  if (!source.trim()) return { ok: false, message: 'Paste some XML.', line: null, column: null }
+  const doc = new DOMParser().parseFromString(source, 'application/xml')
+  const error = doc.getElementsByTagName('parsererror')[0]
+  if (error) {
+    const text = (error.textContent ?? '').replace(/\s+/g, ' ').trim()
+    const line = /line(?: number)?\s*(\d+)/i.exec(text)?.[1] ?? /(\d+):(\d+)/.exec(text)?.[1]
+    const column = /column\s*(\d+)/i.exec(text)?.[1] ?? /(\d+):(\d+)/.exec(text)?.[2]
+    const detail = text
+      .replace(/^This page contains the following errors:\s*/i, '')
+      .replace(/\s*Below is a rendering of the page up to the first error\.?\s*$/i, '')
+      .replace(/^XML Parsing Error:\s*/i, '')
+      .replace(/^error on line \d+ at column \d+:\s*/i, '')
+      .replace(/\s*Location:.*$/i, '')
+    return {
+      ok: false,
+      message: detail || 'The XML is not well-formed.',
+      line: line ? Number(line) : null,
+      column: column ? Number(column) : null,
+    }
+  }
+  return { ok: true, root: doc.documentElement.tagName, elements: doc.getElementsByTagName('*').length }
+}

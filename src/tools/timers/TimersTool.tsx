@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
+import { DateCountdown } from './DateCountdown'
 
-type Mode = 'countdown' | 'stopwatch' | 'pomodoro'
+type Mode = 'countdown' | 'stopwatch' | 'pomodoro' | 'date'
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'countdown', label: 'Countdown' },
   { value: 'stopwatch', label: 'Stopwatch' },
   { value: 'pomodoro', label: 'Pomodoro' },
+  { value: 'date', label: 'To a date' },
 ]
 
 const PRESETS = [1, 3, 5, 10, 15, 25, 45, 60]
@@ -153,7 +155,7 @@ export default function TimersTool() {
   return (
     <ToolLayout
       title="Timers"
-      lede="Countdown, stopwatch, and Pomodoro. Runs on wall-clock time, so a background tab stays accurate."
+      lede="Countdown, stopwatch, Pomodoro, and a countdown to a date. Runs on wall-clock time, so a background tab stays accurate."
     >
       <Segmented
         label="Mode"
@@ -177,14 +179,18 @@ export default function TimersTool() {
         </div>
       ) : null}
 
-      <div className="timer-face" data-done={done}>
-        <div
-          className="timer-progress"
-          style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
-          aria-hidden="true"
-        />
-        <span className="timer-value">{mode === 'stopwatch' ? clock(elapsed, true) : clock(remaining)}</span>
-      </div>
+      {mode === 'date' ? <DateCountdown /> : null}
+
+      {mode !== 'date' ? (
+        <div className="timer-face" data-done={done}>
+          <div
+            className="timer-progress"
+            style={{ width: `${Math.min(100, Math.max(0, progress * 100))}%` }}
+            aria-hidden="true"
+          />
+          <span className="timer-value">{mode === 'stopwatch' ? clock(elapsed, true) : clock(remaining)}</span>
+        </div>
+      ) : null}
 
       {done ? <p className="status-ok">Time is up.</p> : null}
 
@@ -246,51 +252,53 @@ export default function TimersTool() {
         </>
       ) : null}
 
-      <div className="row" style={{ marginTop: '1rem', flexWrap: 'wrap' }}>
-        {!running ? (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              if (mode === 'stopwatch') {
-                originRef.current = Date.now() - elapsed
-                setRunning(true)
-              } else {
-                startCountdown(remaining > 0 ? remaining : total)
-              }
-            }}
-          >
-            {(mode === 'stopwatch' ? elapsed : total - remaining) > 0 ? 'Resume' : 'Start'}
+      {mode !== 'date' ? (
+        <div className="row" style={{ marginTop: '1rem', flexWrap: 'wrap' }}>
+          {!running ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                if (mode === 'stopwatch') {
+                  originRef.current = Date.now() - elapsed
+                  setRunning(true)
+                } else {
+                  startCountdown(remaining > 0 ? remaining : total)
+                }
+              }}
+            >
+              {(mode === 'stopwatch' ? elapsed : total - remaining) > 0 ? 'Resume' : 'Start'}
+            </button>
+          ) : (
+            <button type="button" className="btn btn-primary" onClick={() => setRunning(false)}>
+              Pause
+            </button>
+          )}
+          <button type="button" className="btn" onClick={reset}>
+            Reset
           </button>
-        ) : (
-          <button type="button" className="btn btn-primary" onClick={() => setRunning(false)}>
-            Pause
-          </button>
-        )}
-        <button type="button" className="btn" onClick={reset}>
-          Reset
-        </button>
-        {mode === 'stopwatch' && running ? (
-          <button type="button" className="btn" onClick={() => setLaps((l) => [elapsed, ...l])}>
-            Lap
-          </button>
-        ) : null}
-        {mode === 'pomodoro' ? (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setRunning(false)
-              setDone(false)
-              setPhase('focus')
-              setRounds(0)
-              setRemaining(PHASES.focus.minutes * 60_000)
-            }}
-          >
-            Restart cycle
-          </button>
-        ) : null}
-      </div>
+          {mode === 'stopwatch' && running ? (
+            <button type="button" className="btn" onClick={() => setLaps((l) => [elapsed, ...l])}>
+              Lap
+            </button>
+          ) : null}
+          {mode === 'pomodoro' ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setRunning(false)
+                setDone(false)
+                setPhase('focus')
+                setRounds(0)
+                setRemaining(PHASES.focus.minutes * 60_000)
+              }}
+            >
+              Restart cycle
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {mode === 'stopwatch' && laps.length ? (
         <div className="result-list" style={{ marginTop: '1rem' }}>
