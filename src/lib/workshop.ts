@@ -1,5 +1,8 @@
 import { simpleInterest } from './finance'
-import { formatQuantity, readNumber, type Formula } from './formula'
+import { divide, parseExact, toNumber } from './exact'
+import { formatMoney, formatQuantity, readNumber, type Formula } from './formula'
+import { plainDigits } from './digits'
+import { readAmount, scaleRecipe } from './recipe'
 
 /** Grams in one US cup. Packed and sifted ingredients vary; these are common kitchen averages. */
 export const CUP_GRAMS: Record<string, number> = {
@@ -17,9 +20,38 @@ export const CUP_GRAMS: Record<string, number> = {
   salt: 273,
 }
 
+/** The same things in Hindi, and in Hindi typed with English letters. */
+const ALSO_CALLED: Record<string, string> = {
+  पानी: 'water',
+  pani: 'water',
+  दूध: 'milk',
+  doodh: 'milk',
+  आटा: 'flour',
+  atta: 'flour',
+  मैदा: 'flour',
+  maida: 'flour',
+  चीनी: 'sugar',
+  शक्कर: 'sugar',
+  chini: 'sugar',
+  'ब्राउन शुगर': 'brown sugar',
+  मक्खन: 'butter',
+  makhan: 'butter',
+  शहद: 'honey',
+  shahad: 'honey',
+  तेल: 'oil',
+  tel: 'oil',
+  चावल: 'rice',
+  chawal: 'rice',
+  ओट्स: 'oats',
+  कोको: 'cocoa',
+  नमक: 'salt',
+  namak: 'salt',
+}
+
 export function cupToGrams(ingredient: string, cups: number): number {
-  const key = ingredient.trim().toLowerCase()
-  const density = CUP_GRAMS[key]
+  const typed = ingredient.trim().toLowerCase().replace(/\s+/g, ' ')
+  const key = Object.hasOwn(ALSO_CALLED, typed) ? ALSO_CALLED[typed] : typed
+  const density = Object.hasOwn(CUP_GRAMS, key) ? CUP_GRAMS[key] : undefined
   if (density === undefined) {
     throw new Error(`Known ingredients: ${Object.keys(CUP_GRAMS).join(', ')}.`)
   }
@@ -27,10 +59,19 @@ export function cupToGrams(ingredient: string, cups: number): number {
   return density * cups
 }
 
+/** Cups come in halves and thirds, so 1/2, 1 1/2 and ½ count as numbers here. */
+function cupsOf(text: string | undefined): number {
+  const amount = /[/⁄½⅓⅔¼¾⅛⅜⅝⅞]/.test(text ?? '') ? readAmount(text!) : null
+  return amount ? toNumber(amount.value) : readNumber(text, 'cups')
+}
+
+/** Read from the text, so that 1 to 3 servings is exactly a third. */
+const servings = (text: string) => parseExact(plainDigits(text).replace(/,/g, ''))!
+
 function monthlyPayment(goal: number, annualPct: number, years: number): number {
   if (goal < 0) throw new Error('The goal cannot be negative.')
   if (years <= 0) throw new Error('Years must be above zero.')
-  const months = Math.round(years * 12)
+  const months = Math.max(1, Math.round(years * 12))
   const i = annualPct / 12 / 100
   if (i === 0) return goal / months
   return (goal * i) / ((1 + i) ** months - 1)
@@ -55,9 +96,9 @@ export const WORKSHOP_FORMULAS: Formula[] = [
       const tip = bill * (pct / 100)
       const total = bill + tip
       return [
-        { label: 'Tip', value: formatQuantity(tip, 2) },
-        { label: 'Total', value: formatQuantity(total, 2) },
-        { label: 'Each', value: formatQuantity(total / people, 2) },
+        { label: 'Tip', value: formatMoney(tip) },
+        { label: 'Total', value: formatMoney(total) },
+        { label: 'Each', value: formatMoney(total / people) },
       ]
     },
   },
@@ -68,7 +109,7 @@ export const WORKSHOP_FORMULAS: Formula[] = [
     fields: [
       { id: 'price', label: 'Price', sample: '3.49' },
       { id: 'qty', label: 'Quantity', sample: '750' },
-      { id: 'unit', label: 'Unit name', sample: 'g' },
+      { id: 'unit', label: 'Unit name', sample: 'g', text: true },
     ],
     run: (raw) => {
       const qty = readNumber(raw.qty, 'quantity')
@@ -93,7 +134,7 @@ export const WORKSHOP_FORMULAS: Formula[] = [
       if (cost === 0) throw new Error('Cost cannot be zero when computing markup.')
       const profit = price - cost
       return [
-        { label: 'Profit', value: formatQuantity(profit, 2) },
+        { label: 'Profit', value: formatMoney(profit) },
         { label: 'Margin', value: `${formatQuantity((profit / price) * 100, 2)}%` },
         { label: 'Markup', value: `${formatQuantity((profit / cost) * 100, 2)}%` },
       ]
@@ -112,7 +153,7 @@ export const WORKSHOP_FORMULAS: Formula[] = [
       const end = readNumber(raw.end, 'end')
       if (start === 0) throw new Error('Start cannot be zero.')
       return [
-        { label: 'Gain', value: formatQuantity(end - start, 2) },
+        { label: 'Gain', value: formatMoney(end - start) },
         { label: 'ROI', value: `${formatQuantity(((end - start) / start) * 100, 2)}%` },
       ]
     },
@@ -130,8 +171,8 @@ export const WORKSHOP_FORMULAS: Formula[] = [
       const p = readNumber(raw.p, 'principal')
       const interest = simpleInterest(p, readNumber(raw.r, 'rate'), readNumber(raw.t, 'years'))
       return [
-        { label: 'Interest', value: formatQuantity(interest, 2) },
-        { label: 'Amount', value: formatQuantity(p + interest, 2) },
+        { label: 'Interest', value: formatMoney(interest) },
+        { label: 'Amount', value: formatMoney(p + interest) },
       ]
     },
   },
@@ -161,7 +202,7 @@ export const WORKSHOP_FORMULAS: Formula[] = [
         readNumber(raw.rate, 'rate'),
         readNumber(raw.years, 'years'),
       )
-      return [{ label: 'Each month', value: formatQuantity(payment, 2) }]
+      return [{ label: 'Each month', value: formatMoney(payment) }]
     },
   },
   {
@@ -181,8 +222,8 @@ export const WORKSHOP_FORMULAS: Formula[] = [
       const factor = (1 + ratePct / 100) ** years
       if (!Number.isFinite(factor) || factor === 0) throw new Error('Inflation must be above -100%.')
       return [
-        { label: 'Future cost', value: formatQuantity(amount * factor, 2) },
-        { label: 'Present value', value: formatQuantity(amount / factor, 2) },
+        { label: 'Future cost', value: formatMoney(amount * factor) },
+        { label: 'Present value', value: formatMoney(amount / factor) },
       ]
     },
   },
@@ -208,8 +249,8 @@ export const WORKSHOP_FORMULAS: Formula[] = [
       if (!Number.isFinite(present)) throw new Error('Discount rate must be above -100%.')
       const npv = present - readNumber(raw.initial, 'initial outlay')
       return [
-        { label: 'NPV', value: formatQuantity(npv, 2) },
-        { label: 'Present value of flows', value: formatQuantity(present, 2) },
+        { label: 'NPV', value: formatMoney(npv) },
+        { label: 'Present value of flows', value: formatMoney(present) },
       ]
     },
   },
@@ -230,7 +271,7 @@ export const WORKSHOP_FORMULAS: Formula[] = [
       const units = readNumber(raw.fixed, 'fixed costs') / contribution
       return [
         { label: 'Units', value: formatQuantity(units, 2) },
-        { label: 'Revenue', value: formatQuantity(units * price, 2) },
+        { label: 'Revenue', value: formatMoney(units * price) },
       ]
     },
   },
@@ -395,25 +436,29 @@ export const WORKSHOP_FORMULAS: Formula[] = [
   {
     id: 'recipe',
     label: 'Recipe scale',
-    hint: 'Scales every leading number. Write one ingredient per line, such as “2 cups flour”.',
+    hint: 'One ingredient per line. It reads 1 1/2, ½, 2-3 and 1,000, before or after the name. Oven heat and times stay as they are.',
     fields: [
       { id: 'from', label: 'Original servings', sample: '4' },
       { id: 'to', label: 'Wanted servings', sample: '6' },
-      { id: 'lines', label: 'Ingredients', area: true, sample: '2 cups flour\n1 tsp salt\n0.5 cup butter' },
+      {
+        id: 'lines',
+        label: 'Ingredients',
+        area: true,
+        sample: '2 1/4 cups flour\n½ tsp salt\n2-3 eggs\n200 g butter',
+      },
     ],
     run: (raw) => {
       const from = readNumber(raw.from, 'original servings')
-      if (from === 0) throw new Error('Original servings cannot be zero.')
-      const factor = readNumber(raw.to, 'wanted servings') / from
-      const lines = (raw.lines ?? '').split('\n').map((line) => {
-        const match = /^(\s*)(\d*\.?\d+)(.*)$/.exec(line)
-        if (!match) return line
-        return `${match[1]}${formatQuantity(Number(match[2]) * factor, 3)}${match[3]}`
-      })
-      return [
-        { label: 'Factor', value: formatQuantity(factor, 3) },
+      const to = readNumber(raw.to, 'wanted servings')
+      if (from <= 0 || to <= 0) throw new Error('Servings must be above zero.')
+      if (!(raw.lines ?? '').trim()) throw new Error('Enter at least one ingredient.')
+      const { lines, untouched } = scaleRecipe(raw.lines, divide(servings(raw.to), servings(raw.from)))
+      const rows = [
+        { label: 'Factor', value: `× ${formatQuantity(to / from, 3)}` },
         { label: 'Scaled', value: lines.join('\n') },
       ]
+      if (untouched.length) rows.push({ label: 'Left as written', value: untouched.join('\n') })
+      return rows
     },
   },
   {
@@ -421,11 +466,9 @@ export const WORKSHOP_FORMULAS: Formula[] = [
     label: 'Cups to grams',
     hint: 'US cups to grams for common ingredients. Packed flour and brown sugar vary by how you fill the cup.',
     fields: [
-      { id: 'ingredient', label: 'Ingredient', sample: 'flour' },
+      { id: 'ingredient', label: 'Ingredient', sample: 'flour', text: true, suggest: Object.keys(CUP_GRAMS) },
       { id: 'cups', label: 'Cups', sample: '2' },
     ],
-    run: (raw) => [
-      { label: 'Grams', value: formatQuantity(cupToGrams(raw.ingredient ?? '', readNumber(raw.cups, 'cups')), 1) },
-    ],
+    run: (raw) => [{ label: 'Grams', value: formatQuantity(cupToGrams(raw.ingredient ?? '', cupsOf(raw.cups)), 1) }],
   },
 ]

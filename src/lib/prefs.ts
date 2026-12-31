@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getPref, setPref } from './db'
+import { getPref, setPref, updatePref } from './db'
+import { jobForPath } from './jobPages'
+import { splitLanguage } from './localePath'
 
 /**
  * Per-tool settings that survive a reload, plus the local usage counters that
@@ -9,21 +11,67 @@ import { getPref, setPref } from './db'
 
 const SETTINGS_PREFIX = 'tool-settings:'
 const USAGE_KEY = 'tool-usage'
+const RECENTS_KEY = 'recents'
+const RECENTS_KEPT = 8
+/** In localStorage, so a tool page knows at once whether it may be remembered. */
+const HISTORY_KEY = 'bitkit-history'
+const SEEN_KEY = 'bitkit-seen-tools'
 
 export type Usage = Record<string, { count: number; last: number }>
 
-export async function recordUse(toolId: string): Promise<void> {
-  const usage = await getPref<Usage>(USAGE_KEY, {})
-  const entry = usage[toolId] ?? { count: 0, last: 0 }
-  await setPref(USAGE_KEY, { ...usage, [toolId]: { count: entry.count + 1, last: Date.now() } })
+/** False once the visitor has asked BitKit not to remember which tools they open. */
+export function historyOn(): boolean {
+  try {
+    return localStorage.getItem(HISTORY_KEY) !== 'off'
+  } catch {
+    return true
+  }
+}
+
+export function setHistoryOn(on: boolean): void {
+  try {
+    if (on) localStorage.removeItem(HISTORY_KEY)
+    else localStorage.setItem(HISTORY_KEY, 'off')
+  } catch {
+    /* private mode */
+  }
+}
+
+/** Notes that a tool was opened: the recent list on Home and in search, and the counts that sort Home. */
+export async function recordVisit(toolId: string): Promise<void> {
+  if (!historyOn()) return
+  await updatePref<string[]>(RECENTS_KEY, [], (ids) =>
+    [toolId, ...ids.filter((id) => id !== toolId)].slice(0, RECENTS_KEPT),
+  )
+  await updatePref<Usage>(USAGE_KEY, {}, (usage) => {
+    const entry = usage[toolId] ?? { count: 0, last: 0 }
+    return { ...usage, [toolId]: { count: entry.count + 1, last: Date.now() } }
+  })
+}
+
+export async function readRecents(): Promise<string[]> {
+  return getPref<string[]>(RECENTS_KEY, [])
+}
+
+/** Forgets which tools were opened. Returns a function that brings it all back. */
+export async function clearHistory(): Promise<() => Promise<void>> {
+  const [recents, usage] = await Promise.all([readRecents(), readUsage()])
+  let seen: string | null = null
+  try {
+    seen = localStorage.getItem(SEEN_KEY)
+    localStorage.removeItem(SEEN_KEY)
+  } catch {
+    /* private mode */
+  }
+  await Promise.all([setPref(RECENTS_KEY, []), setPref(USAGE_KEY, {})])
+  return async () => {
+    if (seen !== null) localStorage.setItem(SEEN_KEY, seen)
+    await Promise.all([setPref(RECENTS_KEY, recents), setPref(USAGE_KEY, usage)])
+  }
 }
 
 export async function readUsage(): Promise<Usage> {
   return getPref<Usage>(USAGE_KEY, {})
-}
-
-export async function clearUsage(): Promise<void> {
-  await setPref(USAGE_KEY, {})
 }
 
 /**
@@ -57,7 +105,66 @@ export async function clearSettings(toolId: string): Promise<void> {
 }
 
 /**
- * Tool settings that persist and can be seeded from a shared URL.
+ * What a setting may be, beyond having the type of its default: the values to
+ * choose from, the smallest and largest number, or a test of its own.
+ */
+export type SettingRules<T> = {
+  [K in keyof T]?: readonly T[K][] | { min: number; max: number } | ((value: T[K]) => boolean)
+}
+
+/** Every choice of a union type, checked by the compiler: `oneOf<View>({ split: 1, write: 1 })`. */
+export function oneOf<K extends string>(all: Record<K, 1>): K[] {
+  return Object.keys(all) as K[]
+}
+
+export const isColour = (value: unknown): boolean => /^#[0-9a-f]{6}$/i.test(String(value))
+
+function sameType(value: unknown, sample: unknown): boolean {
+  // A setting that starts empty says nothing about its type, so it needs a rule.
+  if (sample === null || sample === undefined) return true
+  if (Array.isArray(sample)) return Array.isArray(value) && value.every((item) => sameType(item, sample[0]))
+  if (value === null || typeof value !== typeof sample) return false
+  if (typeof value === 'number') return Number.isFinite(value)
+  if (typeof sample !== 'object') return true
+  if (Array.isArray(value)) return false
+  return Object.entries(sample).every(([key, part]) => sameType((value as Record<string, unknown>)[key], part))
+}
+
+/**
+ * Keeps only the settings a tool can use. A link can be typed by anyone and a
+ * saved value can come from an older version, so anything else falls back to
+ * the default instead of breaking the page.
+ */
+export function usableSettings<T extends Record<string, unknown>>(
+  value: unknown,
+  defaults: T,
+  rules: SettingRules<T> = {},
+): Partial<T> {
+  const usable: Partial<T> = {}
+  if (!value || typeof value !== 'object') return usable
+  for (const key of Object.keys(defaults) as (keyof T & string)[]) {
+    if (!Object.hasOwn(value, key)) continue
+    const entry = (value as T)[key]
+    if (entry === undefined || !sameType(entry, defaults[key])) continue
+    const rule = rules[key]
+    if (Array.isArray(rule) && !rule.includes(entry)) continue
+    if (typeof rule === 'function' && !rule(entry)) continue
+    if (rule && 'min' in rule && !((entry as number) >= rule.min && (entry as number) <= rule.max)) continue
+    usable[key] = entry
+  }
+  return usable
+}
+
+/**
+ * Tool settings that persist and can be seeded from a shared URL, or by a page
+ * for one job such as /heic-to-jpg. What such a page chose is for that visit
+ * only: it is not saved as the visitor's own setting.
+ *
+ * Give `rules` for every setting with a fixed list of choices or a range, so a
+ * damaged link cannot put the tool in a state it does not know.
+ *
+ * `preview` shows settings that came with a link, without saving them as the
+ * visitor's own.
  *
  * Returns `ready` so a tool can avoid flashing defaults before the stored
  * values arrive — reading IndexedDB is asynchronous.
@@ -65,24 +172,39 @@ export async function clearSettings(toolId: string): Promise<void> {
 export function useToolSettings<T extends Record<string, unknown>>(
   toolId: string,
   defaults: T,
+  rules?: SettingRules<T>,
 ): {
   settings: T
   update: (patch: Partial<T>) => void
+  preview: (patch: Partial<T>) => void
   reset: () => void
   ready: boolean
 } {
   const [settings, setSettings] = useState<T>(defaults)
   const [ready, setReady] = useState(false)
   const defaultsRef = useRef(defaults)
+  const rulesRef = useRef(rules)
+  const saved = useRef(defaults)
+  /** Changes made before the saved settings arrived. Null once they have. */
+  const early = useRef<Partial<T> | null>({})
+  const previewed = useRef<Partial<T>>({})
 
   useEffect(() => {
     let live = true
     void (async () => {
       // A shared link wins over stored settings for this visit.
-      const fromUrl = readSettingsFromHash<T>()
-      const stored = await readSettings<T>(toolId, defaultsRef.current)
+      const check = (value: unknown) => usableSettings(value, defaultsRef.current, rulesRef.current)
+      const fromUrl = check(readSettingsFromHash())
+      const kept = check(await getPref<unknown>(`${SETTINGS_PREFIX}${toolId}`, null).catch(() => null))
       if (!live) return
-      setSettings(fromUrl ? { ...stored, ...fromUrl } : stored)
+      const changed = early.current ?? {}
+      early.current = null
+      const stored: T = { ...defaultsRef.current, ...kept, ...changed }
+      if (Object.keys(changed).length) void writeSettings(toolId, stored)
+      const job = jobForPath(splitLanguage(window.location.pathname).path)
+      const fromJob = job?.toolId === toolId ? (job.preset as Partial<T> | undefined) : undefined
+      saved.current = stored
+      setSettings({ ...stored, ...fromJob, ...fromUrl, ...previewed.current, ...changed })
       setReady(true)
     })()
     return () => {
@@ -92,21 +214,31 @@ export function useToolSettings<T extends Record<string, unknown>>(
 
   const update = useCallback(
     (patch: Partial<T>) => {
-      setSettings((current) => {
-        const next = { ...current, ...patch }
-        void writeSettings(toolId, next)
-        return next
-      })
+      setSettings((current) => ({ ...current, ...patch }))
+      if (early.current) {
+        early.current = { ...early.current, ...patch }
+        return
+      }
+      saved.current = { ...saved.current, ...patch }
+      void writeSettings(toolId, saved.current)
     },
     [toolId],
   )
 
+  const preview = useCallback((patch: Partial<T>) => {
+    const usable = usableSettings(patch, defaultsRef.current, rulesRef.current)
+    previewed.current = { ...previewed.current, ...usable }
+    setSettings((current) => ({ ...current, ...usable }))
+  }, [])
+
   const reset = useCallback(() => {
+    if (early.current) early.current = { ...defaultsRef.current }
     setSettings(defaultsRef.current)
+    saved.current = defaultsRef.current
     void clearSettings(toolId)
   }, [toolId])
 
-  return { settings, update, reset, ready }
+  return { settings, update, preview, reset, ready }
 }
 
 // --- shareable settings in the URL hash ---

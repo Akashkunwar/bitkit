@@ -1,3 +1,6 @@
+import { splitSentences } from './sentences'
+import { countText, READING_WPM, SPEAKING_WPM, wordsIn } from './textCount'
+
 export type Sentence = {
   text: string
   words: number
@@ -22,11 +25,9 @@ export type ReadabilityReport = {
   passiveHits: number
   adverbHits: number
   longest: Sentence[]
+  /** Whether the scores mean anything: they were made for English. */
+  english: boolean
 }
-
-/** Average adult silent reading speed, in words per minute. */
-const READING_WPM = 238
-const SPEAKING_WPM = 140
 
 const VOWELS = 'aeiouy'
 
@@ -56,39 +57,6 @@ export function countSyllables(word: string): number {
   return Math.max(1, count)
 }
 
-/** Abbreviations whose full stop does not end a sentence. */
-const ABBREVIATIONS = /\b(?:mr|mrs|ms|dr|prof|sr|jr|st|vs|etc|fig|no|vol|approx)\.$/i
-
-const TERMINATORS = '.!?\u2026'
-
-export function splitSentences(input: string): string[] {
-  const out: string[] = []
-  const chars = [...input]
-  let current = ''
-
-  for (let i = 0; i < chars.length; i += 1) {
-    const ch = chars[i]
-    current += ch
-    if (!TERMINATORS.includes(ch)) continue
-
-    const prev = chars[i - 1] ?? ''
-    const next = chars[i + 1] ?? ''
-    // Run on through decimals (3.5), mid-word dots, and known abbreviations.
-    if (ch === '.' && /\d/.test(prev) && /\d/.test(next)) continue
-    if (next && !/\s/.test(next)) continue
-    if (ABBREVIATIONS.test(current.trimEnd())) continue
-
-    out.push(current.trim())
-    current = ''
-  }
-  if (current.trim()) out.push(current.trim())
-  return out.filter(Boolean)
-}
-
-export function splitWords(input: string): string[] {
-  return input.match(/[A-Za-z0-9']+/g) ?? []
-}
-
 /** Flesch Reading Ease: higher is easier. 60–70 is plain English. */
 export function fleschEase(words: number, sentences: number, syllables: number): number {
   if (!words || !sentences) return 0
@@ -116,12 +84,12 @@ const ADVERBS = /\b\w+ly\b/gi
 
 export function analyse(input: string): ReadabilityReport {
   const text = input.trim()
-  const sentenceTexts = splitSentences(text)
-  const allWords = splitWords(text)
+  const counts = countText(text)
+  const allWords = wordsIn(text)
   const syllables = allWords.reduce((sum, w) => sum + countSyllables(w), 0)
 
-  const sentences: Sentence[] = sentenceTexts.map((sentence, index) => {
-    const words = splitWords(sentence)
+  const sentences: Sentence[] = splitSentences(text).map((sentence, index) => {
+    const words = wordsIn(sentence)
     const syl = words.reduce((sum, w) => sum + countSyllables(w), 0)
     return {
       text: sentence,
@@ -132,15 +100,16 @@ export function analyse(input: string): ReadabilityReport {
     }
   })
 
-  const words = allWords.length
-  const count = sentences.length || (words ? 1 : 0)
+  const words = counts.words
+  const count = counts.sentences
+  const latin = allWords.filter((word) => /[a-z]/i.test(word)).length
 
   return {
     words,
     sentences: count,
     syllables,
-    characters: text.length,
-    paragraphs: text ? text.split(/\n{2,}/).filter((p) => p.trim()).length : 0,
+    characters: counts.graphemes,
+    paragraphs: counts.paragraphs,
     avgWordsPerSentence: count ? words / count : 0,
     avgSyllablesPerWord: words ? syllables / words : 0,
     ease: fleschEase(words, count, syllables),
@@ -151,12 +120,14 @@ export function analyse(input: string): ReadabilityReport {
     adverbHits: (text.match(ADVERBS) ?? []).length,
     // The sentences actually dragging the score down.
     longest: [...sentences].sort((a, b) => b.words - a.words).slice(0, 5),
+    english: latin > words / 2,
   }
 }
 
-export function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${Math.max(1, Math.round(seconds))} sec`
-  const mins = Math.floor(seconds / 60)
-  const secs = Math.round(seconds % 60)
-  return secs ? `${mins} min ${secs} sec` : `${mins} min`
+export function formatDuration(seconds: number, language: 'en' | 'hi' = 'en'): string {
+  const [sec, min] = language === 'hi' ? ['सेकंड', 'मिनट'] : ['sec', 'min']
+  const whole = Math.max(1, Math.round(seconds))
+  if (whole < 60) return `${whole} ${sec}`
+  const rest = whole % 60
+  return `${Math.floor(whole / 60)} ${min}${rest ? ` ${rest} ${sec}` : ''}`
 }

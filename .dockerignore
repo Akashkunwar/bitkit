@@ -1,0 +1,16 @@
+# What the build does not read. The image itself holds only dist/.
+.*
+*.log
+*.md
+!README.md
+coverage
+dev-dist
+dist
+docs
+e2e
+graphify-out
+node_modules
+playwright-report
+src/test
+test-results
+**/.DS_Store

@@ -1,0 +1,16 @@
+/* The buttons and what they say belong together, closer than separate parts of the page.
+   Spacing sits on the text, so the empty status line stays announced but takes no room. */
+.record-controls {
+  min-width: 0;
+}
+
+.record-controls p,
+.record-controls > .row:not(.record-actions) {
+  margin: var(--space-3) 0 0;
+}
+
+@media (pointer: coarse) {
+  .record-mic {
+    min-height: 44px;
+  }
+}

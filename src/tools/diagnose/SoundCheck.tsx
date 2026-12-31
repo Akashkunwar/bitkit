@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ErrorText } from '../../components/ErrorText'
 import { Segmented } from '../../components/Segmented'
 import { stereoPan, type Ear } from '../../lib/diagnose'
-
-const EARS: { value: Ear; label: string }[] = [
-  { value: 'left', label: 'Left' },
-  { value: 'both', label: 'Both' },
-  { value: 'right', label: 'Right' },
-]
+import type { Words } from './words'
 
 type Tone = {
   set: (ear: Ear, volume: number) => void
@@ -60,7 +56,7 @@ function startTone(ear: Ear, volume: number, sweep: boolean): Tone {
   }
 }
 
-export function SoundCheck() {
+export function SoundCheck({ L }: { L: Words }) {
   const [ear, setEar] = useState<Ear>('both')
   const [volume, setVolume] = useState(0.25)
   const [playing, setPlaying] = useState<'tone' | 'sweep' | null>(null)
@@ -91,28 +87,34 @@ export function SoundCheck() {
       tone.current = startTone(ear, volume, kind === 'sweep')
       setPlaying(kind)
     } catch {
-      setError('This browser could not play a test tone.')
+      setError(L('This browser could not play the test sound.', 'यह ब्राउज़र जाँच की आवाज़ नहीं चला सका।'))
     }
   }
 
+  const ears: { value: Ear; label: string }[] = [
+    { value: 'left', label: L('Left', 'बायाँ') },
+    { value: 'both', label: L('Both', 'दोनों') },
+    { value: 'right', label: L('Right', 'दायाँ') },
+  ]
   const leftOn = playing !== null && ear !== 'right'
   const rightOn = playing !== null && ear !== 'left'
 
   return (
     <section className="panel" aria-labelledby="diag-sound-title">
-      <h2 id="diag-sound-title">Speakers</h2>
+      <h2 id="diag-sound-title">{L('Speakers', 'स्पीकर')}</h2>
       <p className="hint">
-        Left means the speaker on your left as you face the screen. Headphones make a dead side obvious. The tone is
-        generated in this tab and is not recorded. To check the microphone, open the{' '}
-        <Link to="/soundmeter">Sound meter</Link>.
+        {L(
+          'Left means the speaker on your left as you face the screen. Headphones make a silent side easy to notice.',
+          'बायाँ यानी स्क्रीन की ओर मुँह करने पर आपकी बाईं तरफ़ का स्पीकर। हेडफ़ोन से चुप पड़ी तरफ़ आसानी से पता चलती है।',
+        )}
       </p>
       <div className="diag-ears" aria-hidden="true">
         <span data-on={leftOn ? '' : undefined}>L</span>
         <span data-on={rightOn ? '' : undefined}>R</span>
       </div>
-      <Segmented label="Speaker" value={ear} options={EARS} onChange={setEar} />
+      <Segmented label={L('Speaker', 'स्पीकर')} value={ear} options={ears} onChange={setEar} />
       <label className="field">
-        Volume
+        {L('Volume', 'आवाज़')}
         <input
           type="range"
           min={0}
@@ -124,18 +126,27 @@ export function SoundCheck() {
       </label>
       <div className="row">
         <button type="button" className="btn btn-primary" onClick={() => play('tone')}>
-          Play tone
+          {L('Play a tone', 'एक सुर बजाएँ')}
         </button>
         <button type="button" className="btn" onClick={() => play('sweep')}>
-          Play sweep
+          {L('Play low to high', 'धीमे से ऊँचा सुर')}
         </button>
         <button type="button" className="btn" onClick={stop} disabled={playing === null}>
-          Stop
+          {L('Stop', 'रोकें')}
         </button>
       </div>
-      {error ? <p className="status-bad">{error}</p> : null}
-      <p className="diag-readout" aria-live="polite">
-        {playing === 'tone' ? 'Playing a 440 Hz tone.' : playing === 'sweep' ? 'Sweeping from low to high.' : 'Silent.'}
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      <p className="diag-readout" role="status">
+        {playing === 'tone'
+          ? L('Playing a 440 Hz tone.', '440 Hz का सुर बज रहा है।')
+          : playing === 'sweep'
+            ? L('Rising from low to high.', 'नीचे से ऊँचा होता सुर बज रहा है।')
+            : L('Silent.', 'शांत।')}
+      </p>
+      <p>
+        <Link className="diag-link" to="/sensors?mode=mic">
+          {L('Test the microphone instead', 'माइक्रोफ़ोन जाँचना है?')}
+        </Link>
       </p>
     </section>
   )

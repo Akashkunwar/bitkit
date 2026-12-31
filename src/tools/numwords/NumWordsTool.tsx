@@ -1,31 +1,58 @@
 import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
+import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { Signed } from '../../components/SignButton'
+import { ErrorText } from '../../components/ErrorText'
 import { useHandoff } from '../../lib/useHandoff'
 import { useCopied } from '../../lib/useCopied'
-import { amountToWords, CURRENCIES, groupDigits, integerToWords, titleCase, type WordScale } from '../../lib/numwords'
+import {
+  amountToWords,
+  CURRENCIES,
+  groupDigits,
+  integerToWords,
+  moneyWord,
+  titleCase,
+  type WordScale,
+} from '../../lib/numwords'
+import { useCurrency } from '../../lib/currency'
 import { useI18n } from '../../lib/i18n'
+import { useShareLink } from '../../lib/shareLink'
+import { readTyped } from '../../lib/typedNumber'
+
+const CODES = CURRENCIES.map((entry) => entry.code)
 
 export default function NumWordsTool() {
   const [raw, setRaw] = useState('125000.50')
-  const [currencyCode, setCurrencyCode] = useState('INR')
-  const [scale, setScale] = useState<WordScale>('indian')
+  const { code: currencyCode, set: setCurrencyCode, show: showCurrency } = useCurrency(CODES)
+  const [scale, setScale] = useState<WordScale>(
+    () => CURRENCIES.find((entry) => entry.code === currencyCode)?.scale ?? 'indian',
+  )
   const [chequeStyle, setChequeStyle] = useState(true)
+  useShareLink({
+    amount: [raw, setRaw],
+    currency: [currencyCode, showCurrency, CODES],
+    scale: [scale, setScale, ['indian', 'international']],
+    cheque: [chequeStyle, setChequeStyle],
+  })
   const { copied, copy } = useCopied()
   const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const wordLanguage = language === 'hi' ? 'hi' : 'en'
 
   useHandoff((payload) => {
-    const value = payload.text?.trim().replace(/[^\d.-]/g, '')
+    const text = payload.text?.trim() ?? ''
+    if (readTyped(text)) return setRaw(text)
+    const value = text.replace(/[^\d.-]/g, '')
     if (value && Number.isFinite(Number(value))) setRaw(value)
   })
 
   const currency = CURRENCIES.find((c) => c.code === currencyCode) ?? CURRENCIES[0]
-  const value = Number(raw.replace(/[,\s]/g, ''))
-  const valid = raw.trim() !== '' && Number.isFinite(value)
+  // Kept exact: past 90 lakh crore an ordinary number no longer holds the paise.
+  const value = useMemo(() => readTyped(raw), [raw])
 
   const output = useMemo(() => {
-    if (!valid) return null
+    if (!value) return null
     try {
       return {
         money: amountToWords(value, {
@@ -35,21 +62,21 @@ export default function NumWordsTool() {
           minor: currency.minor,
           chequeStyle,
         }),
-        plain: integerToWords(Math.trunc(value), scale, wordLanguage),
+        plain: integerToWords(Number(value.n / value.d), scale, wordLanguage),
         grouped: groupDigits(value, scale),
       }
-    } catch (err) {
-      return { error: err instanceof Error ? err.message : 'Could not convert that number.' }
+    } catch {
+      return { error: true }
     }
-  }, [value, valid, scale, currency, chequeStyle, wordLanguage])
+  }, [value, scale, currency, chequeStyle, wordLanguage])
 
   const rows =
     output && !('error' in output)
       ? [
-          { label: 'Amount in words', value: titleCase(output.money) },
-          { label: 'Lowercase', value: output.money },
-          { label: 'Whole number only', value: titleCase(output.plain) },
-          { label: 'Grouped digits', value: `${currency.symbol}${output.grouped}` },
+          { label: L('Amount in words', 'शब्दों में राशि'), value: titleCase(output.money) },
+          ...(language === 'hi' ? [] : [{ label: 'Lowercase', value: output.money }]),
+          { label: L('Whole number only', 'सिर्फ़ पूरी संख्या'), value: titleCase(output.plain) },
+          { label: L('Grouped digits', 'कॉमा के साथ अंक'), value: `${currency.symbol}${output.grouped}` },
         ]
       : []
 
@@ -58,18 +85,24 @@ export default function NumWordsTool() {
       title="Number to words"
       lede="Spell out an amount for a cheque or an invoice, in the Indian or international scale."
     >
-      <div className="split">
+      <div className="grid-2">
+        <div className="field">
+          <label className="field-label" htmlFor="numwords-amount">
+            {L('Amount', 'राशि')}
+          </label>
+          <Signed label={L('Amount', 'राशि')} value={raw} onChange={setRaw}>
+            <input
+              id="numwords-amount"
+              className="text-input tabular"
+              inputMode="decimal"
+              value={raw}
+              aria-invalid={!value || undefined}
+              onChange={(e) => setRaw(e.target.value)}
+            />
+          </Signed>
+        </div>
         <label className="field">
-          <span>Amount</span>
-          <input
-            className="text-input mono-val"
-            inputMode="decimal"
-            value={raw}
-            onChange={(e) => setRaw(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Currency</span>
+          <span>{L('Currency', 'मुद्रा')}</span>
           <select
             className="text-input"
             value={currencyCode}
@@ -81,55 +114,50 @@ export default function NumWordsTool() {
           >
             {CURRENCIES.map((c) => (
               <option key={c.code} value={c.code}>
-                {c.symbol} {c.code} — {c.major}
+                {c.symbol} {c.code}, {moneyWord(c.major, 2, wordLanguage)}
               </option>
             ))}
           </select>
         </label>
       </div>
 
-      <div className="row" style={{ flexWrap: 'wrap' }}>
-        <div className="field" style={{ minWidth: '13rem' }}>
-          <span>Scale</span>
-          <div className="row" role="radiogroup" aria-label="Number scale">
-            <button
-              type="button"
-              className={scale === 'indian' ? 'btn btn-primary' : 'btn'}
-              aria-pressed={scale === 'indian'}
-              onClick={() => setScale('indian')}
-            >
-              Indian — lakh, crore
-            </button>
-            <button
-              type="button"
-              className={scale === 'international' ? 'btn btn-primary' : 'btn'}
-              aria-pressed={scale === 'international'}
-              onClick={() => setScale('international')}
-            >
-              International — million
-            </button>
-          </div>
-        </div>
-        <label className="row">
+      <div className="numwords-options">
+        <Segmented
+          label={L('Scale', 'गिनने का तरीका')}
+          value={scale}
+          onChange={setScale}
+          options={[
+            { value: 'indian', label: L('Indian: lakh, crore', 'भारतीय: लाख, करोड़') },
+            { value: 'international', label: L('International: million', 'अंतरराष्ट्रीय: मिलियन') },
+          ]}
+        />
+        <label className="row numwords-only">
           <input type="checkbox" checked={chequeStyle} onChange={(e) => setChequeStyle(e.target.checked)} />
-          Add “only”, as cheques expect
+          {L('Add “only”, as cheques expect', 'अंत में “मात्र” जोड़ें, जैसा चेक पर लिखते हैं')}
         </label>
       </div>
 
-      {!valid ? (
-        <p className="status-bad">Enter a number.</p>
+      {!value ? (
+        <ErrorText>
+          {/\d,\d/.test(raw)
+            ? L('Use a point for paise, as in 125.50.', 'पैसे के लिए बिंदु लिखें, जैसे 125.50।')
+            : L('Type an amount in digits, such as 1,25,000.50.', 'राशि अंकों में लिखें, जैसे 1,25,000.50।')}
+        </ErrorText>
       ) : output && 'error' in output ? (
-        <p className="status-bad">{output.error}</p>
+        <ErrorText>
+          {L(
+            'That number is too large to spell out exactly.',
+            'यह संख्या इतनी बड़ी है कि शब्दों में सही-सही नहीं लिखी जा सकती।',
+          )}
+        </ErrorText>
       ) : (
         <div className="result-list">
           {rows.map((row) => (
-            <div key={row.label} className="result-row" style={{ alignItems: 'flex-start' }}>
-              <span className="pill">{row.label}</span>
-              <span className="wrap-code" style={{ flex: 1 }}>
-                {row.value}
-              </span>
-              <button type="button" className="btn-ghost" onClick={() => void copy(row.value, row.label)}>
-                {copied === row.label ? 'Copied' : 'Copy'}
+            <div key={row.label} className="result-row numwords-row">
+              <span className="numwords-label">{row.label}</span>
+              <span className="numwords-value">{row.value}</span>
+              <button type="button" className="btn btn-sm" onClick={() => void copy(row.value, row.label)}>
+                {copied === row.label ? L('Copied', 'कॉपी हुआ') : L('Copy', 'कॉपी करें')}
               </button>
             </div>
           ))}

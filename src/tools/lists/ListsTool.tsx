@@ -1,15 +1,26 @@
 import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
+import { ErrorText } from '../../components/ErrorText'
 import { useCopied } from '../../lib/useCopied'
 import { useHandoff } from '../../lib/useHandoff'
 import { LIST_OPS } from '../../lib/lists'
+import { useDraft } from '../../lib/drafts'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useShareLink } from '../../lib/shareLink'
 
 const SAMPLE = 'red\nblue\ngreen\nblue'
 
+const OP_IDS = LIST_OPS.map((item) => item.id)
+
 export default function ListsTool() {
-  const [id, setId] = useState(LIST_OPS[0].id)
+  const [id, setId] = useQueryMode(OP_IDS, OP_IDS[0])
   const [input, setInput] = useState(SAMPLE)
   const [extra, setExtra] = useState('blue\nyellow')
+  useDraft('lists', { input, extra }, (saved) => {
+    setInput(saved.input)
+    setExtra(saved.extra)
+  })
+  useShareLink({ input: [input, setInput], extra: [extra, setExtra] })
   const op = LIST_OPS.find((item) => item.id === id) ?? LIST_OPS[0]
   const { copied, copy } = useCopied()
   useHandoff((payload) => {
@@ -31,7 +42,10 @@ export default function ListsTool() {
   }
 
   return (
-    <ToolLayout title="Lists" lede="Difference, overlap, duplicates, columns, and a prefix on every line.">
+    <ToolLayout
+      title="Compare & de-duplicate lists"
+      lede="See what two lists share, what only one has, and the duplicates. Columns and prefixes too."
+    >
       <label className="field">
         <span>Operation</span>
         <select className="text-input" value={op.id} onChange={(event) => choose(event.target.value)}>
@@ -61,9 +75,7 @@ export default function ListsTool() {
         ) : null}
       </div>
       {result.error ? (
-        <p className="status-bad" role="alert">
-          {result.error}
-        </p>
+        <ErrorText>{result.error}</ErrorText>
       ) : (
         <>
           <label className="field">

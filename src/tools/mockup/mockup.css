@@ -1,0 +1,313 @@
+.mock-gallery {
+  min-width: 0;
+}
+
+.mock-strip {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.6rem;
+  max-height: 23rem;
+  padding: 4px;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+}
+
+.mock-look {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.35rem 0.35rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 550;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.mock-look:hover {
+  border-color: var(--line-strong);
+}
+
+.mock-look:focus-visible {
+  outline: var(--focus);
+  outline-offset: 1px;
+}
+
+.mock-look[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.mock-look-picture {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: calc(var(--radius) - 0.35rem);
+  background: var(--bg-sunken);
+}
+
+.mock-look-picture canvas {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+/* On a phone the gallery is one row that slides, so the picture is not pushed far down. */
+@media (max-width: 700px), (max-height: 480px) {
+  .mock-strip {
+    display: flex;
+    max-height: none;
+    margin-inline: calc(var(--space-2) * -1);
+    padding-inline: var(--space-2);
+  }
+
+  .mock-look {
+    flex: 0 0 6.6rem;
+  }
+}
+
+.mock-stage {
+  min-width: 0;
+  justify-items: center;
+}
+
+.mock-canvas {
+  display: block;
+  width: 100%;
+  max-width: 26rem;
+  height: auto;
+  margin-inline: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+
+.mock-canvas[data-wide] {
+  max-width: 45rem;
+}
+
+.mock-stage > .hint {
+  margin: 0;
+  text-align: center;
+}
+
+.mock-rule {
+  max-width: 34rem;
+  margin-inline: auto;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.mock-rule p {
+  margin: 0 0 0.4rem;
+}
+
+.mock-counts,
+.mock-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: 0.6rem;
+}
+
+.mock-add {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.mock-add .btn {
+  width: 100%;
+}
+
+.mock-tiles {
+  gap: 0.4rem;
+}
+
+.mock-tile {
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: none;
+  cursor: pointer;
+}
+
+.mock-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mock-tile:focus-visible {
+  outline: var(--focus);
+  outline-offset: 1px;
+}
+
+.mock-photo {
+  align-items: center;
+}
+
+.mock-photo img {
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+}
+
+/* The shared card grid, laid out as a list of rows. */
+.mock-list .thumb-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.4rem;
+}
+
+.mock-list .thumb-card {
+  grid-template: auto / 2.25rem auto minmax(0, 1fr) 2.75rem;
+  align-items: stretch;
+  touch-action: auto;
+  box-shadow: none;
+}
+
+.mock-list .thumb-media {
+  aspect-ratio: auto;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  touch-action: none;
+}
+
+.mock-list .thumb-index {
+  position: static;
+  align-self: center;
+  box-shadow: none;
+}
+
+.mock-list .thumb-index select {
+  min-height: 1.75rem;
+  background: var(--bg-mute);
+  color: var(--ink);
+}
+
+.mock-list .thumb-foot {
+  display: contents;
+}
+
+.mock-list .thumb-name {
+  display: none;
+}
+
+.mock-open,
+.mock-remove {
+  min-height: 2.75rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.mock-open {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.3rem 0 0.3rem 0.6rem;
+  text-align: start;
+}
+
+.mock-open img {
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: var(--radius-xs);
+  object-fit: cover;
+}
+
+.mock-open small {
+  flex: none;
+  color: var(--muted);
+}
+
+.mock-open svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform 140ms;
+}
+
+.mock-open[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.mock-words {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.92rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mock-list [data-mine] .mock-words b {
+  color: var(--accent);
+}
+
+.mock-remove {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.mock-remove:hover {
+  color: var(--ink);
+}
+
+.mock-open:focus-visible,
+.mock-remove:focus-visible {
+  outline: var(--focus);
+  outline-offset: -2px;
+}
+
+.mock-edit {
+  grid-column: 1 / -1;
+  padding: 0.8rem;
+  border-top: 1px solid var(--line);
+  background: var(--bg-sunken);
+}
+
+@media (pointer: coarse) {
+  .mock-list .thumb-card {
+    grid-template-columns: 2.75rem auto minmax(0, 1fr) 2.75rem;
+  }
+
+  .mock-list .thumb-index select {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mock-open svg {
+    transition: none;
+  }
+}
+
+.mock-check {
+  flex-wrap: nowrap;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.mock-check input {
+  flex: none;
+}

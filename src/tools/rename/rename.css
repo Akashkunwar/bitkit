@@ -1,0 +1,23 @@
+.rename-list {
+  display: grid;
+  gap: 0.4rem;
+  max-height: min(30rem, 60vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-bottom: 0.6rem;
+}
+
+.rename-message {
+  overflow-wrap: anywhere;
+}
+
+.rename-progress {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.rename-progress progress {
+  width: 100%;
+  accent-color: var(--accent);
+}

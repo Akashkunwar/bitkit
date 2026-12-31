@@ -14,8 +14,11 @@ import {
   type Attempt,
   type LearnStats,
 } from '../../lib/typing'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useRemoval } from '../../lib/useRemoval'
 
-type Mode = 'learn' | 'speed'
+const MODE_IDS = ['learn', 'speed'] as const
+type Mode = (typeof MODE_IDS)[number]
 type SpeedKind = 'time' | 'words'
 type Run = 'idle' | 'running' | 'done'
 
@@ -24,7 +27,7 @@ const TIMES = [15, 30, 60, 300] as const
 const COUNTS = [10, 25, 50] as const
 
 export default function TypingTool() {
-  const [mode, setMode] = useState<Mode>('learn')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'learn')
   const [stats, setStats] = useState<LearnStats>({})
   const [loaded, setLoaded] = useState(false)
   const [learnWords, setLearnWords] = useState<string[]>([])
@@ -32,7 +35,7 @@ export default function TypingTool() {
   const [typed, setTyped] = useState('')
   const [badKey, setBadKey] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [confirmReset, setConfirmReset] = useState(false)
+  const takeOut = useRemoval()
 
   const [kind, setKind] = useState<SpeedKind>('time')
   const [seconds, setSeconds] = useState(30)
@@ -270,7 +273,7 @@ export default function TypingTool() {
   return (
     <ToolLayout
       title="Typing"
-      lede="Learn unlocks one letter at a time, the way a first keyboard course does. Speed is a timed test for when the keys are already familiar. Nothing is uploaded."
+      lede="Learn unlocks one letter at a time, the way a first keyboard course does. Speed is a timed test for when the keys are already familiar."
     >
       <Segmented
         label="Practice"
@@ -450,21 +453,28 @@ export default function TypingTool() {
           type="button"
           className="btn-ghost"
           onClick={() => {
-            if (!confirmReset) {
-              setConfirmReset(true)
-              window.setTimeout(() => setConfirmReset(false), 2500)
-              return
-            }
-            setStats({})
+            takeOut(
+              stats,
+              setStats,
+              {},
+              {
+                label: 'Typing progress cleared',
+                restore: () => {
+                  setLearnIndex(0)
+                  setLearnWords(learnWords)
+                  sync('')
+                  void setPref('typing-learn', stats)
+                },
+              },
+            )
             setLearnIndex(0)
             setLearnWords(lessonWords(unlockedLetters({}), {}, 18))
             setNotice(null)
-            setConfirmReset(false)
             sync('')
             void setPref('typing-learn', {})
           }}
         >
-          {confirmReset ? 'Confirm reset' : 'Reset progress'}
+          Reset progress
         </button>
       ) : (
         <p className="hint">

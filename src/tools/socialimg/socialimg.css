@@ -1,0 +1,82 @@
+.simg-own {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.simg-own .field {
+  margin: 0;
+}
+
+.simg-tick {
+  flex-wrap: nowrap;
+  gap: 0.6rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.simg-tick input {
+  flex: none;
+}
+
+.simg-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.simg-many {
+  border-top: 1px solid var(--line);
+}
+
+.simg-many > summary {
+  min-height: 44px;
+  align-content: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.simg-sizes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+  align-items: start;
+}
+
+.simg-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(45%, 9rem), 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.simg-thumb {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.simg-thumb > div {
+  display: grid;
+  place-items: center;
+}
+
+.simg-thumb canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 11rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.simg-thumb figcaption {
+  display: grid;
+  text-align: center;
+}
+
+.simg-warn {
+  color: var(--danger);
+}

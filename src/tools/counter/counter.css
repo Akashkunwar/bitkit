@@ -1,0 +1,25 @@
+.count-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.9rem 0 0.6rem;
+}
+
+.count-grid > div {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+}
+
+.count-grid dt {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.count-grid dd {
+  margin: 0.1rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}

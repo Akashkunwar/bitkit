@@ -1,14 +1,20 @@
 import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
+import { HtmlFrame } from '../../components/HtmlFrame'
 import { Segmented } from '../../components/Segmented'
 import { diffLines, diffStats } from '../../lib/diff'
 import { downloadNamed } from '../../lib/download'
+import { useI18n } from '../../lib/i18n'
 import { renderMarkdown } from '../../lib/markdown'
 import { analyzeLinks, formatMarkdown, type LinkIssueKind } from '../../lib/mdKit'
 import { useCopied } from '../../lib/useCopied'
 import { useHandoff } from '../../lib/useHandoff'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink } from '../../lib/shareLink'
 
-type Mode = 'format' | 'links' | 'diff'
+const MODE_IDS = ['format', 'links', 'diff'] as const
+type Mode = (typeof MODE_IDS)[number]
 
 const SAMPLE = `Project notes
 =============
@@ -48,10 +54,16 @@ const ISSUE_LABELS: Record<LinkIssueKind, string> = {
 }
 
 export default function MdKitTool() {
-  const [mode, setMode] = useState<Mode>('format')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'format')
   const [text, setText] = useState(SAMPLE)
   const [left, setLeft] = useState(SAMPLE)
   const [right, setRight] = useState(() => formatMarkdown(SAMPLE))
+  useDraft('mdkit', { text, left, right }, (saved) => {
+    setText(saved.text)
+    setLeft(saved.left)
+    setRight(saved.right)
+  })
+  useShareLink({ text: [text, setText], left: [left, setLeft], right: [right, setRight] })
   useHandoff((payload) => {
     if (payload.text) {
       setText(payload.text)
@@ -235,6 +247,8 @@ function Diff({
   setLeft: (v: string) => void
   setRight: (v: string) => void
 }) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [preview, setPreview] = useState(false)
   const ops = useMemo(() => diffLines(left, right), [left, right])
   const stats = useMemo(() => diffStats(ops), [ops])
@@ -278,7 +292,7 @@ function Diff({
       </div>
       <pre className="diff-view" aria-label="Line diff">
         {ops.map((op, i) => (
-          <span key={i} className={`diff-line diff-${op.type}`}>
+          <span key={i} className={`diff-line diff-${op.type}`} dir="auto">
             {op.type === 'add' ? '+' : op.type === 'del' ? '-' : ' '}
             {op.text}
             {'\n'}
@@ -287,12 +301,12 @@ function Diff({
       </pre>
       {preview ? (
         <div className="mdk-previews">
-          <article className="md-preview mdk-preview" aria-label="Original, rendered">
-            <div dangerouslySetInnerHTML={{ __html: htmlLeft }} />
-          </article>
-          <article className="md-preview mdk-preview" aria-label="Changed, rendered">
-            <div dangerouslySetInnerHTML={{ __html: htmlRight }} />
-          </article>
+          <div className="mdk-preview">
+            <HtmlFrame title={L('Original, rendered', 'मूल, तैयार रूप में')} html={htmlLeft} />
+          </div>
+          <div className="mdk-preview">
+            <HtmlFrame title={L('Changed, rendered', 'बदला हुआ, तैयार रूप में')} html={htmlRight} />
+          </div>
         </div>
       ) : null}
     </section>

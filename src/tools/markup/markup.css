@@ -1,0 +1,8 @@
+@media (pointer: coarse) {
+  .markup-tools .segmented-option,
+  .markup-tools .btn,
+  .markup-tools .btn-ghost,
+  .markup-tools input {
+    min-height: 2.75rem;
+  }
+}

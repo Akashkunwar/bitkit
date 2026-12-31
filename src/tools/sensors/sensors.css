@@ -1,0 +1,114 @@
+.sensors-tool .sensors-controls {
+  align-items: end;
+}
+
+/* Short enough on a wide screen to leave the size and frame count below it in view. */
+.sensors-tool .sensors-stage {
+  max-height: max(13rem, 46vh);
+  margin-inline: auto;
+}
+
+.sensors-pick {
+  flex: 1 1 14rem;
+  max-width: 26rem;
+  margin: 0;
+}
+
+.sensors-details {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+}
+
+.sensors-details .sensors-name {
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.sensors-details small {
+  display: block;
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.sensors-level {
+  position: relative;
+  height: 1.6rem;
+  margin-top: var(--space-4);
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+}
+
+/* The colours stay put and the bar uncovers them, so the same loudness is always the same colour. */
+.sensors-level::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--ok) 45%, transparent) 0 35%,
+    var(--ok) 35% 90%,
+    var(--danger) 90%
+  );
+  opacity: 0.18;
+}
+
+.sensors-level-bar {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  background: var(--ok);
+}
+
+.sensors-level-peak {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--ink);
+}
+
+.sensors-level:not([data-live]) .sensors-level-peak {
+  display: none;
+}
+
+.sensors-level-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.3rem;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.sensors-verdict {
+  margin: var(--space-3) 0;
+  font-weight: 600;
+}
+
+.sensors-verdict[data-verdict='heard'] {
+  color: var(--ok);
+}
+
+.sensors-verdict[data-verdict='loud'],
+.sensors-verdict[data-verdict='dead'],
+.sensors-verdict[data-verdict='quiet'] {
+  color: var(--warn);
+}
+
+.sensors-hear {
+  min-height: 2.75rem;
+  margin-top: var(--space-2);
+}
+
+@media (pointer: coarse) {
+  .sensors-tool .btn,
+  .sensors-tool .text-input,
+  .sensors-tool .segmented-option {
+    min-height: 2.75rem;
+  }
+}

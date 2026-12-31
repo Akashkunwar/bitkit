@@ -4,9 +4,11 @@ import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
 import { triggerDownload } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
+import { useI18n } from '../../lib/i18n'
 import { useUndo } from '../../lib/undo'
 import { useCopied } from '../../lib/useCopied'
 import { tableFromCsv, tableToCsv, type Table } from '../../lib/table'
+import { useDraft } from '../../lib/drafts'
 
 type Align = 'left' | 'center' | 'right'
 
@@ -103,12 +105,18 @@ function fromMarkdown(input: string): { table: Table; aligns: Align[] } | null {
 export default function MdTableTool() {
   const [table, setTable] = useState<Table>(SAMPLE)
   const [aligns, setAligns] = useState<Align[]>(() => SAMPLE.headers.map(() => 'left'))
+  useDraft('mdtable', { table, aligns }, (saved) => {
+    setTable(saved.table)
+    setAligns(saved.aligns)
+  })
   const [pad, setPad] = useState(true)
   const [selected, setSelected] = useState(0)
   const [widths, setWidths] = useState<number[]>(() => SAMPLE.headers.map(() => DEFAULT_COL))
   const tableRef = useRef<HTMLTableElement>(null)
   const { copied, copy } = useCopied()
   const undo = useUndo()
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
 
   const adopt = (next: Table, nextAligns?: Align[]) => {
     setTable(next)
@@ -256,8 +264,16 @@ export default function MdTableTool() {
                     onChange={(e) => setHeader(c, e.target.value)}
                   />
                   <div className="th-tools">
-                    <button type="button" title="Delete column" onClick={() => removeColumn(c)}>
-                      ✕
+                    <button
+                      type="button"
+                      title={L('Delete column', 'कॉलम हटाएँ')}
+                      aria-label={L(
+                        `Delete column ${header || c + 1}`,
+                        header ? `कॉलम “${header}” हटाएँ` : `कॉलम ${c + 1} हटाएँ`,
+                      )}
+                      onClick={() => removeColumn(c)}
+                    >
+                      <span aria-hidden="true">✕</span>
                     </button>
                   </div>
                   <span
@@ -271,7 +287,9 @@ export default function MdTableTool() {
                   />
                 </th>
               ))}
-              <th />
+              <th>
+                <span className="visually-hidden">{L('Delete row', 'पंक्ति हटाएँ')}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -289,8 +307,14 @@ export default function MdTableTool() {
                   </td>
                 ))}
                 <td>
-                  <button type="button" className="btn-ghost" onClick={() => removeRow(r)}>
-                    ✕
+                  <button
+                    type="button"
+                    className="btn-ghost"
+                    title={L('Delete row', 'पंक्ति हटाएँ')}
+                    aria-label={L(`Delete row ${r + 1}`, `पंक्ति ${r + 1} हटाएँ`)}
+                    onClick={() => removeRow(r)}
+                  >
+                    <span aria-hidden="true">✕</span>
                   </button>
                 </td>
               </tr>
@@ -299,7 +323,7 @@ export default function MdTableTool() {
         </table>
       </div>
       <p className="hint">
-        Drag the edge of a header to make that column wider or narrower. Double-click the edge to fit the text.
+        Drag the edge of a header to make that column wider or narrower. Press the edge twice to fit the text.
       </p>
 
       {table.headers[selected] ? (
@@ -314,8 +338,8 @@ export default function MdTableTool() {
       <label className="field">
         <span>Markdown</span>
         <textarea
-          className="code-area editor"
-          rows={10}
+          className="code-area"
+          rows={Math.min(20, Math.max(6, markdown.split('\n').length + 1))}
           spellCheck={false}
           value={markdown}
           onChange={(e) => {

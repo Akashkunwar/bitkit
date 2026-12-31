@@ -1,0 +1,82 @@
+.beat-lights {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.beat-light {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--space-2);
+}
+
+.beat-dot {
+  display: grid;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.beat-light[data-first] .beat-dot {
+  border-color: var(--accent);
+  border-width: 3px;
+}
+
+/* The whole beat keeps a soft colour, so that the count can be read; the beat itself fills the dot. */
+.beat-dot[data-here] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.beat-dot[data-on] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .beat-dot[data-on] {
+    transform: scale(1.12);
+  }
+}
+
+.beat-parts {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.beat-parts i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+
+.beat-parts i[data-on] {
+  background: var(--accent);
+}
+
+.beat-buttons {
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+
+@media (max-width: 420px) {
+  .beat-lights {
+    gap: var(--space-2);
+  }
+
+  .beat-dot {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}

@@ -1,0 +1,339 @@
+/* Badges, the top ten and the question before a game is thrown away. */
+
+.game-awards {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.game-award {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  max-width: 100%;
+  padding: 0.3rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 99px;
+  background: var(--bg-elev);
+  color: var(--ink);
+  font: 650 0.8rem / 1.25 var(--font-ui);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.game-award svg {
+  flex: none;
+}
+
+.game-award:hover {
+  border-color: currentcolor;
+}
+
+.game-award[data-new] {
+  border-color: transparent;
+  background: var(--hl);
+  color: var(--hl-ink);
+  animation: game-pop 360ms var(--ease);
+}
+
+.game-overlay .game-award:not([data-new]) {
+  border-color: rgba(244, 241, 228, 0.28);
+  background: rgba(244, 241, 228, 0.06);
+  color: var(--game-ink);
+}
+
+.game-banner > .game-awards {
+  justify-content: flex-start;
+}
+
+/* ---------- Badges ---------- */
+
+.badge-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.badge-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.badge-list li > div {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.badge-list small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.badge-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  background: var(--bg-mute);
+  color: var(--muted);
+}
+
+.badge-list [data-got] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}
+
+.badge-list [data-got] .badge-mark {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+/* ---------- Top ten ---------- */
+
+.top-form {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-mute);
+}
+
+.top-form p {
+  margin: 0;
+}
+
+.top-names,
+.top-name,
+.top-saved,
+.top-foot,
+.game-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.top-name label {
+  flex-basis: 100%;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.top-name input {
+  flex: 1 1 9rem;
+  width: auto;
+  min-width: 0;
+}
+
+.top-saved p {
+  flex: 1 1 10rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.top-list {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.top-list > p {
+  margin: 0;
+}
+
+.top-list table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-list :is(th, td) {
+  padding: 0.3rem 0.5rem 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.top-list thead :is(th, td) {
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.top-list tbody th {
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.top-list tbody td:first-child {
+  width: 1.8rem;
+  color: var(--muted);
+}
+
+.top-list tbody td:nth-child(4) {
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+
+.top-list :is(th, td):last-child {
+  width: 2.75rem;
+  padding-right: 0;
+  text-align: right;
+}
+
+.top-list [data-new] > * {
+  background: var(--accent-soft);
+}
+
+.top-foot span:empty {
+  display: none;
+}
+
+/* ---------- Asking first ---------- */
+
+.game-ask {
+  justify-content: flex-end;
+}
+
+/* ---------- Controller ---------- */
+
+.game-pad-note {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.game-pad-note svg {
+  flex: none;
+  align-self: center;
+}
+
+.game-frame[data-fullscreen] .game-pad-note {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .game-award,
+  .top-form .btn,
+  .top-saved .btn,
+  .top-foot .btn,
+  .game-ask .btn {
+    min-height: 2.75rem;
+  }
+
+  .top-list .icon-btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}
+
+/* Boards take their height from what is on them, so the size rules for a canvas stage do not reach them.
+   Whatever goes from here is still under the game: the score in its row, Clear best in Past results. */
+.game-frame[data-stage='board'][data-low='lowest'] .game-overlay {
+  padding: 0.3rem;
+}
+
+.game-frame[data-stage='board'][data-low='lowest'] .game-overlay-card {
+  gap: 0.35rem;
+  padding: 0.4rem 0.6rem;
+}
+
+.game-frame[data-stage='board'][data-low='lowest'] .game-overlay-title {
+  font-size: 1.15rem;
+}
+
+.game-frame[data-stage='board'][data-low='lowest'] .game-overlay-text {
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+
+.game-frame[data-stage='board'][data-low='lowest'] .game-overlay-row {
+  gap: 0.35rem;
+}
+
+.game-frame[data-stage='board'][data-low='lowest'] .game-overlay-row .btn {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.game-frame[data-stage='board'][data-low='lowest'] .game-overlay-hint,
+.game-frame[data-stage='board'][data-low='lowest']
+  .is-result
+  :is(.game-result, .game-overlay-kicker, .game-clear, .game-clear-btn) {
+  display: none;
+}
+
+/* The same squeeze, milder, for a board that is as low as a narrow phone makes it. */
+@media (max-width: 420px) {
+  .game-frame[data-stage='board'][data-low='low'] .game-overlay {
+    padding: 0.4rem;
+  }
+
+  .game-frame[data-stage='board'][data-low='low'] .game-overlay-card {
+    gap: 0.4rem;
+    padding: 0.7rem 0.75rem;
+  }
+
+  .game-frame[data-stage='board'][data-low='low'] .game-overlay-row {
+    gap: 0.4rem;
+  }
+
+  .game-frame[data-stage='board'][data-low='low'] .game-overlay-hint {
+    display: none;
+  }
+}
+
+/* A low stage has no line to spare for the hint. */
+.game-frame[data-low] .is-result .game-overlay-hint {
+  display: none;
+}
+
+/* As wide as the stage it belongs to. */
+.game-frame:not([data-fullscreen]) > .game-below {
+  width: min(100%, var(--game-max));
+}
+
+/* A phone held sideways: beside the board, or in the corner of a narrow stage, over the idle touch buttons. */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 560px) {
+  .game-frame:not([data-fullscreen]) > .game-below {
+    width: auto;
+  }
+
+  .game-frame[data-stage='board'] > .game-below {
+    grid-row: 2;
+  }
+
+  .game-frame[data-stage='board'] > .game-below .game-awards {
+    justify-content: flex-start;
+  }
+
+  .game-frame[data-hud='side'] > .game-below {
+    position: absolute;
+    top: var(--game-hud-room);
+    right: 0;
+    z-index: 3;
+    max-width: var(--game-hud-side);
+    transform: translateY(-100%);
+  }
+
+  .game-frame[data-hud='side'][data-fullscreen] > .game-below {
+    right: max(var(--space-3), env(safe-area-inset-right));
+  }
+}

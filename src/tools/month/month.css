@@ -1,0 +1,370 @@
+/* The grid itself is in styles/tools.css (.month-*). */
+
+.month-panel[data-view] {
+  max-width: 64rem;
+}
+
+.month-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3) var(--space-4);
+}
+
+.month-jump {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.month-jump .field {
+  margin-bottom: 0;
+}
+
+.month-jump input {
+  width: 6rem;
+}
+
+.month-cal .month-week,
+.year-month .month-week {
+  width: 2.4rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.month-cal td span {
+  position: relative;
+  overflow: hidden;
+}
+
+.month-cal td small {
+  display: -webkit-box;
+  max-width: calc(100% - 0.6rem);
+  /* As a margin: half a line too many would show in padding. */
+  margin: 0 0.3rem 0.3rem;
+  overflow: hidden;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.month-cal td[data-marked='true']:not([aria-current]) span {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.month-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.35rem var(--space-4);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  font-size: 0.92rem;
+  list-style: none;
+}
+
+.month-days li {
+  display: grid;
+  grid-template-columns: 6.6rem minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- A year ---------- */
+
+.year-cal {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14.5rem), 1fr));
+  gap: var(--space-5) var(--space-5);
+}
+
+.year-month {
+  position: relative;
+  min-width: 0;
+}
+
+.year-month h3 {
+  margin: 0;
+}
+
+.year-month h3 button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 2.2rem;
+  padding: 0 0.2rem;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+
+.year-month h3 button:hover {
+  text-decoration: underline;
+}
+
+.year-month table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.year-month th {
+  padding: 0.2rem 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.year-month .month-week {
+  width: 1.7rem;
+  font-size: 0.68rem;
+}
+
+.year-month td {
+  padding: 0;
+  text-align: center;
+}
+
+.year-month td span {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  max-width: 100%;
+  height: 1.75rem;
+  border-radius: 50%;
+}
+
+.year-month td[data-weekend='true'] {
+  color: var(--muted);
+}
+
+.year-month td[data-marked='true'] span {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.year-month td[aria-current='date'] span {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+}
+
+/* ---------- Settings ---------- */
+
+.month-settings {
+  max-width: 64rem;
+}
+
+.month-settings-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 0 var(--space-4);
+}
+
+.month-gap {
+  margin: 0 0 var(--space-3);
+  color: var(--warn, var(--ink));
+  font-size: 0.92rem;
+}
+
+.month-check {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.75rem;
+  margin: var(--space-2) 0 var(--space-3);
+  cursor: pointer;
+}
+
+.month-check input {
+  flex: none;
+}
+
+.month-check small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+@media (max-width: 640px) {
+  .month-cal[data-numbers='true'] .month-week {
+    width: 1.6rem;
+    font-size: 0.68rem;
+  }
+
+  /* Too narrow for words. The list below has them, and a screen reader still hears them in place. */
+  .month-cal td small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: 0;
+    clip-path: inset(50%);
+  }
+
+  .month-jump {
+    width: 100%;
+  }
+
+  .month-jump .field {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .month-jump input {
+    width: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .year-month h3 button {
+    min-height: 44px;
+  }
+}
+
+/* ---------- On paper ---------- */
+
+@page month-sheet {
+  size: a4 landscape;
+  margin: 10mm;
+}
+
+@page year-sheet {
+  size: a4 portrait;
+  margin: 10mm;
+}
+
+@media print {
+  .month-panel[data-view] {
+    max-width: none;
+    page: month-sheet;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .month-panel[data-view='year'] {
+    page: year-sheet;
+  }
+
+  .month-head {
+    margin-bottom: 3mm;
+  }
+
+  .month-cal {
+    border-spacing: 0;
+    border-collapse: collapse;
+  }
+
+  .month-cal :is(th, .month-week),
+  .year-month :is(th, .month-week) {
+    color: #444;
+  }
+
+  .month-cal td {
+    height: 27mm;
+    border: 1px solid #aaa;
+    vertical-align: top;
+  }
+
+  .month-cal td span,
+  .month-cal td[data-weekend='true'] span,
+  .month-cal td[data-marked='true']:not([aria-current]) span,
+  .month-cal td[aria-current='date'] span {
+    display: block;
+    place-items: start;
+    min-height: 0;
+    padding: 1.5mm 2mm;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: #000;
+    font-size: 13pt;
+    font-weight: 600;
+    text-align: start;
+  }
+
+  .month-cal td[data-weekend='true'] {
+    background: #f3f3ef;
+  }
+
+  .month-cal td[data-marked='true'] {
+    background: #e6f0d9;
+  }
+
+  .month-cal td small {
+    position: static;
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+    max-height: 14mm;
+    margin: 0;
+    padding: 1mm 0 0;
+    clip-path: none;
+    font-size: 8pt;
+  }
+
+  /* On a month the names stand in their days. */
+  .month-panel[data-view='month'] .month-days {
+    display: none;
+  }
+
+  .year-cal {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3mm 7mm;
+  }
+
+  .year-month {
+    break-inside: avoid;
+  }
+
+  .year-month h3 button {
+    min-height: 0;
+    color: #000;
+  }
+
+  .year-month table {
+    font-size: 8pt;
+  }
+
+  .year-month td span,
+  .year-month td[aria-current='date'] span {
+    width: 5mm;
+    height: 5mm;
+    background: none;
+    color: #000;
+    font-weight: inherit;
+  }
+
+  .year-month td[data-marked='true'] span {
+    background: #dcebc9;
+    color: #000;
+    font-weight: 700;
+  }
+
+  .month-days {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.6mm 6mm;
+    margin-top: 4mm;
+    font-size: 7.5pt;
+  }
+
+  .month-days li {
+    grid-template-columns: 21mm minmax(0, 1fr);
+    break-inside: avoid;
+  }
+}

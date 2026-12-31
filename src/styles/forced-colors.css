@@ -1,0 +1,134 @@
+/*
+ * Windows high contrast and other forced palettes drop every background and
+ * shadow, which is how this site shows what is chosen. Here the system's own
+ * highlight says it instead.
+ */
+@media (forced-colors: active) {
+  :is(button, a:not(.brand), [role='radio'], [role='tab'], [role='option'], [role='switch'], [role='menuitemradio']):is(
+      [aria-checked='true'],
+      [aria-pressed='true'],
+      [aria-selected='true'],
+      [aria-current='page'],
+      [aria-current='true'],
+      [aria-current='step'],
+      [aria-current='date']
+    ):not(.game-stage *),
+  .palette-item[data-active='true'],
+  th[data-selected='true'],
+  tr[data-active='true'] > td,
+  .dropzone[data-active='true'] {
+    forced-color-adjust: none;
+    background: Highlight !important;
+    color: HighlightText !important;
+    border-color: Highlight !important;
+  }
+
+  :is(
+      [aria-checked='true'],
+      [aria-pressed='true'],
+      [aria-selected='true'],
+      [aria-current='page'],
+      [data-active='true'],
+      [data-selected='true']
+    )
+    :is(span, small, strong, kbd, b, i, p):not(.game-stage *) {
+    color: inherit !important;
+  }
+
+  /* Cards and rows hold pictures and buttons of their own, so they get a frame rather than a fill. */
+  :is(li, label)[data-on='true'],
+  :is(li, label)[data-selected='true'],
+  :is(li, label)[data-active='true'],
+  :is(li, label)[data-current='true'],
+  .bmi-band[data-current='true'] {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+
+  :is(.swatch-option, .imagefx-swatch, .soc-fill-swatch, .ink-swatch):is([aria-checked='true'], [aria-pressed='true']) {
+    background: var(--swatch, ButtonFace) !important;
+    outline: 3px solid Highlight;
+    outline-offset: 3px;
+  }
+
+  /* A board says everything with colour: whose disc it is, which square is open. It keeps its own. */
+  .game-stage,
+  .how-grid,
+  .board-tally,
+  .game-status .dot {
+    forced-color-adjust: none;
+    color: var(--ink);
+  }
+
+  .segmented,
+  .chip,
+  .btn,
+  .icon-btn {
+    border: 1px solid ButtonBorder;
+  }
+
+  .switch input {
+    border: 2px solid ButtonBorder;
+    background: ButtonFace;
+  }
+
+  .switch input::after {
+    forced-color-adjust: none;
+    top: 1px;
+    left: 1px;
+    background: ButtonText;
+  }
+
+  .switch input:checked {
+    forced-color-adjust: none;
+    background: Highlight;
+    border-color: Highlight;
+  }
+
+  .switch input:checked::after {
+    background: HighlightText;
+  }
+
+  .progress {
+    border: 1px solid CanvasText;
+  }
+
+  .progress > span {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+
+  :focus-visible {
+    outline: 3px solid CanvasText !important;
+    outline-offset: 2px;
+  }
+
+  /* Where the colour itself is the content, it has to stay. */
+  :is(
+    .ci-swatch,
+    .ck-swatch,
+    .color-swatch,
+    .diag-swatch,
+    .game-swatches i,
+    .gradient-preview,
+    .imagefx-swatch-chip,
+    .ink-swatch,
+    .mm-swatch,
+    .pal-swatch,
+    .palette-swatch,
+    .rnd-chip,
+    .search-answer-swatch,
+    .shape-swatch,
+    .soc-fill-swatch,
+    .suggest-swatch,
+    .swatch-color,
+    .swatch-option,
+    .theme-chip,
+    .vision-chip,
+    .vision-pair span,
+    canvas,
+    input[type='color']
+  ) {
+    forced-color-adjust: none;
+  }
+}

@@ -1,0 +1,268 @@
+.pl-top,
+.pl-run-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: var(--space-3);
+}
+
+.pl-top h2,
+.pl-run-head h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pl-section {
+  margin: var(--space-5) 0 var(--space-3);
+}
+
+.pl-back {
+  align-self: flex-start;
+  width: fit-content;
+  margin-bottom: var(--space-3);
+}
+
+.pl-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(18rem, 100%), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pl-card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+}
+
+.pl-card h3 {
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.pl-card .row {
+  margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+.pl-steps {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 var(--space-4);
+  padding-left: 1.4rem;
+}
+
+.pl-steps li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pl-steps .hint,
+.pl-step-note {
+  display: block;
+  margin: 0.1rem 0 0;
+}
+
+.pl-step-note {
+  padding-left: 0.6rem;
+  border-left: 3px solid var(--line-strong);
+  font-size: 0.85rem;
+}
+
+.pl-step-name {
+  font-weight: 600;
+}
+
+.pl-steps li[data-state='now'] .pl-step-name {
+  color: var(--accent-strong);
+}
+
+.pl-steps li[data-state='done'] .pl-step-name::after {
+  content: ' ✓';
+  color: var(--ok);
+}
+
+.pl-steps li[data-state='next'] {
+  color: var(--muted);
+}
+
+.pl-name {
+  max-width: 26rem;
+}
+
+.pl-edit-steps {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.pl-edit-step {
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+}
+
+.pl-edit-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: var(--space-2);
+}
+
+.pl-edit-head strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pl-number {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.pl-moves {
+  display: flex;
+  flex: none;
+}
+
+.pl-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: 0 1rem;
+}
+
+.pl-wide {
+  grid-column: 1 / -1;
+}
+
+.pl-fields .hint {
+  margin: 0;
+}
+
+.pl-wrong {
+  color: var(--danger);
+}
+
+.pl-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.pl-check input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.pl-note summary {
+  padding-block: 0.4rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.pl-note .field {
+  margin: 0;
+}
+
+.pl-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.6rem;
+  margin-bottom: var(--space-2);
+}
+
+.pl-add .field {
+  flex: 1 1 14rem;
+  max-width: 26rem;
+  margin: 0;
+}
+
+.pl-files {
+  margin-block: var(--space-3);
+}
+
+.pl-notes {
+  display: grid;
+  gap: 0.35rem;
+  padding-left: 2rem;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+
+.pl-typed {
+  overflow-wrap: anywhere;
+}
+
+.pl-incoming {
+  border-color: var(--accent);
+}
+
+.pl-panel > .row + [role='status']:not(:empty) {
+  margin-top: var(--space-3);
+}
+
+.pl-result-head:focus,
+.pl-incoming h2:focus {
+  outline: none;
+}
+
+@media (pointer: coarse) {
+  .pl-top .btn,
+  .pl-back,
+  .pl-run-head .btn,
+  .pl-card .btn,
+  .pl-card .icon-btn,
+  .pl-panel .btn,
+  .pl-panel .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pl-note summary {
+    padding-block: 0.75rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .pl-files .file-row {
+    flex-wrap: wrap;
+  }
+
+  .pl-files .file-row-name {
+    flex: 1 0 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .pl-files .file-row-meta {
+    margin-right: auto;
+  }
+
+  .pl-edit-head {
+    flex-wrap: wrap;
+  }
+
+  .pl-moves {
+    margin-left: auto;
+  }
+}

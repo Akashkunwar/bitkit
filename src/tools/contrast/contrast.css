@@ -1,0 +1,232 @@
+.contrast-preview p {
+  margin: 0;
+}
+
+.contrast-body {
+  font-size: 1rem;
+}
+
+.contrast-large {
+  font-size: 1.5rem;
+  line-height: 1.3;
+}
+
+.contrast-preview .contrast-large {
+  margin-top: 0.6rem;
+}
+
+/* What the 3 to 1 rule is about: shapes with the colour on them, not only words. */
+.contrast-ui {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.contrast-ui-check {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid currentColor;
+  border-radius: 4px;
+}
+
+.contrast-ui-button {
+  padding: 0.35rem 0.9rem;
+  border: 2px solid currentColor;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.contrast-ui-field {
+  flex: 0 1 8rem;
+  height: 2.2rem;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+}
+
+.contrast-checks {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.contrast-checks li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.contrast-checks li[data-pass='true'] :is(svg, strong) {
+  color: var(--ok);
+}
+
+.contrast-checks li[data-pass='false'] :is(svg, strong) {
+  color: var(--danger);
+}
+
+.contrast-checks strong {
+  text-align: end;
+}
+
+.contrast-apca {
+  margin: 0 0 var(--space-3);
+}
+
+.contrast-option {
+  min-height: 44px;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.contrast-side > .btn-block {
+  margin-bottom: var(--space-2);
+}
+
+.contrast-side h2 {
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.contrast-side .contrast-actions {
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.contrast-side .color-formats {
+  margin-top: var(--space-4);
+}
+
+.contrast-dot {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.contrast-count {
+  margin: 0;
+  font-weight: 600;
+}
+
+.contrast-grid-wrap {
+  overflow: auto;
+  max-height: min(42rem, 80dvh);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.contrast-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.85rem;
+}
+
+.contrast-grid th {
+  background: var(--bg-elev);
+  padding: 0.4rem 0.5rem;
+  font-weight: 600;
+  text-align: center;
+  vertical-align: bottom;
+}
+
+.contrast-grid th > span {
+  display: block;
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contrast-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: 1px solid var(--line);
+}
+
+.contrast-grid :is(tbody th, thead th:first-child) {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  text-align: start;
+  vertical-align: middle;
+  border-inline-end: 1px solid var(--line);
+}
+
+.contrast-grid thead th:first-child {
+  z-index: 3;
+  color: var(--muted);
+}
+
+.contrast-grid thead th:first-child span {
+  max-width: 6rem;
+  white-space: normal;
+}
+
+.contrast-grid td {
+  padding: 3px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.contrast-grid .contrast-swatch {
+  width: 100%;
+  min-width: 2rem;
+  height: 0.6rem;
+  margin-bottom: 0.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+}
+
+.contrast-cell {
+  display: grid;
+  gap: 0.15rem;
+  width: 100%;
+  min-width: 4.25rem;
+  padding: 3px 3px 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.contrast-cell:hover {
+  border-color: var(--accent);
+}
+
+.contrast-cell-sample {
+  padding: 0.35rem 0;
+  border-radius: 3px;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.contrast-cell-ratio {
+  font-variant-numeric: tabular-nums;
+}
+
+.contrast-cell[data-pass='true'] .contrast-cell-ratio {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.contrast-cell[data-pass='false'] :is(.contrast-cell-ratio, .contrast-cell-lc) {
+  color: var(--muted);
+}
+
+.contrast-cell-lc {
+  font-size: 0.75rem;
+}
+
+@container tool (max-width: 30rem) {
+  .contrast-grid th > span {
+    max-width: 4.5rem;
+  }
+}

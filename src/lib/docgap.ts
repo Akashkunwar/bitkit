@@ -1,5 +1,7 @@
-import JSZip from 'jszip'
-import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib'
+import type { PDFFont } from '@cantoo/pdf-lib'
+import type JSZip from 'jszip'
+import { loadPdfLib } from './pdfLib'
+import { loadPdf } from './pdfLoad'
 
 /** A canvas dot. `dottedText` returns one of these per sample on a letter outline. */
 export type TraceOp = { op: 'dot'; x: number; y: number }
@@ -185,9 +187,10 @@ export function bookletOrder(pageCount: number): number[] {
 }
 
 export async function imposeBooklet(bytes: Uint8Array): Promise<Uint8Array> {
-  const src = await PDFDocument.load(bytes, { ignoreEncryption: true })
+  const { PDFDocument } = await loadPdfLib()
+  const { doc: src } = await loadPdf(bytes)
   if (src.isEncrypted) {
-    throw new Error('This PDF is encrypted. pdf-lib cannot decrypt it, so the booklet was not built.')
+    throw new Error('This PDF has a password. Take it off with the PDF password tool first.')
   }
   const count = src.getPageCount()
   if (!count) throw new Error('That PDF has no pages.')
@@ -195,13 +198,14 @@ export async function imposeBooklet(bytes: Uint8Array): Promise<Uint8Array> {
   const out = await PDFDocument.create()
   out.setCreator('BitKit')
   const size = src.getPage(0).getSize()
+  // All at once: page by page, every link would bring its own hidden copy of the page it points to.
+  const copied = await out.copyPages(src, src.getPageIndices())
   for (const index of order) {
     if (index < 0 || index >= count) {
       out.addPage([size.width, size.height])
       continue
     }
-    const [page] = await out.copyPages(src, [index])
-    out.addPage(page)
+    out.addPage(copied[index])
   }
   return out.save()
 }
@@ -236,14 +240,19 @@ function sortedImageNames(zip: JSZip): string[] {
   return names
 }
 
+async function openZip(bytes: Uint8Array): Promise<JSZip> {
+  const { default: Zip } = await import('jszip')
+  return Zip.loadAsync(bytes)
+}
+
 /** Image entry names inside a zip or CBZ, in reading order. */
 export async function listZipImages(bytes: Uint8Array): Promise<string[]> {
-  const zip = await JSZip.loadAsync(bytes)
+  const zip = await openZip(bytes)
   return sortedImageNames(zip)
 }
 
 export async function readZipImages(bytes: Uint8Array): Promise<{ name: string; data: Uint8Array }[]> {
-  const zip = await JSZip.loadAsync(bytes)
+  const zip = await openZip(bytes)
   const out: { name: string; data: Uint8Array }[] = []
   for (const name of sortedImageNames(zip)) {
     const file = zip.file(name)
@@ -264,6 +273,7 @@ function isJpeg(bytes: Uint8Array): boolean {
 /** One image per page. PNG and JPEG bytes only; the page is the image's pixel size in points. */
 export async function imagesToPdf(images: Uint8Array[]): Promise<Uint8Array> {
   if (!images.length) throw new Error('Add at least one image.')
+  const { PDFDocument } = await loadPdfLib()
   const doc = await PDFDocument.create()
   doc.setCreator('BitKit')
   for (const bytes of images) {
@@ -400,6 +410,7 @@ function wrapLines(text: string, font: PDFFont, size: number, maxWidth: number):
 }
 
 async function textToPdf(text: string, title: string): Promise<Uint8Array> {
+  const { PDFDocument, StandardFonts, rgb } = await loadPdfLib()
   const doc = await PDFDocument.create()
   doc.setTitle(title)
   doc.setCreator('BitKit')
@@ -437,7 +448,7 @@ export function formatMeta(meta: { title?: string; author?: string }): string {
 }
 
 export async function readPdfMeta(bytes: Uint8Array): Promise<{ title: string; author: string; encrypted: boolean }> {
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
+  const { doc } = await loadPdf(bytes)
   return {
     title: doc.getTitle() ?? '',
     author: doc.getAuthor() ?? '',
@@ -446,9 +457,9 @@ export async function readPdfMeta(bytes: Uint8Array): Promise<{ title: string; a
 }
 
 export async function writePdfMeta(bytes: Uint8Array, meta: { title: string; author: string }): Promise<Uint8Array> {
-  const doc = await PDFDocument.load(bytes, { ignoreEncryption: true })
+  const { doc } = await loadPdf(bytes)
   if (doc.isEncrypted) {
-    throw new Error('This PDF is encrypted. pdf-lib cannot decrypt it, so the metadata was not changed.')
+    throw new Error('This PDF has a password. Take it off with the PDF password tool first.')
   }
   doc.setTitle(meta.title)
   doc.setAuthor(meta.author)

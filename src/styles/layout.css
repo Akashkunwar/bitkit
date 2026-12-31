@@ -47,8 +47,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
+  box-sizing: content-box;
   height: var(--header-h);
-  padding: 0 0.75rem 0 1rem;
+  padding: env(safe-area-inset-top, 0px) 0.75rem 0 1rem;
   flex: none;
 }
 
@@ -102,7 +103,7 @@
   min-height: 2.1rem;
   margin: 0.55rem 0 0;
   padding: 0.3rem 0.55rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 650;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -143,7 +144,7 @@
 
 .rail-count {
   margin-left: auto;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0;
   color: var(--muted);
@@ -222,7 +223,7 @@
 .rail-new {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -237,7 +238,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 0.75rem 1rem;
+  padding: 0.75rem 1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
   border-top: 1px solid var(--line);
   flex: none;
 }
@@ -260,7 +261,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--ok);
   border: 1px solid color-mix(in srgb, var(--ok) 35%, transparent);
@@ -268,6 +269,34 @@
   border-radius: 999px;
   padding: 0.15rem 0.55rem;
   white-space: nowrap;
+}
+
+/* The language menu moves here from the top bar on phones; see the 560px block. */
+.rail-lang {
+  display: none;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 1rem;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 550;
+  flex: none;
+}
+
+.rail-lang svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.rail-lang span {
+  flex: 1;
+  min-width: 0;
+}
+
+.rail-lang .lang-select {
+  min-height: 2.75rem;
+  max-width: 60%;
 }
 
 /* ---------- Top bar ---------- */
@@ -279,8 +308,12 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  box-sizing: content-box;
   height: var(--header-h);
-  padding: 0 clamp(0.75rem, 2.4vw, 1.75rem);
+  /* Notched phones: keep the bar's controls clear of the status bar in an
+     installed app and of the notch in landscape. */
+  padding: env(safe-area-inset-top, 0px) max(clamp(0.75rem, 2.4vw, 1.75rem), env(safe-area-inset-right, 0px)) 0
+    max(clamp(0.75rem, 2.4vw, 1.75rem), env(safe-area-inset-left, 0px));
   border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
   background: color-mix(in srgb, var(--bg) 78%, transparent);
   backdrop-filter: saturate(160%) blur(14px);
@@ -316,7 +349,9 @@
   width: 100%;
   max-width: var(--content-max);
   margin: 0 auto;
-  padding: clamp(1.25rem, 3vw, 2.25rem) clamp(1rem, 3.2vw, 2.75rem) var(--space-7);
+  padding: clamp(1.25rem, 3vw, 2.25rem) max(clamp(1rem, 3.2vw, 2.75rem), env(safe-area-inset-right, 0px))
+    calc(var(--space-7) + env(safe-area-inset-bottom, 0px))
+    max(clamp(1rem, 3.2vw, 2.75rem), env(safe-area-inset-left, 0px));
 }
 
 .scrim {
@@ -327,6 +362,7 @@
   border: 0;
   background: color-mix(in srgb, #000 45%, transparent);
   backdrop-filter: blur(2px);
+  animation: fade-in 180ms ease-out;
 }
 
 /* ---------- Responsive ---------- */
@@ -345,16 +381,30 @@
     bottom: 0;
     left: 0;
     width: min(19rem, 86vw);
+    height: 100dvh;
+    padding-left: env(safe-area-inset-left, 0px);
     background: var(--bg-elev);
     box-shadow: var(--shadow-pop);
     transform: translateX(-104%);
-    transition: transform 220ms var(--ease);
+    /* Visibility flips after the slide, so closing animates too. */
+    transition:
+      transform 220ms var(--ease),
+      visibility 0s linear 220ms;
     visibility: hidden;
   }
 
   .sidebar[data-open='true'] {
     transform: translateX(0);
     visibility: visible;
+    transition:
+      transform 220ms var(--ease),
+      visibility 0s;
+  }
+
+  /* The page behind an open drawer stays put. Overlay scrollbars on touch
+     screens mean this causes no layout shift. */
+  html:has(.sidebar[data-open='true']) {
+    overflow: hidden;
   }
 
   .scrim {
@@ -369,22 +419,67 @@
     display: inline-flex;
   }
 
-  .sidebar-toggle-desktop {
+  /* The "show sidebar" button belongs to the desktop layout; inside the
+     drawer the same control closes it. */
+  .topbar .sidebar-toggle-desktop {
     display: none !important;
+  }
+
+  .sidebar .sidebar-toggle-desktop {
+    width: 2.5rem;
+    min-height: 2.5rem;
   }
 }
 
 @media (max-width: 560px) {
-  .brand-name {
-    display: none;
-  }
-
   .topbar {
     gap: 0.35rem;
   }
 
-  .lang-select,
+  .topbar .brand {
+    gap: 0.4rem;
+  }
+
+  .topbar .brand svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .topbar .lang-select,
   .topbar .shortcuts-btn {
     display: none;
   }
+
+  .rail-lang {
+    display: flex;
+  }
+}
+
+/* Landscape phones: a sticky bar would eat a sixth of the height, so it
+   scrolls away with the page. */
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  html {
+    scroll-padding-top: 1rem;
+  }
+
+  .topbar {
+    position: relative;
+  }
+
+  .main {
+    padding-top: 1rem;
+  }
+}
+
+/* On a reload the footer shows before the tool does. Without this the browser keeps
+   the footer in view as the tool arrives above it, and the page ends up at the bottom. */
+.feedback-links,
+.site-foot {
+  overflow-anchor: none;
+}
+
+/* With shortcuts of one key switched off, their hints go too. */
+.shell[data-single-keys='off'] :is(.rail, .tool-hero-actions, .home, .palette-list, .my-tools-part) kbd,
+.shell[data-single-keys='off'] .single-key {
+  display: none;
 }

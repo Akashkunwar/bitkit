@@ -3,14 +3,23 @@ import { Download, X } from 'lucide-react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
+import { SaveBar } from '../../components/SaveBar'
+import { useI18n } from '../../lib/i18n'
+import { SendMade } from '../../components/SendMade'
 import { decodeImage } from '../../lib/image/compress'
 import { downloadNamed } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { usePasteFiles } from '../../lib/usePasteFiles'
 import { zipStore } from '../../lib/zip'
 import { canvasToBlob, sourceSize } from '../../lib/canvasPaint'
-import { SOCIAL_SIZES, sizeSlug } from '../../lib/socialSizes'
+import { SOCIAL_SIZES, sizeSlug, sizeWord } from '../../lib/socialSizes'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { releaseImage, useReleaseImage } from '../../lib/image/useReleaseImage'
+import { useRemoval } from '../../lib/useRemoval'
 import { drawAvatar, drawFit, type AvatarOptions, type FitOptions, type Source } from './drawFit'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { canvasPicture } from '../../lib/copyImage'
 
 type Loaded = { name: string; image: ImageBitmap | HTMLImageElement; width: number; height: number }
 
@@ -95,7 +104,7 @@ function OutputThumb({
   return (
     <figure className="soc-thumb">
       <div className="soc-thumb-box">
-        <canvas ref={ref} role="img" aria-label={`${label} preview`} />
+        <canvas ref={ref} role="img" aria-label={label} />
       </div>
       <figcaption>{label}</figcaption>
     </figure>
@@ -103,7 +112,10 @@ function OutputThumb({
 }
 
 export default function SocialFitTool() {
-  const [mode, setMode] = useState<'resize' | 'avatar'>('resize')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const takeOut = useRemoval()
+  const [mode, setMode] = useQueryMode<'resize' | 'avatar'>(['resize', 'avatar'], 'resize')
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [chosen, setChosen] = useState<string[]>(['ig-post', 'ig-portrait', 'story'])
@@ -132,12 +144,13 @@ export default function SocialFitTool() {
   })
   const [avatarSize, setAvatarSize] = useState(800)
   const [progress, setProgress] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const avatarRef = useRef<HTMLCanvasElement>(null)
 
   const take = async (files: File[]) => {
-    const file = files.find((f) => f.type.startsWith('image/'))
+    const file = files.find((f) => f.type.startsWith('image/') || /\.hei[cf]$/i.test(f.name))
     if (!file) {
-      setError('Drop an image file.')
+      setError(L('That is not a picture. Choose an image file.', 'यह तस्वीर नहीं है। कोई तस्वीर चुनें।'))
       return
     }
     try {
@@ -145,16 +158,11 @@ export default function SocialFitTool() {
       setLoaded({ name: file.name.replace(/\.[^.]+$/, '') || 'photo', image, ...sourceSize(image) })
       setError(null)
       setProgress(null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open that image.')
+    } catch {
+      setError(L('This picture could not be opened. Try a PNG or JPG.', 'यह तस्वीर नहीं खुल सकी। PNG या JPG आज़माएँ।'))
     }
   }
-  useEffect(
-    () => () => {
-      if (loaded && 'close' in loaded.image) loaded.image.close()
-    },
-    [loaded],
-  )
+  useReleaseImage(loaded?.image ?? null)
   useHandoff((payload) => {
     if (payload.files?.length) void take(payload.files)
   })
@@ -177,66 +185,147 @@ export default function SocialFitTool() {
   const toggle = (id: string, on: boolean) =>
     setChosen((list) => (on ? [...list, id].filter((v, i, a) => a.indexOf(v) === i) : list.filter((v) => v !== id)))
 
-  const exportResized = async () => {
-    if (!src || !loaded || !sizes.length) return
-    setError(null)
-    const type = format === 'png' ? 'image/png' : 'image/jpeg'
-    const ext = format === 'png' ? 'png' : 'jpg'
+  const type = format === 'png' ? 'image/png' : 'image/jpeg'
+  const ext = format === 'png' ? 'png' : 'jpg'
+  const fitName = (size: (typeof sizes)[number]) => `${loaded?.name}-${sizeSlug(size)}.${ext}`
+
+  const drawSizes = async (): Promise<File[] | null> => {
+    if (!src) return null
     try {
-      const files: { name: string; data: Uint8Array }[] = []
+      const files: File[] = []
       for (let i = 0; i < sizes.length; i += 1) {
         const s = sizes[i]
-        setProgress(`Drawing ${i + 1} of ${sizes.length}…`)
+        setBusy(true)
+        setProgress(L(`Drawing ${i + 1} of ${sizes.length}`, `${sizes.length} में से ${i + 1} बन रही है`))
         await tick()
         const canvas = document.createElement('canvas')
         drawFit(canvas, src, s.width, s.height, fit)
-        const blob = await canvasToBlob(canvas, type, 0.9)
-        files.push({ name: `${loaded.name}-${sizeSlug(s)}.${ext}`, data: new Uint8Array(await blob.arrayBuffer()) })
+        files.push(new File([await canvasToBlob(canvas, type, 0.9)], fitName(s), { type }))
       }
-      if (files.length === 1) {
-        await downloadNamed(new Blob([files[0].data.slice().buffer], { type }), files[0].name)
-      } else {
-        const zip = zipStore(files)
-        await downloadNamed(new Blob([zip.slice().buffer], { type: 'application/zip' }), `${loaded.name}-social.zip`)
-      }
-      setProgress(`${files.length} ${files.length === 1 ? 'image' : 'images'} saved.`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not export the images.')
+      return files
+    } finally {
+      setBusy(false)
       setProgress(null)
     }
   }
 
-  const exportAvatar = async () => {
-    if (!src || !loaded) return
+  const exportResized = async () => {
+    if (!loaded || !sizes.length) return
+    setError(null)
     try {
-      const canvas = document.createElement('canvas')
-      drawAvatar(canvas, src, avatarSize, avatar)
-      const blob = await canvasToBlob(canvas, 'image/png')
-      await downloadNamed(blob, `${loaded.name}-profile-${avatarSize}.png`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not export the picture.')
+      const files = await drawSizes()
+      if (!files) return
+      if (files.length === 1) {
+        await downloadNamed(files[0], files[0].name)
+      } else {
+        const zip = zipStore(
+          await Promise.all(
+            files.map(async (file) => ({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) })),
+          ),
+        )
+        await downloadNamed(new Blob([zip.slice().buffer], { type: 'application/zip' }), `${loaded.name}-social.zip`)
+      }
+      setProgress(
+        L(
+          `${files.length} ${files.length === 1 ? 'picture' : 'pictures'} saved.`,
+          `${files.length} तस्वीरें सहेजी गईं।`,
+        ),
+      )
+    } catch {
+      setError(L('The pictures could not be made. Try fewer sizes.', 'तस्वीरें नहीं बन सकीं। कम आकार चुनें।'))
+      setProgress(null)
     }
   }
 
-  const busy = progress?.endsWith('…') ?? false
+  const avatarName = `${loaded?.name}-profile-${avatarSize}.png`
+  const drawAvatarFile = async () => {
+    if (!src) return null
+    const canvas = document.createElement('canvas')
+    drawAvatar(canvas, src, avatarSize, avatar)
+    return canvasToBlob(canvas, 'image/png')
+  }
+
+  const exportAvatar = async () => {
+    setError(null)
+    try {
+      const blob = await drawAvatarFile()
+      if (blob) await downloadNamed(blob, avatarName)
+    } catch {
+      setError(L('The picture could not be made. Try once more.', 'तस्वीर नहीं बन सकी। एक बार फिर कोशिश करें।'))
+    }
+  }
+
+  const resizeButtons = (
+    <>
+      <button
+        type="button"
+        className="btn btn-primary btn-block"
+        disabled={!sizes.length || busy}
+        onClick={() => void exportResized()}
+      >
+        <Download size={16} aria-hidden="true" />
+        {sizes.length > 1
+          ? L(`Download ${sizes.length} as ZIP`, `${sizes.length} तस्वीरें ZIP में`)
+          : L('Download', 'डाउनलोड करें')}
+      </button>
+      <CopyImageButton
+        className="btn btn-block"
+        disabled={busy}
+        image={
+          src && sizes.length === 1
+            ? () => {
+                const canvas = document.createElement('canvas')
+                drawFit(canvas, src, sizes[0].width, sizes[0].height, fit)
+                return canvasPicture(canvas)
+              }
+            : null
+        }
+      />
+      {progress ? (
+        <p className="hint" role="status">
+          {progress}
+        </p>
+      ) : null}
+    </>
+  )
+  const avatarButtons = (
+    <>
+      <button type="button" className="btn btn-primary btn-block" onClick={() => void exportAvatar()}>
+        <Download size={16} aria-hidden="true" />
+        {L('Download PNG', 'PNG डाउनलोड करें')}
+      </button>
+      <CopyImageButton
+        className="btn btn-block"
+        image={
+          src
+            ? () => {
+                const canvas = document.createElement('canvas')
+                drawAvatar(canvas, src, avatarSize, avatar)
+                return canvasPicture(canvas)
+              }
+            : null
+        }
+      />
+    </>
+  )
 
   return (
     <ToolLayout title="Social resizer" lede="Fit a photo to platform sizes, or cut a round profile picture.">
       <Segmented
-        label="Mode"
+        label={L('Mode', 'क्या करना है')}
         value={mode}
         onChange={setMode}
         options={[
-          { value: 'resize', label: 'Resize for platforms' },
-          { value: 'avatar', label: 'Profile picture' },
+          { value: 'resize', label: L('Resize for platforms', 'अलग-अलग ऐप के लिए') },
+          { value: 'avatar', label: L('Profile picture', 'प्रोफ़ाइल फ़ोटो') },
         ]}
       />
       {!loaded ? (
         <DropZone
-          accept="image/*"
-          label="Drop a photo, or paste it"
-          hint="Everything is drawn in this tab. Nothing is uploaded."
-          buttonLabel="Choose photo"
+          accept="image/*,.heic,.heif"
+          label={L('Drop a photo, or paste it', 'फ़ोटो यहाँ डालें या पेस्ट करें')}
+          hint={L('You get it in every size you pick.', 'आप जो आकार चुनेंगे, सब मिलेंगे।')}
+          buttonLabel={L('Choose photo', 'फ़ोटो चुनें')}
           onFiles={(files) => void take(files)}
         />
       ) : (
@@ -247,18 +336,24 @@ export default function SocialFitTool() {
               · {loaded.width} × {loaded.height}
             </span>
           </strong>
-          <button type="button" className="btn btn-sm" onClick={() => setLoaded(null)}>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() =>
+              takeOut(loaded, setLoaded, null, { name: loaded.name, expire: () => releaseImage(loaded.image) })
+            }
+          >
             <X size={15} aria-hidden="true" />
-            Remove
+            {L('Remove', 'हटाएँ')}
           </button>
         </div>
       )}
-      {error ? <p className="status-bad">{error}</p> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
 
       {src && mode === 'resize' ? (
         <div className="split">
-          <section className="panel stack">
-            <h2>Outputs</h2>
+          <section className="panel stack pf-stack">
+            <h2>{L('Your pictures', 'आपकी तस्वीरें')}</h2>
             {sizes.length ? (
               <div className="soc-thumbs">
                 {sizes.map((s) => (
@@ -268,16 +363,16 @@ export default function SocialFitTool() {
                     w={s.width}
                     h={s.height}
                     options={fit}
-                    label={`${s.platform} ${s.label} · ${s.width}×${s.height}`}
+                    label={`${s.platform} ${sizeWord(s, language)} · ${s.width}×${s.height}`}
                   />
                 ))}
               </div>
             ) : (
-              <p className="hint">Pick at least one size.</p>
+              <p className="hint">{L('Pick at least one size.', 'कम से कम एक आकार चुनें।')}</p>
             )}
           </section>
-          <aside className="panel stack">
-            <h2>Sizes</h2>
+          <aside className="panel stack pf-stack">
+            <h2>{L('Sizes', 'आकार')}</h2>
             <div className="soc-size-list">
               {PLATFORMS.map((p) => (
                 <fieldset key={p} className="soc-fieldset">
@@ -289,36 +384,40 @@ export default function SocialFitTool() {
                         checked={chosen.includes(s.id)}
                         onChange={(e) => toggle(s.id, e.target.checked)}
                       />
-                      {s.label} <span className="muted">{`${s.width}×${s.height}`}</span>
+                      {sizeWord(s, language)} <span className="muted">{`${s.width}×${s.height}`}</span>
                     </label>
                   ))}
                 </fieldset>
               ))}
             </div>
             <Segmented
-              label="Fit"
+              label={L('Fit', 'कैसे बैठे')}
               value={fit.mode}
               onChange={(m) => setF({ mode: m })}
               block
               options={[
-                { value: 'cover', label: 'Fill and crop' },
-                { value: 'contain', label: 'Fit whole photo' },
+                { value: 'cover', label: L('Fill and crop', 'भरें और काटें') },
+                { value: 'contain', label: L('Fit whole photo', 'पूरी फ़ोटो') },
               ]}
             />
             {fit.mode === 'cover' ? (
               <>
                 <div className="field">
-                  <span>Focal point: click or drag on the photo</span>
+                  <span>
+                    {L('Press the part of the photo to keep in view', 'फ़ोटो का जो हिस्सा दिखना चाहिए, उस पर दबाएँ')}
+                  </span>
                   <FocusPicker
                     src={src}
                     x={fit.focusX}
                     y={fit.focusY}
                     onChange={(focusX, focusY) => setF({ focusX, focusY })}
-                    label="Source photo with focal point"
+                    label={L('Source photo with focal point', 'आपकी फ़ोटो और चुनी हुई जगह')}
                   />
                 </div>
                 <label className="field">
-                  <span>Across · {Math.round(fit.focusX * 100)}%</span>
+                  <span>
+                    {L('Across', 'आड़ा')} · {Math.round(fit.focusX * 100)}%
+                  </span>
                   <input
                     type="range"
                     min={0}
@@ -329,7 +428,9 @@ export default function SocialFitTool() {
                   />
                 </label>
                 <label className="field">
-                  <span>Down · {Math.round(fit.focusY * 100)}%</span>
+                  <span>
+                    {L('Down', 'नीचे')} · {Math.round(fit.focusY * 100)}%
+                  </span>
                   <input
                     type="range"
                     min={0}
@@ -340,7 +441,9 @@ export default function SocialFitTool() {
                   />
                 </label>
                 <label className="field">
-                  <span>Zoom · {fit.zoom.toFixed(2)}×</span>
+                  <span>
+                    {L('Zoom', 'ज़ूम')} · {fit.zoom.toFixed(2)}×
+                  </span>
                   <input
                     type="range"
                     min={1}
@@ -354,23 +457,25 @@ export default function SocialFitTool() {
             ) : (
               <>
                 <Segmented
-                  label="Fill the rest with"
+                  label={L('Fill the rest with', 'बाकी जगह में')}
                   value={fit.fill}
                   onChange={(fill) => setF({ fill })}
                   block
                   options={[
-                    { value: 'blur', label: 'Blurred photo' },
-                    { value: 'solid', label: 'Colour' },
+                    { value: 'blur', label: L('Blurred photo', 'धुंधली फ़ोटो') },
+                    { value: 'solid', label: L('Colour', 'रंग') },
                   ]}
                 />
                 {fit.fill === 'solid' ? (
                   <label className="field soc-color-field">
-                    <span>Colour</span>
+                    <span>{L('Colour', 'रंग')}</span>
                     <input type="color" value={fit.color} onChange={(e) => setF({ color: e.target.value })} />
                   </label>
                 ) : (
                   <label className="field">
-                    <span>Blur · {Math.round(fit.blur * 100)}%</span>
+                    <span>
+                      {L('Blur', 'धुंधलापन')} · {Math.round(fit.blur * 100)}%
+                    </span>
                     <input
                       type="range"
                       min={0.2}
@@ -382,7 +487,9 @@ export default function SocialFitTool() {
                   </label>
                 )}
                 <label className="field">
-                  <span>Margin · {Math.round(fit.margin * 100)}%</span>
+                  <span>
+                    {L('Margin', 'किनारा')} · {Math.round(fit.margin * 100)}%
+                  </span>
                   <input
                     type="range"
                     min={0}
@@ -395,7 +502,7 @@ export default function SocialFitTool() {
               </>
             )}
             <Segmented
-              label="File type"
+              label={L('File type', 'फ़ाइल का प्रकार')}
               value={format}
               onChange={setFormat}
               block
@@ -404,55 +511,51 @@ export default function SocialFitTool() {
                 { value: 'png', label: 'PNG' },
               ]}
             />
-            <button
-              type="button"
-              className="btn btn-primary btn-block"
-              disabled={!sizes.length || busy}
-              onClick={() => void exportResized()}
-            >
-              <Download size={16} aria-hidden="true" />
-              {sizes.length > 1 ? `Download ${sizes.length} as ZIP` : 'Download'}
-            </button>
-            {progress ? (
-              <p className="hint" role="status">
-                {progress}
-              </p>
-            ) : null}
+            <SendMade
+              from="socialfit"
+              name={sizes[0] ? fitName(sizes[0]) : 'image.png'}
+              type={type}
+              count={sizes.length}
+              make={src && sizes.length ? drawSizes : null}
+            />
+            <SaveBar panel>{resizeButtons}</SaveBar>
           </aside>
         </div>
       ) : null}
 
       {src && mode === 'avatar' ? (
         <div className="split">
-          <section className="panel stack">
-            <h2>Preview</h2>
+          <section className="panel stack pf-stack">
+            <h2>{L('Preview', 'झलक')}</h2>
             <div className="soc-avatar checker">
-              <canvas ref={avatarRef} role="img" aria-label="Profile picture preview" />
+              <canvas ref={avatarRef} role="img" aria-label={L('Profile picture preview', 'प्रोफ़ाइल फ़ोटो की झलक')} />
             </div>
             <div className="field">
-              <span>Centre: click or drag on the photo</span>
+              <span>{L('Press the middle of the face', 'चेहरे के बीच में दबाएँ')}</span>
               <FocusPicker
                 src={src}
                 x={avatar.focusX}
                 y={avatar.focusY}
                 onChange={(focusX, focusY) => setA({ focusX, focusY })}
-                label="Source photo with centre point"
+                label={L('Source photo with centre point', 'आपकी फ़ोटो और बीच की जगह')}
               />
             </div>
           </section>
-          <aside className="panel stack">
+          <aside className="panel stack pf-stack">
             <Segmented
-              label="Shape"
+              label={L('Shape', 'आकार')}
               value={avatar.shape}
               onChange={(shape) => setA({ shape })}
               block
               options={[
-                { value: 'circle', label: 'Circle' },
-                { value: 'square', label: 'Square' },
+                { value: 'circle', label: L('Circle', 'गोल') },
+                { value: 'square', label: L('Square', 'चौकोर') },
               ]}
             />
             <label className="field">
-              <span>Zoom · {avatar.zoom.toFixed(2)}×</span>
+              <span>
+                {L('Zoom', 'ज़ूम')} · {avatar.zoom.toFixed(2)}×
+              </span>
               <input
                 type="range"
                 min={1}
@@ -463,7 +566,9 @@ export default function SocialFitTool() {
               />
             </label>
             <label className="field">
-              <span>Across · {Math.round(avatar.focusX * 100)}%</span>
+              <span>
+                {L('Across', 'आड़ा')} · {Math.round(avatar.focusX * 100)}%
+              </span>
               <input
                 type="range"
                 min={0}
@@ -474,7 +579,9 @@ export default function SocialFitTool() {
               />
             </label>
             <label className="field">
-              <span>Down · {Math.round(avatar.focusY * 100)}%</span>
+              <span>
+                {L('Down', 'नीचे')} · {Math.round(avatar.focusY * 100)}%
+              </span>
               <input
                 type="range"
                 min={0}
@@ -485,7 +592,9 @@ export default function SocialFitTool() {
               />
             </label>
             <label className="field">
-              <span>Ring · {Math.round(avatar.ring * 1000) / 10}%</span>
+              <span>
+                {L('Ring', 'घेरा')} · {Math.round(avatar.ring * 1000) / 10}%
+              </span>
               <input
                 type="range"
                 min={0}
@@ -503,11 +612,11 @@ export default function SocialFitTool() {
                     checked={avatar.ringGradient}
                     onChange={(e) => setA({ ringGradient: e.target.checked })}
                   />
-                  Gradient ring
+                  {L('Two colours in the ring', 'घेरे में दो रंग')}
                 </label>
                 <div className="soc-inline">
                   <label className="field soc-color-field">
-                    <span>{avatar.ringGradient ? 'Ring from' : 'Ring colour'}</span>
+                    <span>{avatar.ringGradient ? L('Ring from', 'घेरा शुरू') : L('Ring colour', 'घेरे का रंग')}</span>
                     <input
                       type="color"
                       value={avatar.ringColor}
@@ -516,7 +625,7 @@ export default function SocialFitTool() {
                   </label>
                   {avatar.ringGradient ? (
                     <label className="field soc-color-field">
-                      <span>Ring to</span>
+                      <span>{L('Ring to', 'घेरा अंत')}</span>
                       <input
                         type="color"
                         value={avatar.ringColor2}
@@ -526,7 +635,9 @@ export default function SocialFitTool() {
                   ) : null}
                 </div>
                 <label className="field">
-                  <span>Gap · {Math.round(avatar.gap * 1000) / 10}%</span>
+                  <span>
+                    {L('Gap', 'खाली जगह')} · {Math.round(avatar.gap * 1000) / 10}%
+                  </span>
                   <input
                     type="range"
                     min={0}
@@ -539,11 +650,16 @@ export default function SocialFitTool() {
               </>
             ) : null}
             <label className="field soc-color-field">
-              <span>Background (shows through transparent photos and the gap)</span>
+              <span>
+                {L(
+                  'Background, seen in the gap and behind clear photos',
+                  'पृष्ठभूमि, खाली जगह और पारदर्शी फ़ोटो के पीछे',
+                )}
+              </span>
               <input type="color" value={avatar.background} onChange={(e) => setA({ background: e.target.value })} />
             </label>
             <Segmented
-              label="Output size"
+              label={L('Output size', 'फ़ोटो का आकार')}
               value={String(avatarSize)}
               onChange={(v) => setAvatarSize(Number(v))}
               block
@@ -553,14 +669,17 @@ export default function SocialFitTool() {
                 { value: '1080', label: '1080' },
               ]}
             />
-            <button type="button" className="btn btn-primary btn-block" onClick={() => void exportAvatar()}>
-              <Download size={16} aria-hidden="true" />
-              Download PNG
-            </button>
-            {avatar.shape === 'circle' ? <p className="hint">Corners outside the circle are transparent.</p> : null}
+            <SendMade from="socialfit" name={avatarName} make={src ? drawAvatarFile : null} />
+            {avatar.shape === 'circle' ? (
+              <p className="hint">
+                {L('Corners outside the circle are transparent.', 'गोले के बाहर के कोने पारदर्शी रहते हैं।')}
+              </p>
+            ) : null}
+            <SaveBar panel>{avatarButtons}</SaveBar>
           </aside>
         </div>
       ) : null}
+      {src ? <SaveBar>{mode === 'resize' ? resizeButtons : avatarButtons}</SaveBar> : null}
     </ToolLayout>
   )
 }

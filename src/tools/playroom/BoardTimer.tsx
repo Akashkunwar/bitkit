@@ -1,82 +1,151 @@
 import { useEffect, useState } from 'react'
+import { Pause, Play, RotateCcw, SkipForward } from 'lucide-react'
+import { Segmented } from '../../components/Segmented'
+import { buzz, sfx } from '../games/engine'
 import { countdownLabel, nextPlayer } from '../../lib/playroom'
-import { clampCount, readoutStyle } from './shared'
-import { ModeShell, NamesField, type RosterProps } from './shell'
+import { tone } from '../games/partyAudio'
+import { ModeShell, NamesField, Ring, type RosterProps } from './shell'
+import { useCountdown } from './hooks'
+
+type Turn = '30' | '60' | '120' | '300'
+type OnTimeout = 'pass' | 'stop'
 
 export function BoardTimer({ names, roster, onRoster }: RosterProps) {
-  const [setFor, setSetFor] = useState(30)
-  const [left, setLeft] = useState(30)
-  const [on, setOn] = useState(false)
+  const [turn, setTurn] = useState<Turn>('60')
+  const [onTimeout, setOnTimeout] = useState<OnTimeout>('pass')
   const [index, setIndex] = useState(0)
-  const current = names.length ? names[((index % names.length) + names.length) % names.length] : ''
+  const [round, setRound] = useState(1)
+  const per = Number(turn) * 1000
+  const safeIndex = names.length ? index % names.length : 0
+  const current = names[safeIndex] ?? ''
 
+  const advance = () => {
+    const next = nextPlayer(names, safeIndex)
+    if (next === 0) setRound((value) => value + 1)
+    setIndex(next)
+  }
+
+  const timer = useCountdown(per, () => {
+    sfx('lose')
+    buzz(300)
+    if (onTimeout === 'pass') {
+      advance()
+      window.setTimeout(() => timer.start(per), 50)
+    }
+  })
+  const done = !timer.running && timer.left <= 0
+  const started = timer.running || timer.left < per
+
+  const pass = () => {
+    if (!names.length) return
+    sfx('place')
+    buzz(15)
+    advance()
+    if (started) timer.start(per)
+    else timer.reset(per)
+  }
+
+  const secs = Math.ceil(timer.left / 1000)
+  const running = timer.running
   useEffect(() => {
-    if (!on) return
-    if (names.length === 0) {
-      setOn(false)
-      return
-    }
-    if (left <= 0) {
-      setIndex((player) => nextPlayer(names, player))
-      setLeft(Math.max(1, setFor))
-      return
-    }
-    const id = window.setInterval(() => {
-      setLeft((seconds) => seconds - 1)
-    }, 1000)
-    return () => window.clearInterval(id)
-  }, [on, left, names, setFor])
+    if (running && secs <= 5 && secs > 0) tone(880, 70, 'square', 0.15)
+    // A tick for each of the last five seconds only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secs])
 
   return (
     <ModeShell
+      title="Turn timer"
       controls={
         <>
-          <NamesField value={roster} onChange={onRoster} label="Players, one per line" />
-          <label className="field">
-            <span>Seconds per turn</span>
-            <input
-              className="text-input"
-              type="number"
-              min={1}
-              max={3600}
-              value={setFor}
-              onChange={(event) => setSetFor(Math.max(1, clampCount(event.target.value, 3600)))}
-            />
-          </label>
-          <div className="row">
-            <button type="button" className="btn btn-primary" onClick={() => setOn((running) => !running)}>
-              {on ? 'Pause clock' : 'Start clock'}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setIndex((player) => nextPlayer(names, player))
-                setLeft(Math.max(1, setFor))
-              }}
-            >
-              Next player
-            </button>
-          </div>
+          <NamesField value={roster} onChange={onRoster} label="Players, in turn order" />
+          <Segmented
+            label="Time per turn"
+            value={turn}
+            onChange={(next) => {
+              setTurn(next)
+              timer.reset(Number(next) * 1000)
+            }}
+            options={[
+              { value: '30', label: '30 s' },
+              { value: '60', label: '1 min' },
+              { value: '120', label: '2 min' },
+              { value: '300', label: '5 min' },
+            ]}
+          />
+          <Segmented
+            label="When time runs out"
+            value={onTimeout}
+            onChange={setOnTimeout}
+            options={[
+              { value: 'pass', label: 'Next player' },
+              { value: 'stop', label: 'Stop and wait' },
+            ]}
+          />
         </>
       }
       result={
-        <>
-          <h2>Board game timer</h2>
-          <p className="lede" style={{ ...readoutStyle, fontSize: '2.2rem' }}>
-            {current || 'Add a player.'}
-          </p>
-          <p className="lede" aria-live="polite">
-            {countdownLabel(left)}
-          </p>
-          <ol>
-            {names.map((name, player) => (
-              <li key={`${name}-${player}`}>
-                {name === current && player === index % names.length ? `${name} · turn` : name}
-              </li>
-            ))}
-          </ol>
-        </>
+        names.length ? (
+          <div className="room-center">
+            <p className="room-kicker">
+              Round {round} · turn {safeIndex + 1} of {names.length}
+            </p>
+            <button
+              type="button"
+              className="turn-tap"
+              onClick={pass}
+              aria-label={`${current}’s turn, ${countdownLabel(secs)} left. Tap to pass to the next player.`}
+            >
+              <Ring value={timer.left / per} tone={done ? 'done' : secs <= 5 && started ? 'low' : undefined}>
+                <span className="room-turn-name">{current}</span>
+                <span className="room-clock is-small">{countdownLabel(secs)}</span>
+                <span className="room-note">{done ? 'Out of time' : 'Tap to pass'}</span>
+              </Ring>
+            </button>
+            <div className="room-actions">
+              {timer.running ? (
+                <button type="button" className="btn btn-lg" onClick={timer.pause}>
+                  <Pause size={18} aria-hidden="true" /> Pause
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-primary btn-lg"
+                  onClick={() => {
+                    sfx('start')
+                    timer.start(done ? per : undefined)
+                  }}
+                >
+                  <Play size={18} aria-hidden="true" /> {started && !done ? 'Resume' : 'Start'}
+                </button>
+              )}
+              <button type="button" className="btn btn-lg" onClick={pass}>
+                <SkipForward size={18} aria-hidden="true" /> Next
+              </button>
+              <button
+                type="button"
+                className="btn btn-lg"
+                aria-label="Start over"
+                onClick={() => {
+                  setIndex(0)
+                  setRound(1)
+                  timer.reset(per)
+                }}
+              >
+                <RotateCcw size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <ol className="turn-order">
+              {names.map((name, i) => (
+                <li key={`${name}-${i}`} data-on={i === safeIndex || undefined}>
+                  {name}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ) : (
+          <p className="room-empty">Add the players in the order they take turns.</p>
+        )
       }
     />
   )

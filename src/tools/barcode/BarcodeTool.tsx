@@ -5,12 +5,20 @@ import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
 import { LabelSheet } from '../../components/LabelSheet'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { openCapture } from '../../lib/capture'
 import { triggerDownload } from '../../lib/download'
-import { useToolSettings } from '../../lib/prefs'
+import { isColour, useToolSettings, type SettingRules } from '../../lib/prefs'
 import { useCopied } from '../../lib/useCopied'
 import { zipStore } from '../../lib/zip'
 import { BarcodeError, SYMBOLOGIES, barcodeSvg, encodeBarcode, type Encoded, type Symbology } from '../../lib/barcode'
-import { decodeBarcodeRgba } from '../../lib/barcodeScan'
+import { fileKind, handoffText } from '../../lib/handoff'
+import { useHandoff } from '../../lib/useHandoff'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useI18n } from '../../lib/i18n'
+import { useDraft } from '../../lib/drafts'
 
 const DEFAULTS = {
   symbology: 'code128' as Symbology,
@@ -21,6 +29,14 @@ const DEFAULTS = {
   foreground: '#000000',
   background: '#ffffff',
   batch: false,
+}
+
+const RULES: SettingRules<typeof DEFAULTS> = {
+  symbology: SYMBOLOGIES.map((entry) => entry.id),
+  moduleWidth: { min: 1, max: 5 },
+  height: { min: 30, max: 200 },
+  foreground: isColour,
+  background: isColour,
 }
 
 function svgToPng(svg: string, scale = 2): Promise<Blob> {
@@ -42,6 +58,12 @@ function svgToPng(svg: string, scale = 2): Promise<Blob> {
 }
 
 type Settings = typeof DEFAULTS
+type Problem = { en: string; hi: string }
+
+const problemOf = (err: unknown): Problem =>
+  err instanceof BarcodeError
+    ? { en: err.message, hi: err.hi }
+    : { en: 'No barcode can be made from that.', hi: 'इससे बारकोड नहीं बन सकता।' }
 
 function renderSvg(encoded: Encoded, settings: Settings): string {
   // EAN/UPC scanners need about 11 blank modules either side; 10 suits the rest.
@@ -56,6 +78,13 @@ function renderSvg(encoded: Encoded, settings: Settings): string {
   })
 }
 
+const MOST_AT_ONCE = 500
+
+const CANNOT_SAVE: Problem = {
+  en: 'The picture could not be made. Try narrower bars or a shorter value.',
+  hi: 'तस्वीर नहीं बन सकी। पतली पट्टियाँ या छोटा मान आज़माएँ।',
+}
+
 function fileSafe(value: string): string {
   return (
     value
@@ -66,47 +95,75 @@ function fileSafe(value: string): string {
 }
 
 export default function BarcodeTool() {
-  const { settings, update } = useToolSettings('barcode', DEFAULTS)
-  const [panel, setPanel] = useState<'make' | 'scan'>('make')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const { settings, update } = useToolSettings('barcode', DEFAULTS, RULES)
+  const [panel, setPanel] = useQueryMode<'make' | 'scan'>(['make', 'scan'], 'make')
   const [batchText, setBatchText] = useState('SKU-0001\nSKU-0002\nSKU-0003')
+  useDraft('barcode', batchText, setBatchText)
   const [busy, setBusy] = useState(false)
-  const [exportError, setExportError] = useState<string | null>(null)
+  const [exportError, setExportError] = useState<Problem | null>(null)
+  /** A picture sent here from another tool, to be read. */
+  const [picture, setPicture] = useState<File | null>(null)
   const [outputs, setOutputs] = useState<File[]>([])
   const { copied, copy } = useCopied(1400)
+  useHandoff((payload) => {
+    const image = payload.files?.find((file) => fileKind(file) === 'image')
+    if (image) {
+      setPicture(image)
+      setPanel('scan')
+      return
+    }
+    void handoffText(payload).then((sent) => {
+      const lines = sent?.split(/\r?\n/).filter((line) => line.trim()) ?? []
+      if (!lines.length) return
+      setPanel('make')
+      if (lines.length > 1) setBatchText(lines.join('\n'))
+      update(lines.length > 1 ? { batch: true } : { batch: false, value: lines[0].trim() })
+    })
+  })
   const info = SYMBOLOGIES.find((s) => s.id === settings.symbology) ?? SYMBOLOGIES[0]
   const single = useMemo(() => {
     try {
       const encoded = encodeBarcode(settings.symbology, settings.value)
       return { svg: renderSvg(encoded, settings), text: encoded.text, error: null }
     } catch (err) {
-      return { svg: null, text: '', error: err instanceof BarcodeError ? err.message : 'Could not encode that.' }
+      return { svg: null, text: '', error: problemOf(err) }
     }
   }, [settings])
 
+  const lines = useMemo(
+    () =>
+      batchText
+        .split('\n')
+        .map((line) => line.trim())
+        .filter(Boolean),
+    [batchText],
+  )
   const batch = useMemo(() => {
     if (!settings.batch) return []
-    return batchText
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .slice(0, 500)
-      .map((line) => {
-        try {
-          const encoded = encodeBarcode(settings.symbology, line)
-          return { line, svg: renderSvg(encoded, settings), text: encoded.text, error: null as string | null }
-        } catch (err) {
-          return { line, svg: null, text: '', error: err instanceof Error ? err.message : 'Invalid' }
-        }
-      })
-  }, [settings, batchText])
+    return lines.slice(0, MOST_AT_ONCE).map((line) => {
+      try {
+        const encoded = encodeBarcode(settings.symbology, line)
+        return { line, svg: renderSvg(encoded, settings), text: encoded.text, error: null as Problem | null }
+      } catch (err) {
+        return { line, svg: null, text: '', error: problemOf(err) }
+      }
+    })
+  }, [settings, lines])
 
   const downloadSingle = async (kind: 'svg' | 'png') => {
     if (!single.svg) return
     const name = `${fileSafe(single.text)}.${kind}`
-    const blob = kind === 'svg' ? new Blob([single.svg], { type: 'image/svg+xml' }) : await svgToPng(single.svg)
-    const file = new File([blob], name, { type: blob.type })
-    setOutputs([file])
-    triggerDownload(file, name)
+    setExportError(null)
+    try {
+      const blob = kind === 'svg' ? new Blob([single.svg], { type: 'image/svg+xml' }) : await svgToPng(single.svg)
+      const file = new File([blob], name, { type: blob.type })
+      setOutputs([file])
+      triggerDownload(file, name)
+    } catch {
+      setExportError(CANNOT_SAVE)
+    }
   }
 
   const downloadBatch = async () => {
@@ -126,8 +183,8 @@ export default function BarcodeTool() {
       const zip = zipStore(entries)
       triggerDownload(new Blob([zip.slice().buffer as ArrayBuffer], { type: 'application/zip' }), 'barcodes.zip')
       setOutputs(files)
-    } catch (err) {
-      setExportError(err instanceof Error ? err.message : 'Could not export those barcodes.')
+    } catch {
+      setExportError(CANNOT_SAVE)
     } finally {
       setBusy(false)
     }
@@ -138,44 +195,48 @@ export default function BarcodeTool() {
   return (
     <ToolLayout
       title="Barcode generator"
-      lede="Code 128, EAN, UPC, and Code 39. Make one, or read a code from a picture or the camera."
+      lede={L(
+        'Code 128, EAN, UPC and Code 39. Make one, or read a code from a picture or the camera.',
+        'Code 128, EAN, UPC और Code 39 बनाएँ, या तस्वीर या कैमरे से पढ़ें।',
+      )}
     >
       <Segmented
-        label="Mode"
+        label={L('What do you want to do?', 'आप क्या करना चाहते हैं?')}
         value={panel}
         options={[
-          { value: 'make', label: 'Make' },
-          { value: 'scan', label: 'Scan' },
+          { value: 'make', label: L('Make', 'बनाएँ') },
+          { value: 'scan', label: L('Scan', 'स्कैन करें') },
         ]}
         onChange={setPanel}
       />
       {panel === 'scan' ? (
-        <BarcodeScan />
+        <BarcodeScan sent={picture} />
       ) : (
         <div className="split">
           <section className="panel">
             <Segmented
-              label="Type"
+              block
+              label={L('Type', 'प्रकार')}
               value={settings.symbology}
               onChange={(symbology) => {
                 const next = SYMBOLOGIES.find((s) => s.id === symbology)!
                 update({ symbology, value: next.example })
               }}
-              options={SYMBOLOGIES.map((s) => ({ value: s.id, label: s.label, title: s.hint }))}
+              options={SYMBOLOGIES.map((s) => ({ value: s.id, label: s.label, title: s.hint[language] }))}
             />
             <p className="hint" style={{ marginTop: '-0.5rem' }}>
-              {info.hint}
+              {info.hint[language]}
             </p>
 
             <label className="switch" style={{ margin: '0.5rem 0 1rem' }}>
               <input type="checkbox" checked={settings.batch} onChange={(e) => update({ batch: e.target.checked })} />
-              Make many at once (one value per line)
+              {L('Make many at once, one value per line', 'एक साथ कई बनाएँ, हर लाइन पर एक')}
             </label>
 
             {settings.batch ? (
               <>
                 <label className="field">
-                  <span>Values</span>
+                  <span>{L('Values', 'मान')}</span>
                   <textarea
                     className="code-area"
                     rows={8}
@@ -183,9 +244,11 @@ export default function BarcodeTool() {
                     onChange={(e) => setBatchText(e.target.value)}
                   />
                 </label>
-                <p className="hint">
-                  {batch.length} {batch.length === 1 ? 'barcode' : 'barcodes'}
-                  {invalid ? ` · ${invalid} invalid (shown below)` : ''}
+                <p className="hint" role="status">
+                  {L(`${batch.length} ${batch.length === 1 ? 'barcode' : 'barcodes'}`, `${batch.length} बारकोड`)}
+                  {invalid
+                    ? L(`, ${invalid} with a problem, shown below`, `, ${invalid} में दिक़्क़त, नीचे देखें`)
+                    : ''}
                 </p>
                 <ul className="barcode-batch">
                   {batch.slice(0, 60).map((row, i) => (
@@ -194,18 +257,30 @@ export default function BarcodeTool() {
                         <div className="barcode-mini" dangerouslySetInnerHTML={{ __html: row.svg }} />
                       ) : (
                         <p className="status-bad">
-                          {row.line}: {row.error}
+                          {row.line}: {row.error?.[language]}
                         </p>
                       )}
                     </li>
                   ))}
                 </ul>
-                {batch.length > 60 ? <p className="hint">Showing the first 60; the ZIP includes all.</p> : null}
+                {lines.length > MOST_AT_ONCE ? (
+                  <ErrorText>
+                    {L(
+                      `Only the first ${MOST_AT_ONCE} of ${lines.length} lines are used. Make the rest in a second go.`,
+                      `${lines.length} में से सिर्फ़ पहली ${MOST_AT_ONCE} लाइनें ली गई हैं। बाकी दूसरी बार में बनाएँ।`,
+                    )}
+                  </ErrorText>
+                ) : null}
+                {batch.length > 60 ? (
+                  <p className="hint">
+                    {L('These are the first 60. The ZIP has them all.', 'ये पहले 60 हैं। ZIP में सब होंगे।')}
+                  </p>
+                ) : null}
               </>
             ) : (
               <>
                 <label className="field">
-                  <span>Value</span>
+                  <span>{L('Value', 'मान')}</span>
                   <input
                     value={settings.value}
                     onChange={(e) => update({ value: e.target.value })}
@@ -214,21 +289,22 @@ export default function BarcodeTool() {
                     spellCheck={false}
                   />
                 </label>
-                {single.error ? (
-                  <p className="status-bad" role="alert">
-                    {single.error}
-                  </p>
-                ) : null}
+                {single.error ? <ErrorText>{single.error[language]}</ErrorText> : null}
                 <div className="barcode-stage">
                   {single.svg ? (
                     <div
                       className="barcode-preview"
                       role="img"
-                      aria-label={`${info.label} barcode for ${single.text}`}
+                      aria-label={L(
+                        `${info.label} barcode for ${single.text}`,
+                        `${single.text} का ${info.label} बारकोड`,
+                      )}
                       dangerouslySetInnerHTML={{ __html: single.svg }}
                     />
                   ) : (
-                    <p className="muted">Fix the value to see the barcode.</p>
+                    <p className="muted">
+                      {L('Correct the value to see the barcode.', 'बारकोड देखने के लिए मान ठीक करें।')}
+                    </p>
                   )}
                 </div>
               </>
@@ -237,7 +313,7 @@ export default function BarcodeTool() {
 
           <aside className="panel">
             <label className="field">
-              <span>Bar width · {settings.moduleWidth}px</span>
+              <span>{L(`Bar width: ${settings.moduleWidth} px`, `पट्टी की चौड़ाई: ${settings.moduleWidth} px`)}</span>
               <input
                 type="range"
                 min={1}
@@ -247,7 +323,7 @@ export default function BarcodeTool() {
               />
             </label>
             <label className="field">
-              <span>Height · {settings.height}px</span>
+              <span>{L(`Height: ${settings.height} px`, `ऊँचाई: ${settings.height} px`)}</span>
               <input
                 type="range"
                 min={30}
@@ -257,9 +333,9 @@ export default function BarcodeTool() {
                 onChange={(e) => update({ height: Number(e.target.value) })}
               />
             </label>
-            <div className="grid-2">
+            <div className="barcode-pair">
               <label className="field">
-                <span>Bars</span>
+                <span>{L('Bars', 'पट्टियाँ')}</span>
                 <input
                   type="color"
                   value={settings.foreground}
@@ -267,7 +343,7 @@ export default function BarcodeTool() {
                 />
               </label>
               <label className="field">
-                <span>Background</span>
+                <span>{L('Background', 'पृष्ठभूमि')}</span>
                 <input
                   type="color"
                   value={settings.background}
@@ -281,32 +357,40 @@ export default function BarcodeTool() {
                 checked={settings.showText}
                 onChange={(e) => update({ showText: e.target.checked })}
               />
-              Print the value under the bars
+              {L('Print the value under the bars', 'पट्टियों के नीचे मान छापें')}
             </label>
-            <p className="hint">Keep dark bars on a light background — most scanners cannot read inverted barcodes.</p>
+            <p className="hint">
+              {L(
+                'Keep dark bars on a light background. Most scanners cannot read light bars on dark.',
+                'हल्की पृष्ठभूमि पर गहरी पट्टियाँ रखें। ज़्यादातर स्कैनर गहरे पर हल्की पट्टियाँ नहीं पढ़ पाते।',
+              )}
+            </p>
 
             {settings.batch ? (
               <button
                 type="button"
-                className="btn btn-primary btn-lg btn-block"
+                className="btn btn-primary btn-lg btn-block barcode-actions"
                 disabled={busy || !batch.some((row) => row.svg)}
                 onClick={() => void downloadBatch()}
               >
                 {busy ? <span className="spinner" aria-hidden="true" /> : <FileArchive size={18} aria-hidden="true" />}
-                Download {batch.length - invalid} PNGs (ZIP)
+                {L(`Download ${batch.length - invalid} PNGs (ZIP)`, `${batch.length - invalid} PNG डाउनलोड करें (ZIP)`)}
               </button>
             ) : (
-              <div className="stack">
+              <div className="stack barcode-actions">
                 <button
                   type="button"
                   className="btn btn-primary btn-lg btn-block"
                   disabled={!single.svg}
                   onClick={() => void downloadSingle('png')}
                 >
-                  <Download size={18} aria-hidden="true" />
-                  Download PNG
+                  <Download size={18} aria-hidden="true" /> {L('Download PNG', 'PNG डाउनलोड करें')}
                 </button>
-                <div className="grid-2">
+                <CopyImageButton
+                  className="btn btn-block"
+                  image={single.svg ? () => svgToPng(single.svg ?? '') : null}
+                />
+                <div className="barcode-pair">
                   <button
                     type="button"
                     className="btn"
@@ -322,12 +406,20 @@ export default function BarcodeTool() {
                     onClick={() => single.svg && void copy(single.svg)}
                   >
                     {copied ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
-                    {copied ? 'Copied' : 'Copy SVG'}
+                    {copied ? L('Copied', 'कॉपी हुआ') : L('Copy SVG', 'SVG कॉपी करें')}
                   </button>
                 </div>
               </div>
             )}
-            {exportError ? <p className="status-bad">{exportError}</p> : null}
+            <StatusText busy={busy && L('Making the barcodes…', 'बारकोड बन रहे हैं…')}>
+              {settings.batch && outputs.length
+                ? L(
+                    `Saved ${outputs.length} ${outputs.length === 1 ? 'barcode' : 'barcodes'} in one ZIP file.`,
+                    `${outputs.length} बारकोड एक ZIP फ़ाइल में सहेजे गए।`,
+                  )
+                : null}
+            </StatusText>
+            {exportError ? <ErrorText>{exportError[language]}</ErrorText> : null}
             <LabelSheet
               sample={settings.value}
               renderPng={async (value) => {
@@ -343,21 +435,52 @@ export default function BarcodeTool() {
   )
 }
 
-function BarcodeScan() {
+/** The barcode reader is larger than the rest of the tool, so it is fetched when the Scan tab opens. */
+const loadReader = () => import('../../lib/barcodeScan')
+
+const SCAN_PROBLEMS = {
+  reader: {
+    en: 'The barcode reader did not load. Check your connection and reload the page.',
+    hi: 'बारकोड रीडर लोड नहीं हुआ। इंटरनेट देखें और पेज रीलोड करें।',
+  },
+  camera: { en: 'The camera was not allowed.', hi: 'कैमरे की अनुमति नहीं मिली।' },
+  picture: { en: 'Could not read that image.', hi: 'यह तस्वीर नहीं खुली।' },
+  none: { en: 'No barcode in that picture.', hi: 'इस तस्वीर में बारकोड नहीं मिला।' },
+}
+
+function BarcodeScan({ sent }: { sent: File | null }) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const videoRef = useRef<HTMLVideoElement>(null)
   const [text, setText] = useState<string | null>(null)
   const { copied, copy } = useCopied()
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<keyof typeof SCAN_PROBLEMS | null>(null)
   const [cameraOn, setCameraOn] = useState(false)
 
   useEffect(() => {
+    void loadReader().catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
     if (!cameraOn) return
-    let stream: MediaStream | null = null
-    let stopped = false
+    const run = new AbortController()
+    let reader: Awaited<ReturnType<typeof loadReader>> | null = null
+    // The camera must not stay on when nothing is being scanned.
+    const giveUp = (problem: 'reader' | 'camera') => {
+      if (run.signal.aborted) return
+      setError(problem)
+      setCameraOn(false)
+    }
+    setError(null)
+    void loadReader()
+      .then((loaded) => {
+        reader = loaded
+      })
+      .catch(() => giveUp('reader'))
     const frame = { id: 0 }
     const tick = () => {
       const video = videoRef.current
-      if (!stopped && video && video.videoWidth > 0) {
+      if (reader && video && video.videoWidth > 0) {
         const canvas = document.createElement('canvas')
         const width = Math.min(video.videoWidth, 800)
         const height = Math.round(video.videoHeight * (width / video.videoWidth))
@@ -366,39 +489,40 @@ function BarcodeScan() {
         const ctx = canvas.getContext('2d', { willReadFrequently: true })
         if (ctx) {
           ctx.drawImage(video, 0, 0, width, height)
-          const found = decodeBarcodeRgba(ctx.getImageData(0, 0, width, height).data, width, height)
+          const found = reader.decodeBarcodeRgba(ctx.getImageData(0, 0, width, height).data, width, height)
           if (found) setText(found)
         }
       }
       frame.id = window.requestAnimationFrame(tick)
     }
-    void navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: 'environment' } })
-      .then((next) => {
-        if (stopped) {
-          next.getTracks().forEach((track) => track.stop())
-          return
-        }
-        stream = next
-        if (videoRef.current) videoRef.current.srcObject = next
+    void openCapture({ picture: 'camera', microphone: false, camera: { facingMode: 'environment' } }, run.signal)
+      .then(({ tracks }) => {
+        if (run.signal.aborted) return
+        if (videoRef.current) videoRef.current.srcObject = new MediaStream(tracks)
         frame.id = window.requestAnimationFrame(tick)
       })
-      .catch(() => setError('The camera was not allowed.'))
+      .catch(() => giveUp('camera'))
     return () => {
-      stopped = true
+      run.abort()
       window.cancelAnimationFrame(frame.id)
-      stream?.getTracks().forEach((track) => track.stop())
     }
   }, [cameraOn])
 
+  useEffect(() => {
+    if (sent) void readFile(sent)
+  }, [sent])
+
   const readFile = async (file: File) => {
     setError(null)
+    setText(null)
+    const reader = await loadReader().catch(() => null)
+    if (!reader) return setError('reader')
     const url = URL.createObjectURL(file)
     try {
       const image = new Image()
       await new Promise<void>((resolve, reject) => {
         image.onload = () => resolve()
-        image.onerror = () => reject(new Error('Could not read that image.'))
+        image.onerror = () => reject(new Error('unreadable'))
         image.src = url
       })
       const width = Math.min(image.naturalWidth, 1200)
@@ -407,13 +531,13 @@ function BarcodeScan() {
       canvas.width = width
       canvas.height = height
       const ctx = canvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx) throw new Error('Canvas is unavailable.')
+      if (!ctx) throw new Error('no canvas')
       ctx.drawImage(image, 0, 0, width, height)
-      const found = decodeBarcodeRgba(ctx.getImageData(0, 0, width, height).data, width, height)
+      const found = reader.decodeBarcodeRgba(ctx.getImageData(0, 0, width, height).data, width, height)
       setText(found)
-      if (!found) setError('No barcode in that picture.')
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not read that image.')
+      if (!found) setError('none')
+    } catch {
+      setError('picture')
     } finally {
       URL.revokeObjectURL(url)
     }
@@ -423,21 +547,22 @@ function BarcodeScan() {
     <div className="split">
       <section className="panel">
         <DropZone
+          sample="barcode"
           accept="image/*"
-          label="Drop a barcode photo."
+          label={L('Drop a barcode photo.', 'बारकोड की तस्वीर डालें।')}
           onFiles={(files) => files[0] && void readFile(files[0])}
         />
         <video ref={videoRef} autoPlay playsInline muted className="paper-preview" hidden={!cameraOn} />
         <button type="button" className="btn btn-primary" onClick={() => setCameraOn((on) => !on)}>
-          {cameraOn ? 'Stop camera' : 'Open camera'}
+          {cameraOn ? L('Stop camera', 'कैमरा बंद करें') : L('Open camera', 'कैमरा खोलें')}
         </button>
-        {error ? <p className="status-bad">{error}</p> : null}
+        {error ? <ErrorText>{SCAN_PROBLEMS[error][language]}</ErrorText> : null}
       </section>
       <aside className="panel">
-        <p className="lede">{text ?? 'Nothing read yet.'}</p>
+        <p className="lede">{text ?? L('Nothing read yet.', 'अभी कुछ नहीं पढ़ा गया।')}</p>
         {text ? (
           <button type="button" className="btn btn-primary" onClick={() => void copy(text, 'scan')}>
-            {copied === 'scan' ? 'Copied' : 'Copy'}
+            {copied === 'scan' ? L('Copied', 'कॉपी हो गया') : L('Copy', 'कॉपी करें')}
           </button>
         ) : null}
       </aside>

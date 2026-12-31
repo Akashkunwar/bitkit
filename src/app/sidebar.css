@@ -1,0 +1,127 @@
+/* The filter over the tools in the menu. */
+
+.rail-filter {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin: 0 0.75rem 0.4rem;
+}
+
+.rail-filter > svg {
+  position: absolute;
+  left: 0.65rem;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.rail-filter input {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.2rem;
+  padding: 0.3rem 2.2rem 0.3rem 2.05rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.rail-filter input::placeholder {
+  color: var(--muted);
+}
+
+/* The button beside it does the same, with a name and a larger target. */
+.rail-filter input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.rail-filter button {
+  position: absolute;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 2.2rem;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+}
+
+.rail-filter button:hover {
+  color: var(--ink);
+}
+
+.rail-none {
+  margin: 0.6rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+/* The shortcut takes the place of the New mark while a row is pointed at. */
+.rail-new + kbd {
+  display: none;
+}
+
+.rail-link:is(:hover, :focus-visible) .rail-new:has(+ kbd) {
+  display: none;
+}
+
+.rail-link:is(:hover, :focus-visible) .rail-new + kbd {
+  display: inline-flex;
+}
+
+@media (hover: none) {
+  .rail-link:is(:hover, :focus-visible) .rail-new:has(+ kbd) {
+    display: inline;
+  }
+
+  .rail-link:is(:hover, :focus-visible) .rail-new + kbd {
+    display: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .rail-filter input {
+    min-height: 44px;
+    padding-right: 2.9rem;
+    font-size: 1rem;
+  }
+
+  .rail-filter button {
+    width: 44px;
+  }
+}
+
+/* The smallest phones have no room for the name, the gear and the word Search.
+   The bar at the foot of the page says Search as well, so here the glass is enough. */
+@media (max-width: 350px) {
+  .topbar .search-trigger {
+    flex: 0 0 44px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .topbar .search-trigger .search-trigger-short {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .topbar .brand {
+    margin-inline-end: auto;
+  }
+}
+
+/* A long name takes a second line instead of losing its last words. */
+.rail-link .rail-label {
+  overflow-wrap: anywhere;
+  white-space: normal;
+  line-height: 1.25;
+}

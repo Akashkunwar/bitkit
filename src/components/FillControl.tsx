@@ -1,6 +1,7 @@
-import { useId, type CSSProperties } from 'react'
+import { useId, type CSSProperties, type ReactNode } from 'react'
 import { Segmented } from './Segmented'
 import { BACKDROPS } from '../lib/frame'
+import { useI18n } from '../lib/i18n'
 import { fillCss, type Fill, type FillKind } from '../lib/canvasPaint'
 
 type Props = {
@@ -9,32 +10,43 @@ type Props = {
   onChange: (fill: Fill) => void
   /** Offer a transparent option. */
   allowNone?: boolean
+  /** One more kind of background of the tool's own, such as a picture, with its fields. */
+  more?: { label: string; on: boolean; onChoose: (on: boolean) => void; children: ReactNode }
 }
 
 const GRADIENTS = BACKDROPS.filter((b) => b.stops.length > 1)
 
 /** Background picker shared by the image-making tools: none, a colour, or a gradient. */
-export function FillControl({ label, value, onChange, allowNone = true }: Props) {
+export function FillControl({ label, value, onChange, allowNone = true, more }: Props) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const id = useId()
-  const kinds: { value: FillKind; label: string }[] = [
-    ...(allowNone ? [{ value: 'none' as const, label: 'None' }] : []),
-    { value: 'solid', label: 'Colour' },
-    { value: 'gradient', label: 'Gradient' },
+  const kinds: { value: FillKind | 'more'; label: string }[] = [
+    ...(allowNone ? [{ value: 'none' as const, label: L('None', 'कुछ नहीं') }] : []),
+    { value: 'solid', label: L('Colour', 'रंग') },
+    { value: 'gradient', label: L('Gradient', 'ग्रेडिएंट') },
+    ...(more ? [{ value: 'more' as const, label: more.label }] : []),
   ]
+  const kind = more?.on ? 'more' : value.kind
   const first = value.stops[0] ?? '#6366f1'
   const last = value.stops[value.stops.length - 1] ?? '#d946ef'
   return (
     <div className="stack soc-fill">
       <Segmented
         label={label}
-        value={value.kind}
+        value={kind}
         options={kinds}
-        onChange={(kind) => onChange({ ...value, kind })}
+        onChange={(next) => {
+          if (next === 'more') return more?.onChoose(true)
+          if (more?.on) more.onChoose(false)
+          onChange({ ...value, kind: next })
+        }}
         block
       />
-      {value.kind === 'solid' ? (
+      {kind === 'more' ? more?.children : null}
+      {kind === 'solid' ? (
         <label className="field soc-color-field" htmlFor={`${id}-c`}>
-          <span>Colour</span>
+          <span>{L('Colour', 'रंग')}</span>
           <input
             id={`${id}-c`}
             type="color"
@@ -43,15 +55,19 @@ export function FillControl({ label, value, onChange, allowNone = true }: Props)
           />
         </label>
       ) : null}
-      {value.kind === 'gradient' ? (
+      {kind === 'gradient' ? (
         <>
-          <div className="swatch-picker" role="group" aria-label={`${label} gradient presets`}>
-            {GRADIENTS.map((b) => (
+          <div
+            className="swatch-picker"
+            role="group"
+            aria-label={L(`${label} gradient presets`, `${label}: तैयार ग्रेडिएंट`)}
+          >
+            {GRADIENTS.map((b, at) => (
               <button
                 key={b.id}
                 type="button"
-                aria-label={b.label}
-                title={b.label}
+                aria-label={L(b.label, `ग्रेडिएंट ${at + 1}`)}
+                title={L(b.label, `ग्रेडिएंट ${at + 1}`)}
                 aria-pressed={b.stops.join() === value.stops.join()}
                 className="swatch-option"
                 style={{ '--swatch': b.css } as CSSProperties}
@@ -61,7 +77,7 @@ export function FillControl({ label, value, onChange, allowNone = true }: Props)
           </div>
           <div className="row">
             <label className="field soc-color-field">
-              <span>From</span>
+              <span>{L('From', 'शुरू')}</span>
               <input
                 type="color"
                 value={first}
@@ -69,7 +85,7 @@ export function FillControl({ label, value, onChange, allowNone = true }: Props)
               />
             </label>
             <label className="field soc-color-field">
-              <span>To</span>
+              <span>{L('To', 'अंत')}</span>
               <input
                 type="color"
                 value={last}
@@ -79,7 +95,9 @@ export function FillControl({ label, value, onChange, allowNone = true }: Props)
             <span className="soc-fill-swatch" style={{ background: fillCss(value) }} aria-hidden="true" />
           </div>
           <label className="field">
-            <span>Angle · {value.angle}°</span>
+            <span>
+              {L('Angle', 'कोण')} · {value.angle}°
+            </span>
             <input
               type="range"
               min={0}

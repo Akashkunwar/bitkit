@@ -10,12 +10,19 @@
     "command": "npm run build",
   },
 
-  // A static-assets Worker: no script, just dist/. Unmatched paths get the app
-  // shell so client-side routes load directly. Workers Assets rejects the
-  // `/* /index.html 200` rule in a _redirects file as an infinite loop, so SPA
-  // routing is configured here instead. Headers still come from _headers.
+  // Almost everything is served straight from dist/. The build writes an HTML
+  // file for every address (scripts/prerender.ts): /json is json.html. So an
+  // unknown address gets 404.html with a real 404 status. That page still
+  // starts the app, which suggests other tools. Old addresses come from
+  // _redirects and headers from _headers.
+  //
+  // The script runs only when there is no file. It keeps a missing file under
+  // /assets from being remembered as missing for a year.
+  "main": "scripts/site-worker.mjs",
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
   },
 }

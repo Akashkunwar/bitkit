@@ -1,0 +1,96 @@
+/* Games: io group. */
+
+/* Hill Haul pedals: brake on the left thumb, gas on the right. */
+.io-pedals {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.io-pedals .io-pedal {
+  min-width: 7.5rem;
+  height: calc(var(--pad) * 1.235);
+  border-radius: var(--radius);
+  font-size: 0.95rem;
+}
+
+.io-pedals .io-pedal.is-gas {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+}
+
+/* Pinball: two wide flipper buttons with the launcher between them. */
+.io-flippers {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: var(--space-2);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.io-flippers .io-flip {
+  height: calc(var(--pad) * 1.18);
+}
+
+.io-flippers .io-launch {
+  height: calc(var(--pad) * 1.18);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+}
+
+.io-pad-hint {
+  margin: 0;
+  color: var(--ink-soft, var(--muted));
+  font-size: 0.85rem;
+}
+
+/* A wide stage is short on a phone: let the ready and result cards scroll
+   inside it rather than be clipped, and skip the keyboard list on touch. */
+.game-stage:has(> .io-canvas) .game-overlay {
+  overflow-y: auto;
+  place-items: safe center;
+  overscroll-behavior: contain;
+}
+
+@media (any-pointer: coarse) {
+  .game-stage:has(> .io-canvas) .game-keys,
+  .game-stage:has(> .io-canvas) .game-overlay-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .game-stage:has(> .io-canvas) .game-overlay {
+    padding: var(--space-2);
+  }
+
+  .game-stage:has(> .io-canvas) .game-overlay-card {
+    gap: 0.45rem;
+    padding: var(--space-3);
+  }
+}
+
+/* Hint-only pads (steer by touching the stage) read as a caption. */
+.game-pad .io-pad-hint:only-child {
+  width: 100%;
+  text-align: center;
+}
+
+/* Territory turns: four arrows in one row, so the stage keeps its height. */
+.io-turns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(min(var(--pad), 3.2rem), 1fr));
+  gap: var(--space-2);
+  width: 100%;
+  touch-action: none;
+}
+
+.io-turns .game-pad-btn {
+  width: 100%;
+  height: calc(var(--pad) * 1.06);
+}

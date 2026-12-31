@@ -1,0 +1,103 @@
+[
+  {
+    "name": "Paradee",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/sahilmahendrakar/paradee",
+    "use": {
+      "en": "The natural voice. BitKit holds a changed version of its text-to-sound code, and downloads its voice model and word lists after you allow it.",
+      "hi": "प्राकृतिक आवाज़। BitKit में इसके टेक्स्ट से ध्वनि वाले कोड का बदला हुआ रूप है, और आपकी अनुमति के बाद इसका आवाज़ मॉडल और शब्द सूचियाँ डाउनलोड होती हैं।"
+    }
+  },
+  {
+    "name": "misaki",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/hexgrad/misaki",
+    "use": {
+      "en": "How English words are said, for the natural voice. Part of it is in BitKit, changed, and its dictionary is downloaded after you allow it.",
+      "hi": "प्राकृतिक आवाज़ के लिए अंग्रेज़ी शब्दों का उच्चारण। इसका कुछ हिस्सा बदलकर BitKit में है, और इसका शब्दकोश आपकी अनुमति के बाद डाउनलोड होता है।"
+    }
+  },
+  {
+    "name": "Kokoro-82M",
+    "licence": "Apache-2.0",
+    "url": "https://huggingface.co/hexgrad/Kokoro-82M",
+    "use": {
+      "en": "The larger voice model that the natural voice learned from.",
+      "hi": "बड़ा आवाज़ मॉडल, जिससे प्राकृतिक आवाज़ ने सीखा।"
+    }
+  },
+  {
+    "name": "U-2-Net",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/xuebinqin/U-2-Net",
+    "use": {
+      "en": "The small model that finds an object in a photo, downloaded after you allow it.",
+      "hi": "फ़ोटो में चीज़ पहचानने वाला छोटा मॉडल, जो आपकी अनुमति के बाद डाउनलोड होता है।"
+    }
+  },
+  {
+    "name": "MediaPipe Selfie Segmenter",
+    "licence": "Apache-2.0",
+    "url": "https://ai.google.dev/edge/mediapipe/solutions/vision/image_segmenter",
+    "use": {
+      "en": "The model that finds a person in a photo, downloaded after you allow it.",
+      "hi": "फ़ोटो में व्यक्ति पहचानने वाला मॉडल, जो आपकी अनुमति के बाद डाउनलोड होता है।"
+    }
+  },
+  {
+    "name": "Tesseract language data",
+    "licence": "Apache-2.0",
+    "url": "https://github.com/tesseract-ocr/tessdata",
+    "use": {
+      "en": "What OCR needs to know about a language, downloaded after you allow it.",
+      "hi": "किसी भाषा के बारे में OCR को जो जानना होता है, जो आपकी अनुमति के बाद डाउनलोड होता है।"
+    }
+  },
+  {
+    "name": "OpenAI Whisper",
+    "licence": "MIT",
+    "url": "https://github.com/openai/whisper",
+    "use": {
+      "en": "The method BitKit follows to turn a recording into words, written again for the browser.",
+      "hi": "रिकॉर्डिंग को शब्दों में बदलने का तरीका, जिसे BitKit में ब्राउज़र के लिए दोबारा लिखा गया है।"
+    },
+    "by": "OpenAI"
+  },
+  {
+    "name": "Whisper models",
+    "licence": "Apache-2.0",
+    "url": "https://huggingface.co/onnx-community/whisper-base",
+    "use": {
+      "en": "The models that hear the words in a recording, downloaded after you allow it.",
+      "hi": "वे मॉडल जो रिकॉर्डिंग के शब्द पहचानते हैं। आपकी अनुमति के बाद डाउनलोड होते हैं।"
+    }
+  },
+  {
+    "name": "Spleeter",
+    "licence": "MIT",
+    "url": "https://github.com/deezer/spleeter",
+    "use": {
+      "en": "The model that tells a voice from music in the vocal remover, in the ONNX files of the sherpa-onnx project. Downloaded after you allow it.",
+      "hi": "वह मॉडल जो गाने में आवाज़ और संगीत को अलग पहचानता है, sherpa-onnx प्रोजेक्ट की ONNX फ़ाइलों में। आपकी अनुमति के बाद डाउनलोड होता है।"
+    },
+    "by": "Deezer SA"
+  },
+  {
+    "name": "Citation Style Language styles",
+    "licence": "CC-BY-SA-3.0",
+    "url": "https://github.com/citation-style-language/styles",
+    "use": {
+      "en": "The rules for APA, MLA and Chicago references, unchanged.",
+      "hi": "APA, MLA और Chicago संदर्भ लिखने के नियम, बिना बदलाव के।"
+    }
+  },
+  {
+    "name": "Webster’s New International Dictionary, Second Edition",
+    "licence": "Public domain",
+    "url": "",
+    "use": {
+      "en": "The words that the word games accept.",
+      "hi": "वे शब्द जो शब्दों वाले गेम मानते हैं।"
+    }
+  }
+]

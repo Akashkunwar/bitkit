@@ -4,6 +4,7 @@ import { dropBall } from '../../lib/sims'
 export function GaltonSim() {
   const [bins, setBins] = useState<number[]>(() => Array<number>(11).fill(0))
   const total = bins.reduce((sum, count) => sum + count, 0)
+  const most = Math.max(1, ...bins)
 
   const drop = (times: number) => {
     setBins((current) => {
@@ -39,7 +40,7 @@ export function GaltonSim() {
             <tr>
               <th>Bin</th>
               <th className="num">Balls</th>
-              <th>Pile</th>
+              <th className="sims-pile-col">Pile</th>
             </tr>
           </thead>
           <tbody>
@@ -47,9 +48,7 @@ export function GaltonSim() {
               <tr key={index}>
                 <td>{index}</td>
                 <td className="num">{count}</td>
-                <td>
-                  <div style={{ height: 14, width: count * 6, background: '#c45b2d' }} />
-                </td>
+                <td>{count ? <div className="sims-pile" style={{ width: `${(count / most) * 100}%` }} /> : null}</td>
               </tr>
             ))}
           </tbody>

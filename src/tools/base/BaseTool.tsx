@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
 import { parseSubnet } from '../../lib/subnet'
 import { useHandoff } from '../../lib/useHandoff'
 import { useToolPreset } from '../../lib/actions'
@@ -23,23 +24,38 @@ import {
   type BitOp,
   type BitWidth,
 } from '../../lib/numbers'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useShareLink } from '../../lib/shareLink'
+import { useTouchWords } from '../../lib/touchWords'
 
 export default function BaseTool() {
+  const words = useTouchWords()
   const [text, setText] = useState('255')
   const [base, setBase] = useState<Base>(10)
   const [width, setWidth] = useState<BitWidth>(32)
   const [operand, setOperand] = useState('4')
   const [op, setOp] = useState<BitOp>('and')
-  const [view, setView] = useState<'base' | 'subnet'>('base')
+  const [view, setView] = useQueryMode<'base' | 'subnet'>(['base', 'subnet'], 'base')
   const [cidr, setCidr] = useState('192.168.1.10/24')
+  useShareLink({
+    text: [text, setText],
+    base: [base, setBase, [2, 8, 10, 16]],
+    width: [width, setWidth, BIT_WIDTHS],
+    operand: [operand, setOperand],
+    op: [op, setOp, BIT_OPS.map((option) => option.value)],
+    cidr: [cidr, setCidr],
+  })
   const { copied, copy } = useCopied()
 
   useHandoff((payload) => {
     if (payload.text?.trim()) setText(payload.text.trim())
   })
-  const applyPreset = useCallback((preset: { view?: unknown }) => {
-    if (preset.view === 'subnet') setView('subnet')
-  }, [])
+  const applyPreset = useCallback(
+    (preset: { view?: unknown }) => {
+      if (preset.view === 'subnet') setView('subnet')
+    },
+    [setView],
+  )
   useToolPreset('base', applyPreset)
 
   const value = useMemo(() => parseInBase(text, base), [text, base])
@@ -73,7 +89,7 @@ export default function BaseTool() {
 
   return (
     <ToolLayout
-      title="Number base"
+      title="Binary, hex & decimal converter"
       lede="Convert between binary, octal, decimal, and hex — or split an IPv4 address and a prefix into network, mask, and hosts."
     >
       <Segmented
@@ -90,16 +106,16 @@ export default function BaseTool() {
           <label className="field">
             <span>Address / prefix</span>
             <input
-              className="text-input mono-val"
+              className="text-input nb-mono"
               value={cidr}
               spellCheck={false}
               onChange={(e) => setCidr(e.target.value)}
             />
           </label>
           {subnet.error ? (
-            <p className="status-bad">{subnet.error}</p>
+            <ErrorText>{subnet.error}</ErrorText>
           ) : subnet.value ? (
-            <div className="result-list">
+            <div className="kv-rows">
               {(
                 [
                   ['Network', subnet.value.network],
@@ -112,13 +128,11 @@ export default function BaseTool() {
                   ['Total addresses', String(subnet.value.total)],
                 ] as const
               ).map(([label, value]) => (
-                <div key={label} className="result-row">
-                  <span className="pill">{label}</span>
-                  <code className="mono-val wrap-code" style={{ flex: 1 }}>
-                    {value}
-                  </code>
+                <div key={label} className="kv-row">
+                  <span className="kv-label">{label}</span>
+                  <code className="kv-out">{value}</code>
                   <button type="button" className="btn btn-sm" onClick={() => void copy(value, label)}>
-                    {copied === label ? 'Copied' : 'Copy'}
+                    {copied === label ? 'Copied ✓' : 'Copy'}
                   </button>
                 </div>
               ))}
@@ -128,147 +142,157 @@ export default function BaseTool() {
         </section>
       ) : (
         <>
-          <div className="split">
-            <label className="field">
-              <span>Value</span>
-              <input
-                className="text-input mono-val"
-                spellCheck={false}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
+          <section className="panel">
+            <div className="nb-inputs">
+              <label className="field nb-value">
+                <span>Value</span>
+                <input
+                  className="text-input nb-mono"
+                  spellCheck={false}
+                  autoComplete="off"
+                  aria-invalid={value == null && text.trim() ? true : undefined}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                />
+              </label>
+              <label className="field">
+                <span>Input base</span>
+                <select className="text-input" value={base} onChange={(e) => setBase(Number(e.target.value) as Base)}>
+                  {BASES.map((b) => (
+                    <option key={b.value} value={b.value}>
+                      {b.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Segmented
+                label="Width"
+                value={String(width)}
+                options={BIT_WIDTHS.map((w) => ({ value: String(w), label: `${w}-bit` }))}
+                onChange={(next) => setWidth(Number(next) as BitWidth)}
               />
-            </label>
-            <label className="field">
-              <span>Input base</span>
-              <select className="text-input" value={base} onChange={(e) => setBase(Number(e.target.value) as Base)}>
-                {BASES.map((b) => (
-                  <option key={b.value} value={b.value}>
-                    {b.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-
-          {value == null && text.trim() ? (
-            <p className="status-bad">
-              That is not a valid {BASES.find((b) => b.value === base)?.label.toLowerCase()} value.
-            </p>
-          ) : null}
-
-          <label className="field">
-            <span>Width</span>
-            <div className="row" role="radiogroup" aria-label="Bit width">
-              {BIT_WIDTHS.map((w) => (
-                <button
-                  key={w}
-                  type="button"
-                  className={w === width ? 'btn btn-primary' : 'btn'}
-                  aria-pressed={w === width}
-                  onClick={() => setWidth(w)}
-                >
-                  {w}-bit
-                </button>
-              ))}
             </div>
-          </label>
 
-          {wrapped != null ? (
-            <>
-              <div className="result-list">
-                {rows.map((row) => (
-                  <div key={row.value} className="result-row">
-                    <span className="pill">{row.label}</span>
-                    <code className="mono-val wrap-code" style={{ flex: 1 }}>
-                      {row.prefix}
-                      {row.text}
-                    </code>
-                    <button
-                      type="button"
-                      className="btn-ghost"
-                      onClick={() =>
-                        void copy(`${row.prefix}${row.text.replaceAll(' ', '').replaceAll(',', '')}`, row.label)
-                      }
-                    >
-                      {copied === row.label ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
-                ))}
-              </div>
+            {value == null && text.trim() ? (
+              <ErrorText>
+                That is not a valid {BASES.find((b) => b.value === base)?.label.toLowerCase()} value.
+              </ErrorText>
+            ) : null}
 
-              <div className="pill-row">
-                <span className="pill">signed {asSigned(wrapped, width).toString()}</span>
-                <span className="pill">{popcount(wrapped, width)} bits set</span>
-                <span className="pill">bytes {bytesOf(wrapped, width).join(' ')}</span>
-                <span className="pill">reversed {[...bytesOf(wrapped, width)].reverse().join(' ')}</span>
-              </div>
-
-              <p className="field-label" style={{ marginTop: '1rem' }}>
-                Bits — click to flip
-              </p>
-              <div className="bit-grid">
-                {bits.map((on, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    className="bit"
-                    data-on={on}
-                    title={`Bit ${width - 1 - i}`}
-                    onClick={() => setBit(i)}
-                  >
-                    {on ? 1 : 0}
-                  </button>
-                ))}
-              </div>
-            </>
-          ) : null}
-
-          <p className="field-label" style={{ marginTop: '1.5rem' }}>
-            Bitwise
-          </p>
-          <div className="split">
-            <label className="field">
-              <span>Operation</span>
-              <select className="text-input" value={op} onChange={(e) => setOp(e.target.value as BitOp)}>
-                {BIT_OPS.map((o) => (
-                  <option key={o.value} value={o.value}>
-                    {o.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>{unary ? 'Not used' : 'Operand'}</span>
-              <input
-                className="text-input mono-val"
-                spellCheck={false}
-                disabled={unary}
-                value={operand}
-                onChange={(e) => setOperand(e.target.value)}
-              />
-            </label>
-          </div>
-
-          {result != null ? (
-            <div className="result-list">
-              {BASES.map((b) => (
-                <div key={b.value} className="result-row">
-                  <span className="pill">{b.label}</span>
-                  <code className="mono-val wrap-code" style={{ flex: 1 }}>
-                    {b.prefix}
-                    {toBase(result, b.value)}
-                  </code>
+            {wrapped != null ? (
+              <>
+                <div className="kv-rows">
+                  {rows.map((row) => (
+                    <div key={row.value} className="kv-row">
+                      <span className="kv-label">{row.label}</span>
+                      <code className="kv-out">
+                        {row.prefix}
+                        {row.text}
+                      </code>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        onClick={() =>
+                          void copy(`${row.prefix}${row.text.replaceAll(' ', '').replaceAll(',', '')}`, row.label)
+                        }
+                      >
+                        {copied === row.label ? 'Copied ✓' : 'Copy'}
+                      </button>
+                    </div>
+                  ))}
                 </div>
-              ))}
-              <div className="row">
+
+                <div className="pill-row">
+                  <span className="pill">
+                    signed <strong>{asSigned(wrapped, width).toString()}</strong>
+                  </span>
+                  <span className="pill">
+                    <strong>{popcount(wrapped, width)}</strong> bits set
+                  </span>
+                  <span className="pill">
+                    bytes <strong>{bytesOf(wrapped, width).join(' ')}</strong>
+                  </span>
+                  <span className="pill">
+                    reversed <strong>{[...bytesOf(wrapped, width)].reverse().join(' ')}</strong>
+                  </span>
+                </div>
+
+                <p className="field-label nb-bits-label">{words('Bits: click to flip')}</p>
+                <div className="nb-bits">
+                  {Array.from({ length: bits.length / 8 }, (_, byte) => (
+                    <div key={byte} className="bit-grid">
+                      {bits.slice(byte * 8, byte * 8 + 8).map((on, j) => {
+                        const i = byte * 8 + j
+                        return (
+                          <button
+                            key={i}
+                            type="button"
+                            className="bit"
+                            data-on={on}
+                            title={`Bit ${width - 1 - i}`}
+                            aria-label={`Bit ${width - 1 - i}, ${on ? 'on' : 'off'}`}
+                            onClick={() => setBit(i)}
+                          >
+                            {on ? 1 : 0}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </section>
+
+          <section className="panel">
+            <h3>Bitwise</h3>
+            <div className="nb-inputs">
+              <label className="field">
+                <span>Operation</span>
+                <select className="text-input" value={op} onChange={(e) => setOp(e.target.value as BitOp)}>
+                  {BIT_OPS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field nb-value">
+                <span>{unary ? 'Operand (not used)' : 'Operand'}</span>
+                <input
+                  className="text-input nb-mono"
+                  spellCheck={false}
+                  autoComplete="off"
+                  disabled={unary}
+                  value={operand}
+                  onChange={(e) => setOperand(e.target.value)}
+                />
+              </label>
+            </div>
+
+            {result != null ? (
+              <>
+                <div className="kv-rows">
+                  {BASES.map((b) => (
+                    <div key={b.value} className="kv-row">
+                      <span className="kv-label">{b.label}</span>
+                      <code className="kv-out">
+                        {b.prefix}
+                        {toBase(result, b.value)}
+                      </code>
+                    </div>
+                  ))}
+                </div>
                 <button type="button" className="btn" onClick={() => setText(toBase(result, base, false))}>
                   Use as value
                 </button>
-              </div>
-            </div>
-          ) : null}
+              </>
+            ) : (
+              <p className="hint">Enter a value and an operand to see the result.</p>
+            )}
 
-          <SendTo from="base" text={wrapped == null ? text : toBase(wrapped, 10, false)} />
+            <SendTo from="base" share={wrapped != null} text={wrapped == null ? text : toBase(wrapped, 10, false)} />
+          </section>
         </>
       )}
     </ToolLayout>

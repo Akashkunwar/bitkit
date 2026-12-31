@@ -1,10 +1,12 @@
-export const readoutStyle = {
-  fontSize: '3rem',
-  lineHeight: 1.1,
-  fontVariantNumeric: 'tabular-nums' as const,
-  margin: 0,
-}
-export const stageStyle = { width: '100%', maxWidth: 420, height: 'auto', borderRadius: 12, background: '#111827' }
+export type RaceMode = 'horse' | 'duck' | 'reindeer' | 'marble' | 'country'
+
+export const RACES: { mode: RaceMode; label: string; noun: string; initial: string }[] = [
+  { mode: 'horse', label: 'Horses', noun: 'Horses', initial: 'Chestnut\nBay\nGrey\nPinto\nDun' },
+  { mode: 'duck', label: 'Ducks', noun: 'Ducks', initial: 'Mallard\nTeal\nPintail\nWigeon\nEider' },
+  { mode: 'reindeer', label: 'Reindeer', noun: 'Reindeer', initial: 'Comet\nFrost\nTinsel\nJuniper\nEmber' },
+  { mode: 'marble', label: 'Marbles', noun: 'Marbles', initial: 'Red\nBlue\nGreen\nGold\nViolet' },
+  { mode: 'country', label: 'Countries', noun: 'Countries', initial: 'Kenya\nJapan\nBrazil\nNorway\nCanada' },
+]
 
 export function splitList(text: string): string[] {
   return text

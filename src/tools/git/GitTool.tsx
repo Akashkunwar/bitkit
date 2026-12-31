@@ -1,6 +1,7 @@
 import { useId, useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
 import { useCopied } from '../../lib/useCopied'
 import { useQueryMode } from '../../lib/useQueryMode'
 import { downloadNamed } from '../../lib/download'
@@ -23,6 +24,8 @@ import {
   sortVersions,
   type Release,
 } from '../../lib/semver'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink } from '../../lib/shareLink'
 
 const TABS = ['ignore', 'commit', 'branch', 'semver'] as const
 type Tab = (typeof TABS)[number]
@@ -41,10 +44,14 @@ function CopyButton({ text, id, label = 'Copy' }: { text: string; id: string; la
 function IgnorePanel() {
   const [picked, setPicked] = useState<string[]>(['node', 'macos', 'vscode'])
   const [extra, setExtra] = useState('')
+  useShareLink({
+    ignore: [picked, setPicked, (ids) => ids.every((id) => IGNORE_TEMPLATES.some((tpl) => tpl.id === id))],
+    ignoreExtra: [extra, setExtra],
+  })
   const output = useMemo(() => combineIgnores(picked, extra), [picked, extra])
   const toggle = (id: string) => setPicked((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   return (
-    <section className="stack">
+    <section className="panel stack dev-panel">
       {GROUPS.map((group) => (
         <div key={group} className="field">
           <span className="field-label">{group}</span>
@@ -74,7 +81,7 @@ function IgnorePanel() {
           onChange={(e) => setExtra(e.target.value)}
         />
       </label>
-      <div className="row">
+      <div className="row dev-head">
         <h2 className="dv2-h dv2-grow">.gitignore</h2>
         <CopyButton text={output} id="ignore" />
         <button
@@ -106,9 +113,23 @@ function CommitPanel() {
   const [scope, setScope] = useState('')
   const [description, setDescription] = useState('')
   const [body, setBody] = useState('')
+  useDraft('git', { scope, description, body }, (saved) => {
+    setScope(saved.scope)
+    setDescription(saved.description)
+    setBody(saved.body)
+  })
   const [breaking, setBreaking] = useState(false)
   const [breakingNote, setBreakingNote] = useState('')
   const [refs, setRefs] = useState('')
+  useShareLink({
+    type: [type, setType, COMMIT_TYPES.map((item) => item.id)],
+    scope: [scope, setScope],
+    description: [description, setDescription],
+    body: [body, setBody],
+    breaking: [breaking, setBreaking],
+    breakingNote: [breakingNote, setBreakingNote],
+    refs: [refs, setRefs],
+  })
   const breakId = useId()
   const result = useMemo(
     () => buildCommit({ type, scope, description, body, breaking, breakingNote, refs }),
@@ -116,7 +137,7 @@ function CommitPanel() {
   )
   const hint = COMMIT_TYPES.find((item) => item.id === type)?.hint
   return (
-    <section className="stack">
+    <section className="panel stack dev-panel">
       <div className="grid-2">
         <label className="field">
           <span>Type</span>
@@ -171,7 +192,7 @@ function CommitPanel() {
         <span>Issue references (optional)</span>
         <input className="text-input" value={refs} placeholder="42, PROJ-7" onChange={(e) => setRefs(e.target.value)} />
       </label>
-      <div className="row">
+      <div className="row dev-head">
         <h2 className="dv2-h dv2-grow">Message</h2>
         <CopyButton text={description.trim() ? result.message : ''} id="commit" />
       </div>
@@ -200,13 +221,19 @@ function BranchPanel() {
   const [ticket, setTicket] = useState('PROJ-123')
   const [title, setTitle] = useState('Add dark mode toggle to settings')
   const [max, setMax] = useState('50')
+  useShareLink({
+    prefix: [prefix, setPrefix],
+    ticket: [ticket, setTicket],
+    title: [title, setTitle],
+    max: [max, setMax],
+  })
   const name = useMemo(
     () => branchName(prefix, ticket, title, Math.max(10, Number(max) || 50)),
     [prefix, ticket, title, max],
   )
   const command = `git switch -c ${name}`
   return (
-    <section className="stack">
+    <section className="panel stack dev-panel">
       <div className="grid-2">
         <label className="field">
           <span>Prefix</span>
@@ -257,6 +284,16 @@ function SemverPanel() {
   const [desc, setDesc] = useState(false)
   const [range, setRange] = useState('^1.2.0 || >=2.0.0 <2.1')
   const [includePre, setIncludePre] = useState(false)
+  useShareLink({
+    version: [version, setVersion],
+    preid: [preid, setPreid],
+    a: [a, setA],
+    b: [b, setB],
+    list: [list, setList],
+    desc: [desc, setDesc],
+    range: [range, setRange],
+    includePre: [includePre, setIncludePre],
+  })
   const descId = useId()
   const preId = useId()
 
@@ -292,7 +329,7 @@ function SemverPanel() {
   }, [range, list, includePre])
 
   return (
-    <section className="stack">
+    <section className="panel stack dev-panel">
       <h2 className="dv2-h">Parse and bump</h2>
       <div className="grid-2">
         <label className="field">
@@ -355,9 +392,9 @@ function SemverPanel() {
           </div>
         </>
       ) : (
-        <p className="status-bad">
+        <ErrorText>
           That is not a valid SemVer version (MAJOR.MINOR.PATCH, with optional -prerelease and +build).
-        </p>
+        </ErrorText>
       )}
 
       <h2 className="dv2-h">Compare</h2>
@@ -372,7 +409,7 @@ function SemverPanel() {
         </label>
       </div>
       {cmp.error ? (
-        <p className="status-bad">{cmp.error}</p>
+        <ErrorText>{cmp.error}</ErrorText>
       ) : (
         <p className="big-answer dv2-mono">
           {a.trim()} {cmp.value === 0 ? '=' : cmp.value! < 0 ? '<' : '>'} {b.trim()}
@@ -398,7 +435,7 @@ function SemverPanel() {
         <code className="dv2-inline dv2-grow">{sorted.sorted.join('  ') || 'No valid versions'}</code>
         <CopyButton text={sorted.sorted.join('\n')} id="sorted" label="Copy sorted" />
       </div>
-      {sorted.invalid.length ? <p className="status-bad">Not SemVer: {sorted.invalid.join(', ')}</p> : null}
+      {sorted.invalid.length ? <ErrorText>Not SemVer: {sorted.invalid.join(', ')}</ErrorText> : null}
 
       <label className="field">
         <span>Range</span>
@@ -414,7 +451,7 @@ function SemverPanel() {
         Include prereleases (npm's --include-prerelease)
       </label>
       {rangeInfo.error ? (
-        <p className="status-bad">{rangeInfo.error}</p>
+        <ErrorText>{rangeInfo.error}</ErrorText>
       ) : (
         <>
           <p className="hint">
@@ -451,17 +488,19 @@ export default function GitTool() {
   const [tab, setTab] = useQueryMode<Tab>(TABS, 'ignore')
   return (
     <ToolLayout title="Git helpers" lede=".gitignore files, commit messages, branch names, and SemVer.">
-      <Segmented
-        label="Helper"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'ignore', label: '.gitignore' },
-          { value: 'commit', label: 'Commit message' },
-          { value: 'branch', label: 'Branch name' },
-          { value: 'semver', label: 'SemVer' },
-        ]}
-      />
+      <div className="dev-seg">
+        <Segmented
+          label="Helper"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'ignore', label: '.gitignore' },
+            { value: 'commit', label: 'Commit message' },
+            { value: 'branch', label: 'Branch name' },
+            { value: 'semver', label: 'SemVer' },
+          ]}
+        />
+      </div>
       {tab === 'ignore' ? <IgnorePanel /> : null}
       {tab === 'commit' ? <CommitPanel /> : null}
       {tab === 'branch' ? <BranchPanel /> : null}

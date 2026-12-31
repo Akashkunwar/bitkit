@@ -1,17 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowRight, Download, FileArchive, Trash2, X } from 'lucide-react'
+import { PresetBar } from '../../components/PresetBar'
+import { FolderBatch } from '../../components/FolderBatch'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
+import { JobProgress } from '../../components/JobProgress'
 import { triggerDownload } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
 import { useHandoff } from '../../lib/useHandoff'
 import { usePasteFiles } from '../../lib/usePasteFiles'
-import { useToolSettings } from '../../lib/prefs'
+import { isColour, oneOf, useToolSettings, type SettingRules } from '../../lib/prefs'
 import { zipStore } from '../../lib/zip'
 import { useImageList, type ImageItem } from '../../lib/image/useImageList'
 import { FORMATS, canEncode, renameFor, transformImage, type OutputFormat } from '../../lib/image/transform'
+import { useI18n } from '../../lib/i18n'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
 type Resize = 'keep' | '75' | '50' | '25' | 'max'
 
@@ -23,6 +30,14 @@ const DEFAULTS = {
   background: '#ffffff',
 }
 
+const RULES: SettingRules<typeof DEFAULTS> = {
+  format: oneOf<OutputFormat>({ png: 1, jpeg: 1, webp: 1, avif: 1, bmp: 1 }),
+  quality: { min: 0.1, max: 1 },
+  resize: oneOf<Resize>({ keep: 1, '75': 1, '50': 1, '25': 1, max: 1 }),
+  maxSide: { min: 16, max: 8192 },
+  background: isColour,
+}
+
 type Converted = { id: string; file: File }
 
 function sourceLabel(item: ImageItem): string {
@@ -32,8 +47,10 @@ function sourceLabel(item: ImageItem): string {
 }
 
 export default function ImageConvertTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const { items, add, remove, clear } = useImageList()
-  const { settings, update } = useToolSettings('image-convert', DEFAULTS)
+  const { settings, update } = useToolSettings('image-convert', DEFAULTS, RULES)
   const [supported, setSupported] = useState<Record<OutputFormat, boolean>>({
     png: true,
     jpeg: true,
@@ -75,6 +92,15 @@ export default function ImageConvertTool() {
   const info = FORMATS[settings.format]
   const ready = items.filter((item) => !item.error)
 
+  const convertOne = (file: File) =>
+    transformImage(file, {
+      format: settings.format,
+      quality: settings.quality,
+      scale: settings.resize === 'keep' || settings.resize === 'max' ? 1 : Number(settings.resize) / 100,
+      maxSide: settings.resize === 'max' ? settings.maxSide : null,
+      background: info.alpha ? null : settings.background,
+    })
+
   const convertAll = async () => {
     if (!ready.length) return
     const token = ++runId.current
@@ -85,13 +111,7 @@ export default function ImageConvertTool() {
     try {
       for (let i = 0; i < ready.length; i += 1) {
         const item = ready[i]
-        const blob = await transformImage(item.file, {
-          format: settings.format,
-          quality: settings.quality,
-          scale: settings.resize === 'keep' || settings.resize === 'max' ? 1 : Number(settings.resize) / 100,
-          maxSide: settings.resize === 'max' ? settings.maxSide : null,
-          background: info.alpha ? null : settings.background,
-        })
+        const blob = await convertOne(item.file)
         if (runId.current !== token) return
         out.push({ id: item.id, file: new File([blob], renameFor(item.name, settings.format), { type: blob.type }) })
         setProgress((i + 1) / ready.length)
@@ -135,14 +155,17 @@ export default function ImageConvertTool() {
   return (
     <ToolLayout
       title="Image converter"
-      lede="Convert between JPG, PNG, WebP, AVIF, and BMP in bulk — optionally resizing on the way. Conversion happens on this device."
+      lede="Convert between JPG, PNG, WebP, AVIF, and BMP, one or many at once. You can resize them on the way."
     >
       {!items.length ? (
         <DropZone
           multiple
-          accept="image/*"
+          accept="image/*,.heic,.heif,.avif"
           label="Drop images to convert"
-          hint="PNG, JPG, WebP, GIF, BMP, SVG, AVIF, ICO — anything this browser can open. HEIC opens in Safari."
+          hint={L(
+            'JPG, PNG, WebP, HEIC, AVIF, GIF, BMP, SVG or ICO. For a whole folder, add one picture first to choose the settings.',
+            'JPG, PNG, WebP, HEIC, AVIF, GIF, BMP, SVG या ICO। पूरे फ़ोल्डर के लिए पहले एक तस्वीर जोड़कर सेटिंग चुनें।',
+          )}
           buttonLabel="Choose images"
           onFiles={addFiles}
         />
@@ -167,7 +190,7 @@ export default function ImageConvertTool() {
                   type="button"
                   className="btn btn-sm btn-danger"
                   onClick={() => {
-                    clear()
+                    clear(() => setConverted(converted))
                     setConverted([])
                   }}
                 >
@@ -191,13 +214,16 @@ export default function ImageConvertTool() {
                       </span>
                     </span>
                     {item.error ? (
-                      <span className="status-bad file-row-meta">{item.error}</span>
+                      <ErrorText as="span" className="file-row-meta">
+                        {item.error}
+                      </ErrorText>
                     ) : result ? (
                       <>
                         <span className="file-row-meta">
                           <ArrowRight size={13} aria-hidden="true" /> {FORMATS[settings.format].label} ·{' '}
                           {formatBytes(result.size)}
                         </span>
+                        <CopyImageButton name={result.name} image={result} />
                         <button
                           type="button"
                           className="icon-btn icon-btn-sm"
@@ -226,7 +252,7 @@ export default function ImageConvertTool() {
               <DropZone
                 compact
                 multiple
-                accept="image/*"
+                accept="image/*,.heic,.heif,.avif"
                 label="Add more images"
                 buttonLabel="Add"
                 onFiles={addFiles}
@@ -297,16 +323,16 @@ export default function ImageConvertTool() {
               {busy ? <span className="spinner" aria-hidden="true" /> : null}
               {busy ? `Converting… ${Math.round(progress * 100)}%` : `Convert ${ready.length} to ${info.label}`}
             </button>
-            {busy ? (
-              <div className="progress" style={{ marginTop: '0.6rem' }}>
-                <span style={{ width: `${progress * 100}%` }} />
-              </div>
-            ) : null}
-            {error ? (
-              <p className="status-bad" role="alert">
-                {error}
-              </p>
-            ) : null}
+            {busy ? <JobProgress label={L('Converting', 'बदला जा रहा है')} value={progress} /> : null}
+            <StatusText>
+              {converted.length && !busy
+                ? L(
+                    `Converted ${converted.length} ${converted.length === 1 ? 'picture' : 'pictures'} to ${info.label}, ${formatBytes(after)}.`,
+                    `${converted.length} तस्वीरें ${info.label} में बदलीं, ${formatBytes(after)}।`,
+                  )
+                : null}
+            </StatusText>
+            {error ? <ErrorText>{error}</ErrorText> : null}
             {converted.length ? (
               <div className="result-card">
                 <div>
@@ -327,14 +353,26 @@ export default function ImageConvertTool() {
                     onClick={() => triggerDownload(converted[0].file, converted[0].file.name)}
                   >
                     <Download size={15} aria-hidden="true" />
-                    Download again
+                    Download again{' '}
                   </button>
                 )}
+                <CopyImageButton className="btn btn-sm" image={converted.length === 1 ? converted[0].file : null} />
               </div>
             ) : null}
             <p className="hint">
               Converting re-encodes pixels, so EXIF data such as camera and GPS location is dropped.
             </p>
+            <FolderBatch
+              extensions={['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'bmp']}
+              outputFolder="converted"
+              label={L('Convert a whole folder', 'पूरा फ़ोल्डर बदलें')}
+              process={async (file) => ({ name: renameFor(file.name, settings.format), blob: await convertOne(file) })}
+            />
+            <PresetBar
+              toolId="image-convert"
+              example={L('Website photos, WebP', 'वेबसाइट फ़ोटो, WebP')}
+              fields={{ settings: [settings, update] }}
+            />
             <SendTo from="image-convert" files={converted.map((c) => c.file)} />
           </aside>
         </div>

@@ -1,0 +1,33 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # Together in one pull request, so that a week of small releases is one review.
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The code checks these files by size and by version, so they are updated by hand: see "Engines and models" in
+      # docs/HELPERS.md. Security updates still arrive.
+      - dependency-name: tesseract.js
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: tesseract.js-core
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: '@tesseract.js-data/eng'
+        update-types: [version-update:semver-major, version-update:semver-minor, version-update:semver-patch]
+      - dependency-name: '@mediapipe/tasks-vision'
+        update-types: [version-update:semver-minor, version-update:semver-patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly

@@ -1,0 +1,27 @@
+.tool-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  max-width: 52rem;
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.tool-notice svg {
+  flex: none;
+  margin-top: 0.2em;
+}
+
+.tool-notice a {
+  color: var(--text);
+  text-underline-offset: 0.2em;
+}
+
+@media (pointer: coarse) {
+  /* A taller target without pushing the lines apart. */
+  .tool-notice a {
+    padding-block: 0.9rem;
+  }
+}

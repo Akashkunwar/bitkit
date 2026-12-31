@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { SendTo } from '../../components/SendTo'
-import { triggerDownload } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
+import { downloadNamed } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { useCopied } from '../../lib/useCopied'
 import { decodeImage } from '../../lib/image/compress'
 import { asciiToPng, DEFAULT_ASCII, gridFor, imageDataToAscii, RAMPS, type AsciiOptions } from '../../lib/asciiArt'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
 export default function AsciiTool() {
   const [file, setFile] = useState<File | null>(null)
@@ -65,28 +68,74 @@ export default function AsciiTool() {
   const set = <K extends keyof AsciiOptions>(key: K, value: AsciiOptions[K]) =>
     setOptions((current) => ({ ...current, [key]: value }))
 
+  const toPng = () =>
+    asciiToPng(text, {
+      background: options.invert ? '#111111' : '#ffffff',
+      colour: options.invert ? '#f2f2f2' : '#111111',
+    })
+
   return (
     <ToolLayout
       title="ASCII from image"
-      lede="Turn a photo into text art. Every pixel is read locally — nothing is uploaded."
+      lede="Turn a photo into a picture made of letters. Choose how wide it is and which characters draw it."
     >
       <DropZone
         accept="image/*"
-        label="Drop an image."
-        hint="High-contrast pictures with a clear subject work best."
+        compact={Boolean(file)}
+        label={file ? 'Use another image' : 'Drop an image.'}
+        hint={file ? undefined : 'High-contrast pictures with a clear subject work best.'}
         onFiles={(files) => {
           const image = files.find((f) => f.type.startsWith('image/'))
           if (image) setFile(image)
           else setError('That is not an image.')
         }}
       />
-      {error ? <p className="status-bad">{error}</p> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      <StatusText busy={busy && 'Converting…'} className="visually-hidden">
+        {text ? 'The text picture is ready to copy.' : null}
+      </StatusText>
 
       {file ? (
-        <>
-          <div className="split">
+        <div className="split">
+          <section className="panel">
+            <pre className="ascii-out" aria-label="ASCII output">
+              {busy && !text ? 'Converting…' : text}
+            </pre>
+            <div className="row ascii-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={!text}
+                onClick={() => void copy(text, 'ascii')}
+              >
+                {copied === 'ascii' ? 'Copied' : 'Copy text'}
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!text}
+                onClick={() => void downloadNamed(new Blob([text], { type: 'text/plain' }), 'ascii.txt')}
+              >
+                Download .txt
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={!text}
+                onClick={() => {
+                  void toPng()
+                    .then((png) => void downloadNamed(png, 'ascii.png'))
+                    .catch((err: unknown) => setError(err instanceof Error ? err.message : 'PNG export failed.'))
+                }}
+              >
+                Download PNG{' '}
+              </button>
+              <CopyImageButton image={text ? toPng : null} />
+            </div>
+          </section>
+          <aside className="panel">
             <label className="field">
-              <span>Width — {options.columns} characters</span>
+              <span>Width · {options.columns} characters</span>
               <input
                 type="range"
                 min={20}
@@ -113,11 +162,8 @@ export default function AsciiTool() {
                 ))}
               </select>
             </label>
-          </div>
-
-          <div className="split">
             <label className="field">
-              <span>Contrast — {options.contrast.toFixed(2)}×</span>
+              <span>Contrast · {options.contrast.toFixed(2)}×</span>
               <input
                 type="range"
                 min={0.4}
@@ -129,7 +175,7 @@ export default function AsciiTool() {
             </label>
             <label className="field">
               <span>
-                Brightness — {options.brightness > 0 ? '+' : ''}
+                Brightness · {options.brightness > 0 ? '+' : ''}
                 {options.brightness}
               </span>
               <input
@@ -140,15 +186,8 @@ export default function AsciiTool() {
                 onChange={(e) => set('brightness', Number(e.target.value))}
               />
             </label>
-          </div>
-
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <label className="row">
-              <input type="checkbox" checked={options.invert} onChange={(e) => set('invert', e.target.checked)} />
-              Invert — for light text on a dark background
-            </label>
-            <label className="field" style={{ minWidth: '12rem' }}>
-              <span>Cell aspect — {options.cellAspect.toFixed(1)}</span>
+            <label className="field">
+              <span>Cell aspect · {options.cellAspect.toFixed(1)}</span>
               <input
                 type="range"
                 min={1}
@@ -157,45 +196,16 @@ export default function AsciiTool() {
                 value={options.cellAspect}
                 onChange={(e) => set('cellAspect', Number(e.target.value))}
               />
+              <span className="hint">Characters are taller than wide. Raise this if the art looks stretched.</span>
             </label>
-          </div>
-
-          <pre className="ascii-out" aria-label="ASCII output">
-            {busy && !text ? 'Converting…' : text}
-          </pre>
-
-          <div className="row" style={{ marginTop: '0.8rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-primary" disabled={!text} onClick={() => void copy(text, 'ascii')}>
-              {copied === 'ascii' ? 'Copied' : 'Copy text'}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!text}
-              onClick={() => triggerDownload(new Blob([text], { type: 'text/plain' }), 'ascii.txt')}
-            >
-              Download .txt
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!text}
-              onClick={() => {
-                void asciiToPng(text, {
-                  background: options.invert ? '#111111' : '#ffffff',
-                  colour: options.invert ? '#f2f2f2' : '#111111',
-                })
-                  .then((png) => triggerDownload(png, 'ascii.png'))
-                  .catch((err: unknown) => setError(err instanceof Error ? err.message : 'PNG export failed.'))
-              }}
-            >
-              Download PNG
-            </button>
-          </div>
-        </>
+            <label className="row ascii-check">
+              <input type="checkbox" checked={options.invert} onChange={(e) => set('invert', e.target.checked)} />
+              Invert, for light text on a dark background
+            </label>
+            {text ? <SendTo from="ascii" text={text} /> : null}
+          </aside>
+        </div>
       ) : null}
-
-      <SendTo from="ascii" text={text} />
     </ToolLayout>
   )
 }

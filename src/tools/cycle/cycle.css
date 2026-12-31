@@ -1,0 +1,296 @@
+.cycle-tool {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.cycle-tool > * {
+  margin: 0;
+  min-width: 0;
+}
+
+.cycle-tool h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.cycle-error {
+  font-size: 0.85rem;
+  font-weight: 500;
+  color: var(--danger);
+}
+
+.cycle-tool .field [aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.cycle-tool .field .field-label {
+  margin: 0;
+}
+
+.cycle-log {
+  margin-bottom: var(--space-4);
+}
+
+.cycle-log-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cycle-log ul {
+  max-height: 15rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.cycle-log li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.2rem 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+
+.cycle-lengths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0 var(--space-4);
+}
+
+.cycle-lengths .field {
+  align-content: start;
+}
+
+.cycle-keep {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.cycle-keep input {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.cycle-keep strong,
+.cycle-keep .hint {
+  display: block;
+}
+
+.cycle-keep .hint {
+  margin-top: 0.2rem;
+}
+
+.cycle-answer .big-answer {
+  margin-top: 0.3rem;
+  font-size: clamp(1.3rem, 5vw, 1.8rem);
+}
+
+.cycle-empty {
+  color: var(--muted);
+}
+
+.cycle-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.6rem;
+  margin: var(--space-4) 0;
+}
+
+.cycle-facts > div {
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.cycle-facts dt {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.cycle-facts dd {
+  margin: 0.15rem 0 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.cycle-facts em,
+.cycle-facts small {
+  margin-left: 0.4rem;
+  font-size: 0.8rem;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.cycle-facts em {
+  padding: 0.05rem 0.4rem;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.cycle-caution {
+  margin: var(--space-4) 0 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.cycle-lower {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.cycle-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cycle-days {
+  width: 100%;
+  margin: 0.5rem 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.cycle-days th {
+  padding: 0.2rem 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: center;
+}
+
+.cycle-days td {
+  padding: 2px;
+  text-align: center;
+}
+
+.cycle-day {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-width: 2.5rem;
+  aspect-ratio: 1;
+  margin-inline: auto;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Told apart by shape as well as colour: filled, dashed, plain tint, and a double ring. */
+.cycle-day[data-kind='logged'] {
+  background: var(--danger);
+  color: var(--bg-elev);
+  font-weight: 700;
+}
+
+.cycle-day[data-kind='period'] {
+  border: 2px dashed var(--danger);
+  font-weight: 600;
+}
+
+.cycle-day[data-kind='fertile'] {
+  border-radius: 28%;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.cycle-day[data-kind='ovulation'] {
+  border-radius: 28%;
+  border: 2px solid var(--accent);
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+
+.cycle-days .cycle-day[aria-current='date'] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  font-weight: 700;
+}
+
+.cycle-key {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.45rem 0.8rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.82rem;
+}
+
+.cycle-key li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.cycle-key .cycle-day {
+  flex: none;
+  width: 1.15rem;
+  margin: 0;
+}
+
+.cycle-table {
+  width: 100%;
+  margin: 0.7rem 0;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cycle-table th {
+  padding: 0.35rem 0.5rem 0.35rem 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-align: left;
+}
+
+.cycle-table td {
+  padding: 0.55rem 0.5rem 0.55rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.cycle-table td[data-past] {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+@media (max-width: 960px) {
+  .cycle-lower {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .cycle-tool .text-input,
+  .cycle-tool .btn,
+  .cycle-tool .icon-btn {
+    min-height: 2.75rem;
+  }
+
+  .cycle-tool .icon-btn {
+    min-width: 2.75rem;
+  }
+}

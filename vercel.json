@@ -3,7 +3,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
-  "rewrites": [{ "source": "/((?!assets/|.*\\..*).*)", "destination": "/index.html" }],
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "redirects": [{ "source": "/share-target", "destination": "/share?arrived=no", "statusCode": 303 }],
   "headers": [
     {
       "source": "/assets/(.*)",
@@ -18,9 +20,12 @@
       "headers": [
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
-        { "key": "X-Frame-Options", "value": "DENY" },
         { "key": "Permissions-Policy", "value": "geolocation=(), interest-cohort=()" }
       ]
+    },
+    {
+      "source": "/((?!(?:hi/)?embed/(?:loan-emi|sip|compound-interest|discount|percentage|bmi|calories|age|unit-converter|calculator)$).*)",
+      "headers": [{ "key": "X-Frame-Options", "value": "DENY" }]
     }
   ]
 }

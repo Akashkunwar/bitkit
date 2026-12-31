@@ -1,279 +1,317 @@
+import { Download, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { ToolLayout } from '../../components/ToolLayout'
+import { CopyImageButton } from '../../components/CopyImageButton'
 import { DropZone } from '../../components/DropZone'
-import { DownloadButton } from '../../components/DownloadButton'
+import { ErrorText } from '../../components/ErrorText'
 import { Segmented } from '../../components/Segmented'
-import { decodeImage } from '../../lib/image/compress'
-import { renderFinished, MARKETING_PRESETS, type ColorAdjust } from '../../lib/image/filters'
-import { applyFilenamePattern, mimeToExt } from '../../lib/format'
-import { triggerDownload } from '../../lib/download'
-import { usePasteFiles } from '../../lib/usePasteFiles'
-import { useHandoff } from '../../lib/useHandoff'
 import { SendTo } from '../../components/SendTo'
+import { StatusText } from '../../components/StatusText'
+import { ToolLayout } from '../../components/ToolLayout'
+import { downloadNamed } from '../../lib/download'
+import { applyFilenamePattern, mimeToExt } from '../../lib/format'
+import { useI18n } from '../../lib/i18n'
+import { decodeToCanvas, encodeCanvas, type OutMime } from '../../lib/imagePixels'
+import { NO_EDIT, PHOTO_SIZES, photoLayout, renderPhoto, savedSize, type PhotoEdit } from '../../lib/photoEdit'
+import { useUndo } from '../../lib/undo'
+import { useUnsavedWork } from '../../lib/unsaved'
+import { useHandoff } from '../../lib/useHandoff'
+import { usePasteFiles } from '../../lib/usePasteFiles'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { CropStage } from './CropStage'
+import { BorderPanel, ColourPanel, CropPanel, FilterPanel, TextPanel } from './Panels'
+import './photoEditor.css'
 
-type Crop = { x: number; y: number; w: number; h: number }
+/** Longest side of the picture on the screen. */
+const PREVIEW = 1200
+const PANELS = ['crop', 'colour', 'filters', 'text', 'border'] as const
+type Panel = (typeof PANELS)[number]
+
+type Photo = {
+  file: File
+  canvas: HTMLCanvasElement
+  /** The same picture at preview size, so that every change shows quickly. */
+  small: HTMLCanvasElement
+  width: number
+  height: number
+  capped: boolean
+}
+
+async function openPhoto(file: File): Promise<Photo> {
+  const { canvas, width, height, capped } = await decodeToCanvas(file)
+  const small = document.createElement('canvas')
+  const scale = Math.min(1, PREVIEW / Math.max(width, height))
+  small.width = Math.max(1, Math.round(width * scale))
+  small.height = Math.max(1, Math.round(height * scale))
+  const ctx = small.getContext('2d', { willReadFrequently: true })
+  if (!ctx) throw new Error('Canvas is unavailable in this browser.')
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(canvas, 0, 0, small.width, small.height)
+  return { file, canvas, small, width, height, capped }
+}
 
 export default function FinishTool() {
-  const [file, setFile] = useState<File | null>(null)
-  const [url, setUrl] = useState<string | null>(null)
-  const [natural, setNatural] = useState({ width: 0, height: 0 })
-  const [crop, setCrop] = useState<Crop | null>(null)
-  const [rotate, setRotate] = useState<0 | 90 | 180 | 270>(0)
-  const [flipX, setFlipX] = useState(false)
-  const [flipY, setFlipY] = useState(false)
-  const [adjust, setAdjust] = useState<ColorAdjust>({ brightness: 1, contrast: 1, saturation: 1 })
-  const [overlayText, setOverlayText] = useState('')
-  const [background, setBackground] = useState('#ffffff')
-  const [mime, setMime] = useState<'image/jpeg' | 'image/webp' | 'image/png'>('image/jpeg')
-  const [preset, setPreset] = useState('original')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const { push } = useUndo()
+  const [photo, setPhoto] = useState<Photo | null>(null)
+  const [edit, setEdit] = useState<PhotoEdit>(NO_EDIT)
+  const [shape, setShape] = useState<number | undefined>()
+  const [mime, setMime] = useState<OutMime>('image/jpeg')
+  const [panel, setPanel] = useQueryMode<Panel>(PANELS, 'crop')
   const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const urlRef = useRef<string | null>(null)
-  urlRef.current = url
-  const imgRef = useRef<HTMLImageElement>(null)
-  const drag = useRef<{ x: number; y: number } | null>(null)
+  const preview = useRef<HTMLCanvasElement>(null)
+  const latest = useRef(0)
 
-  usePasteFiles((files) => {
-    if (files[0]) void load(files[0])
-  })
+  const changed = edit !== NO_EDIT
+  useUnsavedWork(photo && changed ? edit : null)
 
-  const load = async (next: File) => {
+  const change = (next: Partial<PhotoEdit>) => {
+    setDone('')
+    setEdit((now) => ({ ...now, ...next }))
+    // JPEG cannot leave the corners around a circle empty.
+    if (next.circle && mime === 'image/jpeg') setMime('image/png')
+  }
+
+  const load = async (file: File | undefined) => {
+    if (!file) return
+    const ticket = ++latest.current
     try {
-      if (url) URL.revokeObjectURL(url)
-      const decoded = await decodeImage(next)
-      const width = 'naturalWidth' in decoded && decoded.naturalWidth ? decoded.naturalWidth : decoded.width
-      const height = 'naturalHeight' in decoded && decoded.naturalHeight ? decoded.naturalHeight : decoded.height
-      if ('close' in decoded) decoded.close()
-      setFile(next)
-      setUrl(URL.createObjectURL(next))
-      setNatural({ width, height })
-      setCrop({ x: 0, y: 0, w: width, h: height })
+      const next = await openPhoto(file)
+      if (ticket !== latest.current) return
+      setPhoto(next)
+      setEdit(NO_EDIT)
+      setShape(undefined)
+      setMime(file.type === 'image/png' || file.type === 'image/webp' ? file.type : 'image/jpeg')
+      setDone('')
       setError(null)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open that image.')
+      if (ticket === latest.current)
+        setError(err instanceof Error ? err.message : L('Could not open that photo.', 'यह फ़ोटो नहीं खुली।'))
     }
   }
 
-  useEffect(
-    () => () => {
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current)
-    },
-    [],
-  )
+  usePasteFiles((files) => void load(files[0]))
+  useHandoff((payload) => void load(payload.files?.find((file) => file.type.startsWith('image/'))))
 
-  useHandoff((payload) => {
-    const image = payload.files?.find((f) => f.type.startsWith('image/'))
-    if (image) void load(image)
-  })
-
-  const exportImage = async () => {
-    if (!file || !imgRef.current || !crop) return
-    setBusy(true)
-    try {
-      const chosen = MARKETING_PRESETS.find((item) => item.id === preset)
-      let blob = await renderFinished({
-        source: imgRef.current,
-        width: natural.width,
-        height: natural.height,
-        crop,
-        rotate,
-        flipX,
-        flipY,
-        adjust,
-        overlayText,
-        background,
-        mime,
-      })
-      if (chosen && chosen.width && chosen.height) {
-        const { compressImage } = await import('../../lib/image/compress')
-        const sized = await compressImage(blob, {
-          width: chosen.width,
-          height: chosen.height,
-          fit: 'cover',
-          mime,
-        })
-        blob = sized.blob
+  const drawn: PhotoEdit = mime === 'image/jpeg' ? { ...edit, fill: edit.fill ?? '#ffffff' } : edit
+  const cropping = panel === 'crop'
+  useEffect(() => {
+    if (!photo || cropping) return
+    let stopped = false
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await renderPhoto(photo.small, photo, drawn, PREVIEW, () => stopped)
+        const canvas = preview.current
+        if (!result || !canvas || stopped) return
+        canvas.width = result.width
+        canvas.height = result.height
+        canvas.getContext('2d')?.drawImage(result, 0, 0)
+      } catch (err) {
+        if (!stopped) setError(err instanceof Error ? err.message : L('Could not draw the preview.', 'झलक नहीं बनी।'))
       }
-      triggerDownload(blob, applyFilenamePattern('{original}-edit', { original: file.name, ext: mimeToExt(mime) }))
-      setError(null)
+    }, 30)
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+    }
+    // `drawn` is made again on every render from these two.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photo, edit, mime, cropping])
+
+  const render = async (type: OutMime): Promise<Blob | null> => {
+    if (!photo) return null
+    const result = await renderPhoto(photo.canvas, photo, type === mime ? drawn : edit)
+    return result && encodeCanvas(result, type, 0.92)
+  }
+
+  const finished = async (): Promise<File | null> => {
+    if (!photo) return null
+    setBusy(true)
+    setError(null)
+    try {
+      const blob = await render(mime)
+      if (!blob) return null
+      const name = applyFilenamePattern('{original}-edit', { original: photo.file.name, ext: mimeToExt(blob.type) })
+      return new File([blob], name, { type: blob.type })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not export that image.')
+      setError(err instanceof Error ? err.message : L('Could not save that photo.', 'फ़ोटो सेव नहीं हुई।'))
+      return null
     } finally {
       setBusy(false)
     }
   }
 
-  const toSource = (clientX: number, clientY: number) => {
-    const img = imgRef.current
-    if (!img) return { x: 0, y: 0 }
-    const rect = img.getBoundingClientRect()
-    const x = ((clientX - rect.left) / rect.width) * natural.width
-    const y = ((clientY - rect.top) / rect.height) * natural.height
-    return {
-      x: Math.min(natural.width, Math.max(0, x)),
-      y: Math.min(natural.height, Math.max(0, y)),
-    }
+  const download = async () => {
+    const file = await finished()
+    if (file && (await downloadNamed(file, file.name)))
+      setDone(L('Your edited photo is ready.', 'आपकी बदली हुई फ़ोटो तैयार है।'))
   }
 
-  const cropStyle = () => {
-    const img = imgRef.current
-    if (!img || !crop) return undefined
-    const rect = img.getBoundingClientRect()
-    const scaleX = rect.width / natural.width
-    const scaleY = rect.height / natural.height
-    return {
-      left: crop.x * scaleX,
-      top: crop.y * scaleY,
-      width: crop.w * scaleX,
-      height: crop.h * scaleY,
-    }
+  const startAgain = () => {
+    const before = { edit, shape }
+    setEdit(NO_EDIT)
+    setShape(undefined)
+    push({
+      label: L('All changes removed', 'सारे बदलाव हटाए गए'),
+      undo: () => {
+        setEdit(before.edit)
+        setShape(before.shape)
+      },
+    })
   }
+
+  const names: Record<Panel, string> = {
+    crop: L('Crop', 'क्रॉप'),
+    colour: L('Colour', 'रंग'),
+    filters: L('Filters', 'फ़िल्टर'),
+    text: L('Text', 'टेक्स्ट'),
+    border: L('Border and circle', 'बॉर्डर और गोल'),
+  }
+  const out = photo && savedSize(photoLayout(edit, photo).out)
 
   return (
     <ToolLayout
-      title="Image finishing"
-      lede="Crop, color, rotate, overlay, and export. This does not remove AI watermarks or provenance signals, and it will not make a generated image “undetectable.”"
+      title={L('Photo editor', 'फ़ोटो एडिटर')}
+      lede={L(
+        'Crop, turn, fix the colours, add a filter, text or a border, and save.',
+        'क्रॉप करें, घुमाएँ, रंग सुधारें, फ़िल्टर, टेक्स्ट या बॉर्डर लगाएँ और सेव करें।',
+      )}
     >
-      {error ? <p className="status-bad">{error}</p> : null}
-      <p className="banner">
-        SynthID and similar marks live in the pixels. Ordinary edits are not a removal tool. Label AI-assisted marketing
-        assets when that is the honest description.
-      </p>
-      <DropZone onFiles={(files) => files[0] && void load(files[0])} />
-      <div className="split">
-        <section className="panel">
-          {url ? (
-            <div
-              className="crop-stage"
-              onMouseDown={(event) => {
-                const start = toSource(event.clientX, event.clientY)
-                drag.current = start
-                setCrop({ x: start.x, y: start.y, w: 1, h: 1 })
-              }}
-              onMouseMove={(event) => {
-                if (!drag.current) return
-                const now = toSource(event.clientX, event.clientY)
-                const x = Math.min(drag.current.x, now.x)
-                const y = Math.min(drag.current.y, now.y)
-                setCrop({
-                  x,
-                  y,
-                  w: Math.abs(now.x - drag.current.x),
-                  h: Math.abs(now.y - drag.current.y),
-                })
-              }}
-              onMouseUp={() => {
-                drag.current = null
-              }}
-            >
-              <img
-                ref={imgRef}
-                src={url}
-                alt="Working image"
-                style={{
-                  filter: `brightness(${adjust.brightness}) contrast(${adjust.contrast}) saturate(${adjust.saturation})`,
-                }}
+      <DropZone
+        compact={!!photo}
+        accept="image/*"
+        label={
+          photo
+            ? L('Use another photo', 'दूसरी फ़ोटो लें')
+            : L('Drop a photo, or paste one', 'फ़ोटो यहाँ छोड़ें या पेस्ट करें')
+        }
+        buttonLabel={L('Choose a photo', 'फ़ोटो चुनें')}
+        onFiles={(files) => void load(files[0])}
+      />
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      {photo && out ? (
+        <div className="split photo-editor">
+          <section className="panel photo-view" aria-label={L('Photo', 'फ़ोटो')}>
+            {cropping ? (
+              <CropStage
+                source={photo.small}
+                full={photo}
+                edit={edit}
+                shape={shape}
+                onCrop={(crop) => change({ crop })}
               />
-              {crop ? <div className="crop-box" style={cropStyle()} /> : null}
+            ) : (
+              <canvas
+                ref={preview}
+                className="photo-result checker"
+                role="img"
+                aria-label={L('Your photo with the changes', 'बदलावों के साथ आपकी फ़ोटो')}
+              />
+            )}
+            <p className="hint photo-size">
+              {L('Saves at', 'सेव होगी')} {out.width} × {out.height} px
+              {photo.capped
+                ? L(
+                    '. It was larger than this browser can hold, so it was made smaller.',
+                    '। यह इस ब्राउज़र की सीमा से बड़ी थी, इसलिए छोटी की गई है।',
+                  )
+                : ''}
+            </p>
+          </section>
+          <aside className="panel">
+            <Segmented
+              block
+              hideLabel
+              className="photo-tabs"
+              label={L('What to change', 'क्या बदलना है')}
+              value={panel}
+              options={PANELS.map((value) => ({ value, label: names[value] }))}
+              onChange={setPanel}
+            />
+            <div className="photo-panel" role="group" aria-label={names[panel]}>
+              {panel === 'crop' ? (
+                <CropPanel edit={edit} onEdit={change} full={photo} shape={shape} onShape={setShape} />
+              ) : panel === 'colour' ? (
+                <ColourPanel edit={edit} onEdit={change} />
+              ) : panel === 'filters' ? (
+                <FilterPanel edit={edit} onEdit={change} full={photo} source={photo.small} />
+              ) : panel === 'text' ? (
+                <TextPanel edit={edit} onEdit={change} />
+              ) : (
+                <BorderPanel edit={edit} onEdit={change} />
+              )}
             </div>
-          ) : (
-            <p className="muted">Upload or paste an image, then drag on the preview to crop.</p>
-          )}
-        </section>
-        <aside className="panel">
-          <div className="row">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setRotate((r) => ((r + 90) % 360) as 0 | 90 | 180 | 270)}
-            >
-              Rotate 90°{rotate ? ` · ${rotate}°` : ''}
+            <button type="button" className="btn-ghost btn-block" disabled={!changed} onClick={startAgain}>
+              <RotateCcw size={16} aria-hidden="true" />
+              {L('Remove all changes', 'सारे बदलाव हटाएँ')}
             </button>
-            <button type="button" className="btn" onClick={() => setFlipX((v) => !v)}>
-              Flip H{flipX ? ' · on' : ''}
-            </button>
-            <button type="button" className="btn" onClick={() => setFlipY((v) => !v)}>
-              Flip V{flipY ? ' · on' : ''}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setCrop({ x: 0, y: 0, w: natural.width, h: natural.height })}
-            >
-              Reset crop
-            </button>
-          </div>
-          <label className="field">
-            <span>Brightness {adjust.brightness.toFixed(2)}</span>
-            <input
-              type="range"
-              min={0.5}
-              max={1.5}
-              step={0.01}
-              value={adjust.brightness}
-              onChange={(event) => setAdjust((a) => ({ ...a, brightness: Number(event.target.value) }))}
+            <div className="photo-save">
+              <label className="field">
+                <span>{L('Size', 'आकार')}</span>
+                <select value={edit.size} onChange={(event) => change({ size: event.target.value })}>
+                  <option value="same">{L('Same as the photo', 'फ़ोटो जितना')}</option>
+                  {PHOTO_SIZES.map((size) => (
+                    <option key={size.id} value={size.id}>
+                      {L(size.en, size.hi)} {size.width} × {size.height}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Segmented
+                block
+                label={L('Save as', 'किस रूप में सेव करें')}
+                value={mime}
+                options={[
+                  { value: 'image/jpeg' as OutMime, label: 'JPEG' },
+                  { value: 'image/png', label: 'PNG' },
+                  { value: 'image/webp', label: 'WebP' },
+                ]}
+                onChange={setMime}
+              />
+              {mime === 'image/jpeg' ? null : (
+                <label className="row photo-check">
+                  <input
+                    type="checkbox"
+                    checked={!!edit.fill}
+                    onChange={(event) => change({ fill: event.target.checked ? '#ffffff' : null })}
+                  />
+                  {L('Fill see-through parts', 'पारदर्शी हिस्से भरें')}
+                </label>
+              )}
+              {drawn.fill ? (
+                <label className="field">
+                  <span>{L('Background colour', 'पृष्ठभूमि का रंग')}</span>
+                  <input type="color" value={drawn.fill} onChange={(event) => change({ fill: event.target.value })} />
+                </label>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn-primary btn-block"
+                disabled={busy}
+                onClick={() => void download()}
+              >
+                <Download size={16} aria-hidden="true" />
+                {L('Download', 'डाउनलोड करें')}
+              </button>
+              <CopyImageButton className="btn btn-block" disabled={busy} image={() => render('image/png')} />
+              <StatusText busy={busy && L('Making the full photo…', 'पूरी फ़ोटो बन रही है…')}>{done}</StatusText>
+            </div>
+            <SendTo
+              from="finish"
+              files={[photo.file]}
+              prepare={async () => finished().then((file) => file && [file])}
             />
-          </label>
-          <label className="field">
-            <span>Contrast {adjust.contrast.toFixed(2)}</span>
-            <input
-              type="range"
-              min={0.5}
-              max={1.5}
-              step={0.01}
-              value={adjust.contrast}
-              onChange={(event) => setAdjust((a) => ({ ...a, contrast: Number(event.target.value) }))}
-            />
-          </label>
-          <label className="field">
-            <span>Saturation {adjust.saturation.toFixed(2)}</span>
-            <input
-              type="range"
-              min={0}
-              max={2}
-              step={0.01}
-              value={adjust.saturation}
-              onChange={(event) => setAdjust((a) => ({ ...a, saturation: Number(event.target.value) }))}
-            />
-          </label>
-          <label className="field">
-            <span>Background (for JPEG / fill)</span>
-            <input type="color" value={background} onChange={(event) => setBackground(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>Overlay text</span>
-            <input value={overlayText} onChange={(event) => setOverlayText(event.target.value)} />
-          </label>
-          <label className="field">
-            <span>Export preset</span>
-            <select value={preset} onChange={(event) => setPreset(event.target.value)}>
-              {MARKETING_PRESETS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Segmented
-            label="Format"
-            value={mime}
-            options={[
-              { value: 'image/jpeg', label: 'JPEG' },
-              { value: 'image/webp', label: 'WebP' },
-              { value: 'image/png', label: 'PNG' },
-            ]}
-            onChange={setMime}
-          />
-          <DownloadButton
-            label={busy ? 'Exporting…' : 'Download'}
-            disabled={!file || busy}
-            onClick={() => void exportImage()}
-          />
-          <SendTo from="finish" files={file ? [file] : undefined} />
-          <p className="hint">Crop on the unrotated image. Rotate and flip apply when you export.</p>
-          <p className="hint">Re-encoding strips most EXIF. That is a side effect, not a way to hide origin.</p>
-        </aside>
-      </div>
+          </aside>
+        </div>
+      ) : null}
+      <p className="hint">
+        {L(
+          'Saving again removes most camera details such as the place, but it does not remove watermarks or the marks that AI tools hide in a picture.',
+          'दोबारा सेव करने से जगह जैसी कैमरे की ज़्यादातर जानकारी हट जाती है, पर वॉटरमार्क या AI टूल के छिपे निशान नहीं हटते।',
+        )}
+      </p>
     </ToolLayout>
   )
 }

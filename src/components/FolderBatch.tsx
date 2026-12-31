@@ -6,9 +6,17 @@ import {
   pickDirectory,
   readDirectory,
   runBatch,
+  uniqueName,
   writeFile,
   type BatchProgress,
 } from '../lib/folder'
+import { triggerDownload } from '../lib/download'
+import { useI18n } from '../lib/i18n'
+import { plainError } from '../lib/plainError'
+import { zipStore, type ZipEntry } from '../lib/zip'
+import { ErrorText } from './ErrorText'
+import { JobProgress } from './JobProgress'
+import { StatusText } from './StatusText'
 
 type Props = {
   /** Extensions to pick up, lower case and without the dot. */
@@ -17,7 +25,7 @@ type Props = {
   outputFolder: string
   /** Turns one input file into one output file. */
   process: (file: File) => Promise<{ name: string; blob: Blob }>
-  /** Fallback when the browser has no File System Access. */
+  /** Where the browser cannot write into a folder: takes the chosen files. Left out, the results come back as one ZIP. */
   onFilesPicked?: (files: File[]) => void
   label?: string
 }
@@ -30,12 +38,63 @@ type Props = {
  * something usable rather than disappearing.
  */
 export function FolderBatch({ extensions, outputFolder, process, onFilesPicked, label }: Props) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [progress, setProgress] = useState<BatchProgress | null>(null)
   const [summary, setSummary] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
   const abortRef = useRef<AbortController | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+
+  const showFailures = (failed: { name: string; reason: string }[]) => {
+    if (failed.length) setError(failed.map((f) => `${f.name}: ${plainError(f.reason, language)}`).join('\n'))
+  }
+  const countFailures = (failed: unknown[]) =>
+    failed.length ? L(` ${failed.length} could not be processed.`, ` ${failed.length} नहीं हो सकीं।`) : ''
+
+  /** The same work for a browser that can only hand over files. */
+  const runToZip = async (files: File[]) => {
+    setError(null)
+    setSummary(null)
+    setRunning(true)
+    const controller = new AbortController()
+    abortRef.current = controller
+    try {
+      const used = new Set<string>()
+      const entries: ZipEntry[] = []
+      const result = await runBatch(
+        files.map((file) => ({ file, relativePath: file.name })),
+        async (file) => {
+          const output = await process(file)
+          entries.push({ name: uniqueName(output.name, used), data: new Uint8Array(await output.blob.arrayBuffer()) })
+          return { name: output.name, blob: new Blob() }
+        },
+        setProgress,
+        controller.signal,
+      )
+      if (entries.length) {
+        const zip = zipStore(entries)
+        triggerDownload(
+          new Blob([zip.slice().buffer as ArrayBuffer], { type: 'application/zip' }),
+          `${outputFolder}.zip`,
+        )
+      }
+      setSummary(
+        L(
+          `Put ${entries.length} ${entries.length === 1 ? 'file' : 'files'} into ${outputFolder}.zip.`,
+          `${outputFolder}.zip में ${entries.length} फ़ाइलें डाली गईं।`,
+        ) + countFailures(result.failed),
+      )
+      showFailures(result.failed)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : L('That did not work.', 'यह नहीं हो सका।'))
+    } finally {
+      setRunning(false)
+      setProgress(null)
+      abortRef.current = null
+    }
+  }
 
   const run = async () => {
     setError(null)
@@ -44,13 +103,23 @@ export function FolderBatch({ extensions, outputFolder, process, onFilesPicked, 
       const dir = await pickDirectory('readwrite')
       if (!dir) return
       if (!(await ensurePermission(dir, 'readwrite'))) {
-        setError('Write permission was declined, so nothing was changed.')
+        setError(
+          L(
+            'The browser was not allowed to write there, so nothing was changed.',
+            'ब्राउज़र को वहाँ लिखने की अनुमति नहीं मिली, इसलिए कुछ नहीं बदला।',
+          ),
+        )
         return
       }
 
       const files = await readDirectory(dir, { extensions })
       if (!files.length) {
-        setError(`No matching files in that folder (looking for ${extensions.join(', ')}).`)
+        setError(
+          L(
+            `No matching files in that folder (looking for ${extensions.join(', ')}).`,
+            `उस फ़ोल्डर में सही फ़ाइलें नहीं मिलीं (चाहिए: ${extensions.join(', ')})।`,
+          ),
+        )
         return
       }
 
@@ -59,18 +128,29 @@ export function FolderBatch({ extensions, outputFolder, process, onFilesPicked, 
       abortRef.current = controller
 
       const out = await ensureSubfolder(dir, outputFolder)
-      const result = await runBatch(files, process, setProgress, controller.signal)
-      for (const output of result.outputs) await writeFile(out, output.name, output.blob)
+      // Written as they finish, so a folder of any size fits in memory. a.png and a.jpg may both become a.webp.
+      const used = new Set<string>()
+      const result = await runBatch(
+        files,
+        async (file) => {
+          const output = await process(file)
+          const name = uniqueName(output.name, used)
+          await writeFile(out, name, output.blob)
+          return { name, blob: new Blob() }
+        },
+        setProgress,
+        controller.signal,
+      )
 
       setSummary(
-        `Wrote ${result.outputs.length} files into ${dir.name}/${outputFolder}.` +
-          (result.failed.length ? ` ${result.failed.length} could not be processed.` : ''),
+        L(
+          `Wrote ${result.outputs.length} ${result.outputs.length === 1 ? 'file' : 'files'} into ${dir.name}/${outputFolder}.`,
+          `${dir.name}/${outputFolder} में ${result.outputs.length} फ़ाइलें लिखी गईं।`,
+        ) + countFailures(result.failed),
       )
-      if (result.failed.length) {
-        setError(result.failed.map((f) => `${f.name}: ${f.reason}`).join('\n'))
-      }
+      showFailures(result.failed)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The batch run failed.')
+      setError(err instanceof Error ? err.message : L('That did not work.', 'यह नहीं हो सका।'))
     } finally {
       setRunning(false)
       setProgress(null)
@@ -78,59 +158,72 @@ export function FolderBatch({ extensions, outputFolder, process, onFilesPicked, 
     }
   }
 
+  const bar =
+    running && progress ? (
+      <JobProgress
+        label={
+          L(`${progress.done} of ${progress.total}`, `${progress.total} में से ${progress.done}`) +
+          (progress.current ? ` · ${progress.current}` : '')
+        }
+        value={progress.total ? progress.done / progress.total : undefined}
+        onStop={() => abortRef.current?.abort()}
+      />
+    ) : null
+
   return (
     <div className="batch-row">
       {FOLDER_SUPPORTED ? (
         <>
           <button type="button" className="btn" disabled={running} onClick={() => void run()}>
-            {running ? 'Processing folder…' : (label ?? 'Process a whole folder')}
+            {running
+              ? L('Working through the folder…', 'फ़ोल्डर पर काम चल रहा है…')
+              : (label ?? L('Do a whole folder', 'पूरा फ़ोल्डर एक साथ करें'))}
           </button>
-          {running ? (
-            <button type="button" className="btn-ghost" onClick={() => abortRef.current?.abort()}>
-              Stop
-            </button>
-          ) : null}
-          {progress ? (
+          {bar ?? (
             <span className="hint">
-              {progress.done} of {progress.total}
-              {progress.current ? ` — ${progress.current}` : ''}
-            </span>
-          ) : (
-            <span className="hint">
-              Results go into a new “{outputFolder}” subfolder. Originals are never modified.
+              {L(
+                `Results go into a new “${outputFolder}” folder inside it. Your originals stay as they are, and folders inside it are left out.`,
+                `नतीजे उसी के अंदर नए “${outputFolder}” फ़ोल्डर में जाते हैं। मूल फ़ाइलें वैसी ही रहती हैं, और अंदर के फ़ोल्डर छोड़ दिए जाते हैं।`,
+              )}
             </span>
           )}
         </>
       ) : (
         <>
-          <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
-            Choose many files
+          <button type="button" className="btn" disabled={running} onClick={() => fileInput.current?.click()}>
+            {L('Choose many files', 'कई फ़ाइलें चुनें')}
           </button>
           <input
             ref={fileInput}
             type="file"
             multiple
             hidden
-            aria-label="Choose files to process"
+            aria-label={L('Choose many files', 'कई फ़ाइलें चुनें')}
             accept={extensions.map((e) => `.${e}`).join(',')}
             onChange={(event) => {
               const files = [...(event.target.files ?? [])]
-              if (files.length) onFilesPicked?.(files)
+              if (files.length) void (onFilesPicked ? onFilesPicked(files) : runToZip(files))
               event.target.value = ''
             }}
           />
-          <span className="hint">
-            This browser cannot write to a folder, so pick the files and download the results instead.
-          </span>
+          {bar ?? (
+            <span className="hint">
+              {onFilesPicked
+                ? L(
+                    'This browser cannot write into a folder. Pick the files here and download the results.',
+                    'यह ब्राउज़र फ़ोल्डर में नहीं लिख सकता। फ़ाइलें यहाँ चुनें और नतीजे डाउनलोड करें।',
+                  )
+                : L(
+                    'This browser cannot write into a folder. The results come back as one ZIP.',
+                    'यह ब्राउज़र फ़ोल्डर में नहीं लिख सकता। नतीजे एक ZIP में मिलेंगे।',
+                  )}
+            </span>
+          )}
         </>
       )}
 
-      {summary ? <p className="status-ok">{summary}</p> : null}
-      {error ? (
-        <p className="status-bad" style={{ whiteSpace: 'pre-wrap' }}>
-          {error}
-        </p>
-      ) : null}
+      <StatusText>{summary}</StatusText>
+      <ErrorText className="batch-errors">{error}</ErrorText>
     </div>
   )
 }

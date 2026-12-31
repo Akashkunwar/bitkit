@@ -1,36 +1,54 @@
 import { useState } from 'react'
 import { Segmented } from '../../components/Segmented'
 import { ToolLayout } from '../../components/ToolLayout'
+import { useI18n } from '../../lib/i18n'
+import { useQueryMode } from '../../lib/useQueryMode'
+import './diagnose.css'
 import { KeyboardCheck } from './KeyboardCheck'
 import { MouseCheck } from './MouseCheck'
 import { PadCheck } from './PadCheck'
 import { ScreenCheck } from './ScreenCheck'
 import { SoundCheck } from './SoundCheck'
+import { TouchCheck } from './TouchCheck'
 
-type Mode = 'keyboard' | 'mouse' | 'controller' | 'screen' | 'sound'
-
-const MODES: { value: Mode; label: string }[] = [
-  { value: 'keyboard', label: 'Keyboard' },
-  { value: 'mouse', label: 'Mouse' },
-  { value: 'controller', label: 'Controller' },
-  { value: 'screen', label: 'Screen' },
-  { value: 'sound', label: 'Speakers' },
-]
+const DESK = ['keyboard', 'mouse', 'touch', 'controller', 'screen', 'sound'] as const
+/** A phone has no keyboard to press, so the checks it can use come first. */
+const HANDHELD = ['screen', 'touch', 'sound', 'controller', 'keyboard', 'mouse'] as const
 
 export default function DiagnoseTool() {
-  const [mode, setMode] = useState<Mode>('keyboard')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [modes] = useState(() => (window.matchMedia?.('(pointer: coarse)').matches ? HANDHELD : DESK))
+  const [mode, setMode] = useQueryMode(modes, modes[0])
+  const labels = {
+    keyboard: L('Keyboard', 'कीबोर्ड'),
+    mouse: L('Mouse', 'माउस'),
+    touch: L('Touch', 'टच'),
+    controller: L('Controller', 'कंट्रोलर'),
+    screen: L('Screen', 'स्क्रीन'),
+    sound: L('Speakers', 'स्पीकर'),
+  }
 
   return (
     <ToolLayout
       title="Device check"
-      lede="See whether the keyboard, mouse, controller, screen, and speakers respond. Everything stays in this tab — nothing is recorded or uploaded."
+      lede="See whether the keyboard, mouse, touchscreen, controller, screen and speakers work. Nothing is recorded."
     >
-      <Segmented label="Check" value={mode} options={MODES} onChange={setMode} block />
-      {mode === 'keyboard' ? <KeyboardCheck /> : null}
-      {mode === 'mouse' ? <MouseCheck /> : null}
-      {mode === 'controller' ? <PadCheck /> : null}
-      {mode === 'screen' ? <ScreenCheck /> : null}
-      {mode === 'sound' ? <SoundCheck /> : null}
+      <div className="diag-tool">
+        <Segmented
+          label={L('Check', 'जाँच')}
+          value={mode}
+          options={modes.map((id) => ({ value: id, label: labels[id] }))}
+          onChange={setMode}
+          block
+        />
+        {mode === 'keyboard' ? <KeyboardCheck L={L} /> : null}
+        {mode === 'mouse' ? <MouseCheck L={L} /> : null}
+        {mode === 'touch' ? <TouchCheck L={L} /> : null}
+        {mode === 'controller' ? <PadCheck L={L} /> : null}
+        {mode === 'screen' ? <ScreenCheck L={L} /> : null}
+        {mode === 'sound' ? <SoundCheck L={L} /> : null}
+      </div>
     </ToolLayout>
   )
 }

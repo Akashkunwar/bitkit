@@ -1,12 +1,11 @@
-export function digitsPhone(input: string): string {
-  return input.replaceAll(/[^\d]/g, '')
-}
+import { dialable, readPhone } from './phone'
 
-export function whatsappLink(phone: string, text: string): string {
-  const num = digitsPhone(phone)
-  if (!num) throw new Error('Add a phone number with country code, for example 9198XXXXXXXX.')
+/** `country` is where a number without a calling code belongs. Without either there is nobody to open a chat with. */
+export function whatsappLink(phone: string, text: string, country = ''): string {
+  const read = readPhone(phone, country)
+  if (!read.ok) throw new Error('Choose the country, or write the number with + and its country code.')
   const q = text.trim() ? `?text=${encodeURIComponent(text.trim())}` : ''
-  return `https://wa.me/${num}${q}`
+  return `https://wa.me/${read.digits}${q}`
 }
 
 export type UtmParts = {
@@ -23,6 +22,8 @@ export function utmLink(parts: UtmParts): string {
   if (!raw) throw new Error('Add a destination URL.')
   const href = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`
   const url = new URL(href)
+  // Chrome takes "not a site" as a host and writes the spaces as %20.
+  if (/[%\s]/.test(url.hostname)) throw new Error('That does not look like a web address. Check it.')
   url.searchParams.set('utm_source', parts.source.trim())
   url.searchParams.set('utm_medium', parts.medium.trim())
   url.searchParams.set('utm_campaign', parts.campaign.trim())
@@ -99,7 +100,7 @@ export function vcard(card: VCard): string {
     `FN:${esc(card.name.trim())}`,
     card.org?.trim() ? `ORG:${esc(card.org.trim())}` : '',
     card.title?.trim() ? `TITLE:${esc(card.title.trim())}` : '',
-    card.phone?.trim() ? `TEL;TYPE=CELL:${digitsPhone(card.phone)}` : '',
+    dialable(card.phone ?? '') ? `TEL;TYPE=CELL:${dialable(card.phone ?? '')}` : '',
     card.email?.trim() ? `EMAIL;TYPE=INTERNET:${esc(card.email.trim())}` : '',
     card.url?.trim() ? `URL:${esc(card.url.trim())}` : '',
     'END:VCARD',
@@ -115,35 +116,66 @@ export type EventCard = {
   description?: string
 }
 
-function icsStamp(input: string): string {
-  const d = new Date(input)
-  if (Number.isNaN(d.getTime())) throw new Error('Use a valid start date and time.')
-  return d
-    .toISOString()
-    .replace(/[-:]/g, '')
-    .replace(/\.\d{3}Z$/, 'Z')
+/**
+ * A time for a calendar file. One with a zone becomes UTC, one without stays as
+ * the clock on the wall, and a bare date is a whole day.
+ */
+export function calendarStamp(value: string): string {
+  const text = value.trim()
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(text) && text.includes('T')) {
+    const instant = new Date(text)
+    if (Number.isNaN(instant.getTime())) return ''
+    return instant
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}Z$/, 'Z')
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/.exec(text)
+  if (!match) return ''
+  const [, year, month, day, hour, minute, second] = match
+  return hour ? `${year}${month}${day}T${hour}${minute}${second ?? '00'}` : `${year}${month}${day}`
 }
 
-export function icsEvent(event: EventCard): string {
-  if (!event.title.trim()) throw new Error('An event title is required.')
-  const dtStart = icsStamp(event.start)
-  const dtEnd = event.end
-    ? icsStamp(event.end)
-    : icsStamp(new Date(new Date(event.start).getTime() + 60 * 60 * 1000).toISOString())
-  const lines = [
+const timeLine = (name: string, stamp: string) => `${name}${stamp.length === 8 ? ';VALUE=DATE' : ''}:${stamp}`
+
+/** The same event always gets the same id, so importing it twice does not make two. */
+function eventId(...parts: string[]): string {
+  let hash = 0x811c9dc5
+  for (const letter of parts.join('\n')) hash = Math.imul(hash ^ letter.codePointAt(0)!, 0x01000193) >>> 0
+  return `${hash.toString(36)}@bitkit.local`
+}
+
+/** One event as a calendar file. Times are stamps from `calendarStamp`. */
+export function calendarFile(event: EventCard, now = new Date()): string {
+  const { title, start, end = '', location = '', description = '' } = event
+  return serialize([
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//BitKit//Local//EN',
     'BEGIN:VEVENT',
-    `UID:${dtStart}-${event.title.slice(0, 12).replace(/\W/g, '')}@bitkit.local`,
-    `DTSTAMP:${icsStamp(new Date().toISOString())}`,
-    `DTSTART:${dtStart}`,
-    `DTEND:${dtEnd}`,
-    `SUMMARY:${esc(event.title.trim())}`,
-    event.location?.trim() ? `LOCATION:${esc(event.location.trim())}` : '',
-    event.description?.trim() ? `DESCRIPTION:${esc(event.description.trim())}` : '',
+    `UID:${start}-${eventId(title.trim(), location.trim())}`,
+    `DTSTAMP:${calendarStamp(now.toISOString())}`,
+    timeLine('DTSTART', start),
+    end ? timeLine('DTEND', end) : '',
+    `SUMMARY:${esc(title.trim())}`,
+    location.trim() ? `LOCATION:${esc(location.trim())}` : '',
+    description.trim() ? `DESCRIPTION:${esc(description.trim())}` : '',
     'END:VEVENT',
     'END:VCALENDAR',
-  ]
-  return serialize(lines)
+  ])
+}
+
+/** An event at a fixed moment, an hour long when no end is given. */
+export function icsEvent(event: EventCard): string {
+  if (!event.title.trim()) throw new Error('An event title is required.')
+  const start = new Date(event.start)
+  if (Number.isNaN(start.getTime())) throw new Error('Use a valid start date and time.')
+  const end = event.end ? new Date(event.end) : new Date(start.getTime() + 60 * 60 * 1000)
+  if (Number.isNaN(end.getTime())) throw new Error('Use a valid end date and time.')
+  if (end < start) throw new Error('The event ends before it starts.')
+  return calendarFile({
+    ...event,
+    start: calendarStamp(start.toISOString()),
+    end: calendarStamp(end.toISOString()),
+  })
 }

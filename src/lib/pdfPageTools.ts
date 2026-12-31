@@ -6,8 +6,11 @@
  * unit-tested; the pdf-lib functions below it only apply that maths. Units are
  * PDF points (1/72 inch) with the origin at the bottom-left, as in PDF itself.
  */
-import { PDFDocument, degrees, rgb, type PDFPage } from 'pdf-lib'
+import { inPageLanguage } from './inPageLanguage'
+import type { PDFDocument, PDFPage } from '@cantoo/pdf-lib'
+import { loadPdfLib } from './pdfLib'
 import { loadPdf } from './pdfLoad'
+import type { Bookmark } from './pdfOutline'
 import { PAGE_SIZES } from './pageLayout'
 
 export const PT_PER_MM = 72 / 25.4
@@ -64,7 +67,13 @@ export function nUpCells(
   const { cols, rows } = grid
   const width = (sheet.width - marginPt * 2 - gutterPt * (cols - 1)) / cols
   const height = (sheet.height - marginPt * 2 - gutterPt * (rows - 1)) / rows
-  if (!(width > 1) || !(height > 1)) throw new Error('That margin and gutter leave no room for the pages.')
+  if (!(width > 1) || !(height > 1))
+    throw new Error(
+      inPageLanguage(
+        'That margin and gutter leave no room for the pages.',
+        'हाशिए और बीच की जगह के बाद पेजों के लिए जगह नहीं बचती।',
+      ),
+    )
   const cells: Rect[] = []
   for (let i = 0; i < cols * rows; i += 1) {
     const col = order === 'across' ? i % cols : Math.floor(i / rows)
@@ -239,7 +248,7 @@ export function recentre(box: Rect, width: number, height: number): Rect {
 
 // ---------------------------------------------------------------- pdf-lib jobs
 
-async function save(doc: PDFDocument): Promise<Uint8Array> {
+export async function save(doc: PDFDocument): Promise<Uint8Array> {
   return doc.save()
 }
 
@@ -248,8 +257,16 @@ function visibleBox(page: PDFPage): Rect {
   return { x: box.x, y: box.y, width: box.width, height: box.height }
 }
 
-async function embedAll(out: PDFDocument, src: PDFDocument) {
+/** The pages of `src` as pictures that keep their text, to draw on the pages of `out`. */
+export async function embedAll(out: PDFDocument, src: PDFDocument) {
+  // Only the page itself can be placed on a sheet, so what was typed or drawn on top of it has to be part of it.
+  const { flattenDocument } = await import('./pdfFlatten')
+  await flattenDocument(src, { fields: true, marks: true, links: false })
+  await src.flush()
   const pages = src.getPages()
+  // A blank page can have no content at all, which pdf-lib refuses to draw.
+  for (const { node } of pages)
+    if (!node.Contents()) node.addContentStream(src.context.register(src.context.stream('')))
   const boxes = pages.map((page) => {
     const box = visibleBox(page)
     return { left: box.x, bottom: box.y, right: box.x + box.width, top: box.y + box.height }
@@ -272,10 +289,11 @@ export type NUpOptions = {
 }
 
 export async function nUpPdf(bytes: Uint8Array, opts: NUpOptions): Promise<Uint8Array> {
+  const { PDFDocument, degrees, rgb } = await loadPdfLib()
   const { doc: src } = await loadPdf(bytes)
   const out = await PDFDocument.create()
   const items = await embedAll(out, src)
-  if (!items.length) throw new Error('This PDF has no pages.')
+  if (!items.length) throw new Error(inPageLanguage('This PDF has no pages.', 'इस PDF में कोई पेज नहीं है।'))
   const margin = mmToPt(opts.marginMm)
   const gutter = mmToPt(opts.gutterMm)
   const base = sheetSize(opts.sheet)
@@ -317,14 +335,16 @@ export async function nUpPdf(bytes: Uint8Array, opts: NUpOptions): Promise<Uint8
 
 /** Copy pages from one or two sources into a new file in the given order. */
 async function assemble(sources: PDFDocument[], order: PageRef[]): Promise<Uint8Array> {
-  if (!order.length) throw new Error('No pages match that choice.')
+  if (!order.length) throw new Error(inPageLanguage('No pages match that choice.', 'इस चुनाव में कोई पेज नहीं आता।'))
+  const { PDFDocument } = await loadPdfLib()
+  const { carryInto } = await import('./pdfCarry')
   const out = await PDFDocument.create()
+  const carry = carryInto(out)
   // One copy per position in the order, so a page listed twice gets two copies.
   const slots: PDFPage[] = new Array<PDFPage>(order.length)
   for (let s = 0; s < sources.length; s += 1) {
     const positions = order.flatMap((ref, position) => (ref.file === s ? [position] : []))
-    if (!positions.length) continue
-    const copied = await out.copyPages(
+    const copied = await carry.copy(
       sources[s],
       positions.map((position) => order[position].index),
     )
@@ -333,6 +353,7 @@ async function assemble(sources: PDFDocument[], order: PageRef[]): Promise<Uint8
     })
   }
   for (const page of slots) out.addPage(page)
+  carry.finish()
   return save(out)
 }
 
@@ -390,6 +411,12 @@ export async function resizePdf(bytes: Uint8Array, opts: ResizeOptions): Promise
     }
     return save(src)
   }
+  const { PDFDocument, degrees } = await loadPdfLib()
+  const { readOutline, writeOutline } = await import('./pdfOutline')
+  // The places inside a page move when it is scaled, so a bookmark leads to the top of its page.
+  const topOnly = (list: Bookmark[]): Bookmark[] =>
+    list.map((mark) => ({ ...mark, view: undefined, children: topOnly(mark.children) }))
+  const outline = topOnly(readOutline(src))
   const out = await PDFDocument.create()
   const items = await embedAll(out, src)
   for (const item of items) {
@@ -406,6 +433,7 @@ export async function resizePdf(bytes: Uint8Array, opts: ResizeOptions): Promise
       rotate: degrees(at.rotate),
     })
   }
+  writeOutline(out, outline)
   return save(out)
 }
 
@@ -424,15 +452,17 @@ export async function addMarginsPdf(bytes: Uint8Array, sides: Sides): Promise<Ui
   return save(doc)
 }
 
-export async function pageCountOf(
-  bytes: Uint8Array,
-): Promise<{ pages: number; encrypted: boolean; first: { width: number; height: number } | null }> {
+export async function pageCountOf(bytes: Uint8Array): Promise<{
+  pages: number
+  encrypted: boolean
+  first: { width: number; height: number } | null
+  /** Every page as a reader shows it. */
+  sizes: { width: number; height: number }[]
+}> {
   const { doc, encrypted } = await loadPdf(bytes)
-  const page = doc.getPageCount() ? doc.getPage(0) : null
-  const box = page ? visibleBox(page) : null
-  return {
-    pages: doc.getPageCount(),
-    encrypted,
-    first: page && box ? displaySize(box.width, box.height, page.getRotation().angle) : null,
-  }
+  const sizes = doc.getPages().map((page) => {
+    const box = visibleBox(page)
+    return displaySize(box.width, box.height, page.getRotation().angle)
+  })
+  return { pages: sizes.length, encrypted, first: sizes[0] ?? null, sizes }
 }

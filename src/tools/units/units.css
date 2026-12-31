@@ -1,0 +1,55 @@
+/* The heading repeats the typed value with every digit, so it can be longer than a phone is wide. */
+.units-all-title {
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+.units-all-title h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* On a narrow phone the end of a number sat outside the table, and "3.5 ×" without its power of ten is a wrong answer. */
+@media (max-width: 480px) {
+  .units-output {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  .units-table td.num {
+    padding-inline: 0.25rem 0.5rem;
+    font-size: 0.82rem;
+    white-space: normal;
+  }
+}
+
+.units-power {
+  white-space: nowrap;
+}
+
+/* The output box is a flex row, where the space before the power would vanish. */
+.units-output .units-power {
+  margin-left: 0.25em;
+}
+
+@media (max-width: 360px) {
+  .units-table {
+    table-layout: fixed;
+  }
+
+  .units-table th:first-child {
+    width: 36%;
+  }
+
+  .units-table .units-pick {
+    padding-inline: 0.4rem 0;
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+
+  .units-table td.num {
+    padding-inline: 0.2rem 0.4rem;
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+  }
+}

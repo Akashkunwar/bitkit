@@ -9,7 +9,8 @@
  * further pages rather than being squashed or clipped.
  */
 import { blocksToHtml } from './docBlocks'
-import { detectSource, fileToBlocks, rtfToText, type SourceKind } from './office'
+import { layoutDocx } from './docxLayout'
+import { detectSource, fileToBlocks, type SourceKind } from './office'
 import { renderMarkdown, sanitizeHtml } from './markdown'
 import { docThemeCss, mmToPx, PAPER_PX, type DocThemeId, type Paper } from './docThemes'
 import { rasterizeHtml, slicePages, stripExternalImages } from './domRaster'
@@ -41,29 +42,7 @@ export function detectDocKind(file: File): DocKind | null {
 
 const BACKGROUND = '#ffffff'
 
-/**
- * Word draws bullets from the Symbol and Wingdings fonts at private-use code
- * points (U+F0B7 is Word's round bullet). Browsers have neither font, so the
- * bullets vanish; this maps the common ones to real Unicode characters and
- * drops the font request.
- */
-const SYMBOL_BULLETS: Record<string, string> = {
-  '\uf0b7': '•',
-  '\uf0a7': '▪',
-  '\uf0a8': '□',
-  '\uf06e': '■',
-  '\uf076': '❖',
-  '\uf0d8': '➢',
-  '\uf0e0': '→',
-  '\uf0fc': '✓',
-  '\uf0f0': '⇒',
-}
-
-export function normalizeDocxCss(css: string): string {
-  return css
-    .replace(/[\uf000-\uf0ff]/g, (ch) => SYMBOL_BULLETS[ch] ?? '•')
-    .replace(/font-family:\s*["']?(?:Symbol|Wingdings[^;"']*)["']?\s*;?/gi, '')
-}
+export { normalizeDocxCss } from './docxLayout'
 
 /** An off-screen but laid-out host, so elements have real sizes to measure. */
 function createHost(width?: number): HTMLDivElement {
@@ -106,41 +85,14 @@ async function rasterizeSection(
 }
 
 async function renderDocx(file: File, options: RenderOptions): Promise<RenderedDocument> {
-  const { renderAsync } = await import('docx-preview')
+  const { css, body, sections } = await layoutDocx(new Uint8Array(await file.arrayBuffer()))
   const host = createHost()
-  const styles = document.createElement('div')
-  host.appendChild(styles)
-  const body = document.createElement('div')
-  host.appendChild(body)
   try {
-    await renderAsync(await file.arrayBuffer(), body, styles, {
-      className: 'docx',
-      inWrapper: true,
-      ignoreWidth: false,
-      ignoreHeight: false,
-      ignoreFonts: false,
-      breakPages: true,
-      ignoreLastRenderedPageBreak: false,
-      experimental: true,
-      trimXmlDeclaration: true,
-      useBase64URL: true,
-      renderHeaders: true,
-      renderFooters: true,
-      renderFootnotes: true,
-      renderEndnotes: true,
-      renderChanges: false,
-      renderComments: false,
-      // AltChunks render as unsandboxed srcdoc iframes. A Word file could then script this origin.
-      renderAltChunks: false,
-    })
-    // Fix bullets in the live styles too, so layout and raster agree.
-    for (const style of host.querySelectorAll('style')) style.textContent = normalizeDocxCss(style.textContent ?? '')
-    const css = [...host.querySelectorAll('style')].map((s) => s.textContent ?? '').join('\n')
-    const sections = [...body.querySelectorAll<HTMLElement>('section.docx')]
-    if (!sections.length) throw new Error('No pages found in this Word file.')
+    const sheet = document.createElement('style')
+    sheet.textContent = css
+    host.append(sheet, body)
     const pages: HTMLCanvasElement[] = []
     for (let i = 0; i < sections.length; i += 1) {
-      stripExternalImages(sections[i])
       pages.push(...(await rasterizeSection(sections[i], css, 'docx-wrapper', options.scale)))
       options.onProgress?.(i + 1, sections.length)
     }
@@ -157,6 +109,24 @@ async function renderDocx(file: File, options: RenderOptions): Promise<RenderedD
   }
 }
 
+/** Slides have a size of their own, so paper and margins do not apply to them. */
+async function renderSlides(file: File, kind: 'pptx' | 'odp', options: RenderOptions): Promise<RenderedDocument> {
+  const { deck } = await fileToBlocks(file)
+  if (!deck?.slides.length) throw new Error(`No readable content in “${file.name}”.`)
+  const { openSlidePages, pageCanvas } = await import('./exactPages')
+  const opened = openSlidePages(deck)
+  try {
+    const pages: HTMLCanvasElement[] = []
+    for (let i = 0; i < opened.count; i += 1) {
+      pages.push(await pageCanvas(opened, i, options.scale))
+      options.onProgress?.(i + 1, opened.count)
+    }
+    return { kind, pages, pageWidth: deck.width, pageHeight: deck.height }
+  } finally {
+    opened.close()
+  }
+}
+
 /** HTML for a non-Word source, ready to be laid out on themed pages. */
 async function htmlFor(file: File, kind: SourceKind): Promise<string> {
   if (kind === 'markdown') return renderMarkdown(await file.text())
@@ -165,14 +135,9 @@ async function htmlFor(file: File, kind: SourceKind): Promise<string> {
     const escaped = (await file.text()).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     return `<pre style="white-space:pre-wrap;background:none;border:0;padding:0;font-size:0.95em">${escaped}</pre>`
   }
-  if (kind === 'rtf') {
-    return rtfToText(await file.text())
-      .split(/\n{2,}/)
-      .map((para) => `<p>${para.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</p>`)
-      .join('')
-  }
   const { blocks } = await fileToBlocks(file)
-  return blocksToHtml(blocks)
+  // A new slide, sheet or chapter is a new page, not a line across it.
+  return blocksToHtml(blocks).replaceAll('<hr />', '<hr class="page-break" />')
 }
 
 /**
@@ -234,8 +199,11 @@ export async function renderDocument(file: File, options: RenderOptions): Promis
     )
   }
   if (!kind)
-    throw new Error(`BitKit cannot read “${file.name}”. Try a .docx, .md, .html, .txt, .rtf, .csv, .xlsx, or .pptx.`)
+    throw new Error(
+      `BitKit cannot read “${file.name}”. Try a .docx, .odt, .md, .html, .txt, .rtf, .csv, .xlsx, or .pptx.`,
+    )
   if (kind === 'docx') return renderDocx(file, options)
+  if (kind === 'pptx' || kind === 'odp') return renderSlides(file, kind, options)
   const html = await htmlFor(file, kind)
   if (!html.trim()) throw new Error(`No readable content in “${file.name}”.`)
   const rendered = await renderHtmlPages(html, options)
@@ -251,21 +219,24 @@ export async function pagesToPdf(
   pages: HTMLCanvasElement[],
   pageWidthPx: number,
   pageHeightPx: number,
-  options: { title?: string; quality?: number } = {},
+  options: { title?: string; quality?: number; scale?: number } = {},
 ): Promise<Uint8Array> {
-  const { PDFDocument } = await import('pdf-lib')
+  const { PDFDocument } = await import('@cantoo/pdf-lib')
   const { canvasToBlob } = await import('./domRaster')
   const pdf = await PDFDocument.create()
   if (options.title) pdf.setTitle(options.title)
   pdf.setCreator('BitKit')
-  const width = pageWidthPx * 0.75
   const height = pageHeightPx * 0.75
+  const scale = options.scale ?? pages[0].width / pageWidthPx
   for (const page of pages) {
     const blob = await canvasToBlob(page, 'image/jpeg', options.quality ?? 0.92)
     const image = await pdf.embedJpg(new Uint8Array(await blob.arrayBuffer()))
-    // Every page keeps the document's size even if a slice came out shorter.
+    // A page on other paper, such as a sideways one in a Word file, keeps its own size.
+    const width = (page.width / scale) * 0.75
+    const usual = Math.abs(width - pageWidthPx * 0.75) < 2
+    // The rest keep the document's size even if a slice came out shorter.
     const imageHeight = (page.height / page.width) * width
-    const pageHeight = Math.max(height, imageHeight)
+    const pageHeight = usual ? Math.max(height, imageHeight) : imageHeight
     // PDF y runs upward, so top-align the image on the page.
     pdf.addPage([width, pageHeight]).drawImage(image, { x: 0, y: pageHeight - imageHeight, width, height: imageHeight })
   }

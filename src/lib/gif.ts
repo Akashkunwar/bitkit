@@ -37,6 +37,20 @@ export type GifPalette = {
   exact: Map<number, number>
   /** Index of the transparent slot, or -1. */
   transparentIndex: number
+  /** Every colour that was seen is in the palette, so nothing had to be rounded. */
+  complete?: boolean
+}
+
+/** Where a frame that covers only part of the picture goes. */
+export type GifPatch = {
+  left: number
+  top: number
+  width: number
+  height: number
+  /** Colours for this frame alone. */
+  palette?: GifPalette
+  /** Clears the patch again before the next frame, which is how a pixel becomes see-through. */
+  clear?: boolean
 }
 
 const SAMPLE_CAP = 2_000_000
@@ -188,7 +202,7 @@ export function createGifPaletteBuilder(options: GifEncodeOptions = {}, totalPix
         transparentIndex = colors.length
         colors = [...colors, { r: 0, g: 0, b: 0 }]
       }
-      return { colors, lookup, exact, transparentIndex }
+      return { colors, lookup, exact, transparentIndex, complete: !overflow }
     },
   }
 }
@@ -363,6 +377,15 @@ function checkSize(width: number, height: number): void {
   }
 }
 
+/** The palette as bytes, padded to the power of two that GIF asks for. */
+function colourTable(palette: GifPalette): { table: Uint8Array; bits: number } {
+  let size = 2
+  while (size < palette.colors.length) size *= 2
+  const table = new Uint8Array(size * 3)
+  palette.colors.forEach((color, index) => table.set([color.r, color.g, color.b], index * 3))
+  return { table, bits: Math.round(Math.log2(size)) }
+}
+
 /**
  * Streams frames into a GIF. Each frame is compressed as it arrives, so only
  * the compressed bytes are kept.
@@ -381,15 +404,7 @@ export class GifWriter {
     this.width = width
     this.height = height
     this.palette = palette
-    let tableSize = 2
-    while (tableSize < Math.max(2, palette.colors.length)) tableSize *= 2
-    const colorTable = new Uint8Array(tableSize * 3)
-    palette.colors.forEach((color, index) => {
-      colorTable[index * 3] = color.r
-      colorTable[index * 3 + 1] = color.g
-      colorTable[index * 3 + 2] = color.b
-    })
-    const bits = Math.round(Math.log2(tableSize))
+    const { table: colorTable, bits } = colourTable(palette)
     this.minCodeSize = Math.max(2, bits)
     this.parts.push(
       new TextEncoder().encode('GIF89a'),
@@ -430,6 +445,27 @@ export class GifWriter {
       new Uint8Array([0x2c, 0, 0, 0, 0, ...u16(this.width), ...u16(this.height), 0]),
       new Uint8Array([this.minCodeSize]),
       ...subBlocks(lzwEncode(indices, this.minCodeSize)),
+    )
+    this.frames += 1
+  }
+
+  /** A frame that changes only part of the picture. What it leaves out stays as it was. */
+  addPatch(indices: Uint8Array, delayCs: number, patch: GifPatch): void {
+    const { left, top, width, height } = patch
+    if (indices.length !== width * height || left + width > this.width || top + height > this.height) {
+      throw new Error('This part does not fit in the GIF.')
+    }
+    const delay = Math.min(65535, Math.max(1, Math.round(delayCs)))
+    const { transparentIndex } = patch.palette ?? this.palette
+    const own = patch.palette ? colourTable(patch.palette) : null
+    const minCodeSize = own ? Math.max(2, own.bits) : this.minCodeSize
+    const flags = ((patch.clear ? 2 : 1) << 2) | (transparentIndex >= 0 ? 1 : 0)
+    this.parts.push(
+      new Uint8Array([0x21, 0xf9, 4, flags, delay & 255, delay >> 8, Math.max(0, transparentIndex), 0]),
+      new Uint8Array([0x2c, ...u16(left), ...u16(top), ...u16(width), ...u16(height), own ? 0x80 | (own.bits - 1) : 0]),
+      ...(own ? [own.table] : []),
+      new Uint8Array([minCodeSize]),
+      ...subBlocks(lzwEncode(indices, minCodeSize)),
     )
     this.frames += 1
   }

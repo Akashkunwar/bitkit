@@ -2,13 +2,20 @@ import { useId, useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { DropZone } from '../../components/DropZone'
+import { ErrorText } from '../../components/ErrorText'
+import { JobProgress } from '../../components/JobProgress'
 import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
 import { zipStore } from '../../lib/zip'
 import { usePasteFiles } from '../../lib/usePasteFiles'
 import { decryptBlob, encryptBlob, ITERATIONS, passwordHint, type Progress } from '../../lib/fileCrypt'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useI18n } from '../../lib/i18n'
+import { useRemoval } from '../../lib/useRemoval'
+import { showNumber } from '../../lib/numberStyle'
 
-type Mode = 'encrypt' | 'decrypt'
+const MODE_IDS = ['encrypt', 'decrypt'] as const
+type Mode = (typeof MODE_IDS)[number]
 type Result = { source: string; name: string; blob?: Blob; error?: string }
 type Status = { index: number; total: number; stage: string; fraction: number }
 
@@ -22,7 +29,10 @@ const STAGE: Record<string, string> = {
 const LARGE = 400 * 1024 * 1024
 
 export default function EncryptFileTool() {
-  const [mode, setMode] = useState<Mode>('encrypt')
+  const takeOut = useRemoval()
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'encrypt')
   const [files, setFiles] = useState<File[]>([])
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -117,7 +127,7 @@ export default function EncryptFileTool() {
   if (!hasCrypto) {
     return (
       <ToolLayout title="Encrypt file" lede="Lock any file with a password using AES-256-GCM, or open one again.">
-        <p className="status-bad">This browser has no WebCrypto here. Open the page over HTTPS to encrypt files.</p>
+        <ErrorText>This browser has no WebCrypto here. Open the page over HTTPS to encrypt files.</ErrorText>
       </ToolLayout>
     )
   }
@@ -137,6 +147,7 @@ export default function EncryptFileTool() {
       />
 
       <DropZone
+        sample={mode === 'decrypt' ? false : 'text'}
         accept={mode === 'decrypt' ? '.enc,application/octet-stream' : '*/*'}
         multiple
         label={mode === 'encrypt' ? 'Drop files to lock, or paste.' : 'Drop .enc files to open, or paste.'}
@@ -157,7 +168,12 @@ export default function EncryptFileTool() {
                   disabled={busy}
                   aria-label={`Remove ${file.name}`}
                   onClick={() => {
-                    setFiles((prev) => prev.filter((_, j) => j !== i))
+                    takeOut(
+                      files,
+                      setFiles,
+                      files.filter((_, j) => j !== i),
+                      { name: file.name, restore: () => setResults(results) },
+                    )
                     setResults([])
                   }}
                 >
@@ -210,7 +226,7 @@ export default function EncryptFileTool() {
             {strength.label} About {strength.bits} bits.
           </p>
         ) : null}
-        {mismatch ? <p className="status-bad">The two passwords do not match.</p> : null}
+        {mismatch ? <ErrorText>The two passwords do not match.</ErrorText> : null}
         <div className="row">
           <button type="button" className="btn btn-primary" disabled={busy || !files.length} onClick={() => void run()}>
             {busy
@@ -219,30 +235,31 @@ export default function EncryptFileTool() {
           </button>
         </div>
         {status ? (
-          <div className="stack" role="status" aria-live="polite">
-            <p className="hint">
-              {status.total > 1 ? `File ${status.index + 1} of ${status.total}. ` : ''}
-              {status.stage}
-              {status.stage === 'Reading' ? ` ${Math.round(status.fraction * 100)}%` : '…'}
-            </p>
-            <div className="progress">
-              <span
-                style={{
-                  width: `${Math.round(((status.index + (status.stage === 'Reading' ? status.fraction * 0.5 : status.stage === 'Done' ? 1 : 0.6)) / status.total) * 100)}%`,
-                }}
-              />
-            </div>
-          </div>
+          <JobProgress
+            label={
+              (status.total > 1
+                ? L(
+                    `File ${status.index + 1} of ${status.total}. `,
+                    `${status.total} में से फ़ाइल ${status.index + 1}। `,
+                  )
+                : '') + (mode === 'encrypt' ? L('Locking', 'लॉक हो रही है') : L('Opening', 'खुल रही है'))
+            }
+            value={
+              (status.index +
+                (status.stage === 'Reading' ? status.fraction * 0.5 : status.stage === 'Done' ? 1 : 0.6)) /
+              status.total
+            }
+          />
         ) : null}
-        {error ? <p className="status-bad">{error}</p> : null}
+        {error ? <ErrorText>{error}</ErrorText> : null}
         <p className="hint">
-          AES-256-GCM with a key from PBKDF2-SHA256 ({ITERATIONS.toLocaleString('en-US')} rounds), a random salt, and a
-          random IV. The original file name is locked inside too. There is no way to recover a forgotten password.
+          AES-256-GCM with a key from PBKDF2-SHA256 ({showNumber(ITERATIONS)} rounds), a random salt, and a random IV.
+          The original file name is locked inside too. There is no way to recover a forgotten password.
         </p>
       </div>
 
       {results.length ? (
-        <section className="stack" aria-live="polite">
+        <section className="panel stack dev-panel" aria-live="polite">
           <h2 className="dv2-h">{mode === 'encrypt' ? 'Locked files' : 'Opened files'}</h2>
           <ul className="file-list">
             {results.map((r, i) => (
@@ -260,7 +277,9 @@ export default function EncryptFileTool() {
                     </button>
                   </>
                 ) : (
-                  <span className="status-bad dv2-rowerr">{r.error}</span>
+                  <ErrorText as="span" className="dv2-rowerr">
+                    {r.error}
+                  </ErrorText>
                 )}
               </li>
             ))}

@@ -4,15 +4,23 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
+import { JobProgress } from '../../components/JobProgress'
 import { triggerDownload } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
+import { handoffFiles } from '../../lib/handoff'
 import { useHandoff } from '../../lib/useHandoff'
-import { useToolSettings } from '../../lib/prefs'
+import { oneOf, useToolSettings, type SettingRules } from '../../lib/prefs'
 import { zipStore } from '../../lib/zip'
 import { OFFICE_ACCEPT, SOURCE_LABEL } from '../../lib/office'
 import { canvasToBlob, stackPages } from '../../lib/domRaster'
+import { plainError } from '../../lib/plainError'
 import { detectDocKind, pagesToPdf, renderDocument, type RenderedDocument } from '../../lib/docRender'
-import { DOC_THEMES, type DocThemeId, type Paper } from '../../lib/docThemes'
+import { DOC_THEMES, PAPER_PX, type DocThemeId, type Paper } from '../../lib/docThemes'
+import { useI18n } from '../../lib/i18n'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { canvasPicture } from '../../lib/copyImage'
 
 type Output = 'images' | 'long' | 'pdf'
 type Format = 'png' | 'jpeg'
@@ -24,6 +32,15 @@ const DEFAULTS = {
   paper: 'a4' as Paper,
   marginMm: 18,
   theme: 'github' as DocThemeId,
+}
+
+const RULES: SettingRules<typeof DEFAULTS> = {
+  output: oneOf<Output>({ images: 1, long: 1, pdf: 1 }),
+  format: oneOf<Format>({ png: 1, jpeg: 1 }),
+  scale: { min: 1, max: 3 },
+  paper: Object.keys(PAPER_PX) as Paper[],
+  marginMm: { min: 0, max: 50 },
+  theme: DOC_THEMES.map((theme) => theme.id),
 }
 
 type Loaded = { file: File; base: string; preview: RenderedDocument; thumbs: string[] }
@@ -42,7 +59,9 @@ async function thumbnail(page: HTMLCanvasElement): Promise<string> {
 }
 
 export default function DocImageTool() {
-  const { settings, update } = useToolSettings('doc-image', DEFAULTS)
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const { settings, update } = useToolSettings('doc-image', DEFAULTS, RULES)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [busy, setBusy] = useState<string | null>(null)
@@ -61,6 +80,8 @@ export default function DocImageTool() {
   )
 
   const isWord = loaded ? loaded.preview.kind === 'docx' : false
+  /** Word pages and slides bring their own size and look. */
+  const ownPages = loaded ? /^(docx|pptx|odp)$/.test(loaded.preview.kind) : false
 
   const load = async (file: File) => {
     const token = ++runId.current
@@ -102,14 +123,15 @@ export default function DocImageTool() {
   }
 
   useHandoff((payload) => {
-    if (payload.files?.length) take(payload.files)
+    const files = handoffFiles(payload)
+    if (files.length) take(files)
   })
 
   // Page setup changes re-lay out documents that have no page size of their own.
   const layoutKey = `${settings.paper}-${settings.marginMm}-${settings.theme}`
   const lastLayout = useRef(layoutKey)
   useEffect(() => {
-    if (!loaded || isWord || lastLayout.current === layoutKey) return
+    if (!loaded || ownPages || lastLayout.current === layoutKey) return
     lastLayout.current = layoutKey
     void load(loaded.file)
     // Only the layout inputs should trigger this.
@@ -124,6 +146,15 @@ export default function DocImageTool() {
       return next
     })
     setOutputs([])
+  }
+
+  /** One picture: the chosen page, or all of them joined. */
+  const drawPicture = async () => {
+    if (!loaded) return null
+    const { scale, paper, marginMm, theme, output } = settings
+    const full = await renderDocument(loaded.file, { scale, paper, marginMm, theme })
+    const pages = full.pages.filter((_, i) => selected.has(i))
+    return canvasPicture(output === 'long' ? stackPages(pages, Math.round(16 * scale), '#e5e7eb') : pages[0])
   }
 
   const exportPages = async () => {
@@ -151,7 +182,10 @@ export default function DocImageTool() {
       const ext = settings.format === 'png' ? 'png' : 'jpg'
 
       if (settings.output === 'pdf') {
-        const bytes = await pagesToPdf(pages, full.pageWidth, full.pageHeight, { title: source.base })
+        const bytes = await pagesToPdf(pages, full.pageWidth, full.pageHeight, {
+          title: source.base,
+          scale: full.pages[0].width / full.pageWidth,
+        })
         if (runId.current !== token) return
         const file = new File([bytes.slice().buffer as ArrayBuffer], `${source.base}.pdf`, { type: 'application/pdf' })
         setOutputs([file])
@@ -220,7 +254,7 @@ export default function DocImageTool() {
           <DropZone
             accept={`${OFFICE_ACCEPT},.doc`}
             label="Drop a Word document"
-            hint=".docx keeps fonts, colours, tables, images, headers, and footers. Also .md, .html, .txt, .rtf, .csv, .xlsx, .pptx."
+            hint=".docx keeps fonts, colours, tables, images, headers, and footers. Also .pptx, .xlsx, .odt, .ods, .odp, .epub, .eml, .rtf, .csv, .md, .html, .txt."
             buttonLabel="Choose document"
             onFiles={take}
           />
@@ -234,7 +268,7 @@ export default function DocImageTool() {
           ) : null}
           {error ? (
             <p className="banner warn" role="alert">
-              {error}
+              {plainError(error, language)}
             </p>
           ) : null}
         </>
@@ -308,20 +342,22 @@ export default function DocImageTool() {
           </section>
 
           <aside className="panel">
-            <Segmented
-              label="Save as"
-              value={settings.output}
-              onChange={(output) => {
-                update({ output })
-                setOutputs([])
-              }}
-              block
-              options={[
-                { value: 'images', label: 'Page images' },
-                { value: 'long', label: 'One long image' },
-                { value: 'pdf', label: 'PDF' },
-              ]}
-            />
+            <div className="doc-seg doc-seg-sm">
+              <Segmented
+                label="Save as"
+                value={settings.output}
+                onChange={(output) => {
+                  update({ output })
+                  setOutputs([])
+                }}
+                block
+                options={[
+                  { value: 'images', label: 'Page images' },
+                  { value: 'long', label: 'One long image' },
+                  { value: 'pdf', label: 'PDF' },
+                ]}
+              />
+            </div>
             {settings.output !== 'pdf' ? (
               <Segmented
                 label="Format"
@@ -351,7 +387,7 @@ export default function DocImageTool() {
               ]}
             />
 
-            {!isWord ? (
+            {!ownPages ? (
               <>
                 <div className="grid-2">
                   <label className="field">
@@ -403,24 +439,26 @@ export default function DocImageTool() {
                       ? `Download one image (${count} ${count === 1 ? 'page' : 'pages'})`
                       : count === 1
                         ? 'Download image'
-                        : `Download ${count} images (ZIP)`}
+                        : `Download ${count} images (ZIP)`}{' '}
             </button>
-            {busy ? (
-              <div className="progress" style={{ marginTop: '0.6rem' }}>
-                <span style={{ width: `${progress * 100}%` }} />
-              </div>
-            ) : null}
-            {error ? (
-              <p className="status-bad" role="alert">
-                {error}
-              </p>
-            ) : null}
-            {outputs.length ? (
-              <p className="hint">
-                Saved {outputs.length === 1 ? outputs[0].name : `${outputs.length} files`} ·{' '}
-                {formatBytes(outputs.reduce((sum, f) => sum + f.size, 0))}
-              </p>
-            ) : null}
+            <CopyImageButton
+              className="btn btn-block"
+              disabled={!!busy}
+              image={
+                count && (settings.output === 'long' || (settings.output !== 'pdf' && count === 1)) ? drawPicture : null
+              }
+            />
+            {busy ? <JobProgress label={L('Drawing the pages', 'पेज बनाए जा रहे हैं')} value={progress} /> : null}
+            {error ? <ErrorText>{error}</ErrorText> : null}
+            <StatusText>
+              {outputs.length && !busy
+                ? `${
+                    outputs.length === 1
+                      ? L(`Made ${outputs[0].name}`, `${outputs[0].name} तैयार है`)
+                      : L(`Made ${outputs.length} pictures`, `${outputs.length} तस्वीरें तैयार हैं`)
+                  } · ${formatBytes(outputs.reduce((sum, f) => sum + f.size, 0))}`
+                : null}
+            </StatusText>
             <SendTo from="doc-image" files={outputs} />
           </aside>
         </div>

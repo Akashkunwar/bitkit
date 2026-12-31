@@ -1,0 +1,254 @@
+/* Several cities at once. The page then scrolls like any other, so nothing floats over it. */
+.live-stage[data-view='world'] {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1rem;
+  padding: 0.85rem 0.85rem 2rem;
+  overflow: visible;
+  touch-action: pan-y;
+}
+
+.live-stage[data-view='world']:fullscreen {
+  overflow-y: auto;
+}
+
+.live-stage[data-view='world'] .live-top,
+.live-stage[data-view='world'] .live-bottom {
+  position: static;
+  padding: 0;
+}
+
+.live-stage[data-view='world'] .live-top {
+  position: relative;
+}
+
+.live-stage[data-view='world'] .live-note {
+  margin: 0;
+}
+
+.live-stage .live-views .live-btn[aria-pressed='true'] {
+  background: var(--lc-ink);
+  color: var(--lc-bg);
+}
+
+/* The lists that open from the top lie over the buttons below them. */
+.live-stage .live-top {
+  z-index: 4;
+}
+
+/* Next to four buttons a place has no room for its name on a phone. It gets a row of its own. */
+@media (max-width: 480px) {
+  .live-stage .live-top {
+    grid-template-columns: auto 1fr;
+    align-items: center;
+  }
+
+  .live-stage .live-top > .live-pop {
+    position: static;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-self: center;
+    max-width: 100%;
+  }
+
+  .live-stage .live-top > .live-pop > .live-menu {
+    right: 0;
+    left: 0;
+    width: min(22rem, calc(100% - 1.5rem));
+    margin-inline: auto;
+    transform: none;
+  }
+}
+
+/* On a phone held sideways the buttons fit in one row, and three rows would cover the clock. */
+@media (max-height: 560px) and (min-width: 640px) {
+  .live-stage[data-view='clock'] {
+    padding-bottom: 5rem;
+  }
+
+  .live-stage .live-bottom {
+    flex-flow: row wrap;
+    justify-content: center;
+  }
+}
+
+/* The shared box and list take the colours of the chosen clock theme. */
+.live-world {
+  --ink: var(--lc-ink);
+  --muted: var(--lc-muted);
+  --bg: var(--lc-bg);
+  --bg-elev: var(--lc-card);
+  --bg-mute: var(--lc-soft);
+  --line: var(--lc-line);
+  --line-strong: var(--lc-line);
+  --accent: var(--lc-accent);
+  --accent-soft: var(--lc-soft);
+  display: grid;
+  gap: 1.25rem;
+  width: min(100%, 72rem);
+  margin-inline: auto;
+}
+
+.world-home {
+  text-align: center;
+}
+
+.world-home h2,
+.world-city h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.world-time {
+  margin: 0;
+  font-size: 2.6rem;
+  font-weight: 640;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+
+.world-home .world-time {
+  font-size: clamp(3.4rem, 16cqi, 7rem);
+  line-height: 1;
+}
+
+.world-seconds {
+  color: var(--lc-muted);
+  font-size: 0.5em;
+}
+
+.world-half {
+  margin-inline-start: 0.25em;
+  font-size: 0.4em;
+  letter-spacing: 0.04em;
+}
+
+.world-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.9rem;
+  margin: 0;
+  color: var(--lc-muted);
+  font-size: 0.9rem;
+}
+
+.world-home .world-line {
+  justify-content: center;
+}
+
+.world-light {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.world-cities {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.world-city {
+  min-width: 0;
+  padding: 0.5rem 0.5rem 0.9rem 1rem;
+  border: 1px solid var(--lc-line);
+  border-radius: 14px;
+  background: var(--lc-card);
+}
+
+.world-city[data-night] {
+  background: var(--lc-soft);
+}
+
+.world-head {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+.world-head h3 {
+  flex: 1;
+  min-width: 0;
+}
+
+.world-head button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--lc-muted);
+  cursor: pointer;
+}
+
+.world-head button:hover {
+  color: var(--lc-ink);
+}
+
+.live-world .place-picker {
+  width: min(100%, 26rem);
+  margin-inline: auto;
+  cursor: default;
+  user-select: text;
+}
+
+.live-world .place-picker .field {
+  margin-bottom: 0.4rem;
+}
+
+.live-world .place-list {
+  margin: 0;
+  padding: 0.25rem;
+  border: 1px solid var(--lc-line);
+  border-radius: 14px;
+  background: var(--lc-card);
+  list-style: none;
+}
+
+.live-world .place-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.25rem 0.6rem;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.live-world .place-list li[aria-selected='true'],
+.live-world .place-list li:hover {
+  background: var(--lc-soft);
+}
+
+.world-lines {
+  display: grid;
+  gap: 0.35rem;
+  align-content: center;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.world-lines li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.world-lines strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}

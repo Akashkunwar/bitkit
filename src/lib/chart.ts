@@ -1,4 +1,6 @@
-import { toNumber, type Table } from './table'
+import { clipText, escapeXml, seriesColor, svgText, textWidth, visibleChars } from './chartParts'
+import { pieData, pieHeight, pieSvg, shareText } from './chartPie'
+import { columnType, toNumber, type Table } from './table'
 
 export type ChartKind = 'bar' | 'groupedBar' | 'line' | 'area' | 'scatter' | 'pie' | 'donut'
 
@@ -12,6 +14,8 @@ export type ChartSpec = {
   showGrid: boolean
   showLegend: boolean
   showValues: boolean
+  /** Name for the smallest slices of a pie once they are added together. */
+  otherLabel?: string
 }
 
 export type Series = { name: string; values: (number | null)[] }
@@ -21,19 +25,48 @@ export type ChartData = {
   series: Series[]
 }
 
-/**
- * Categorical palette. Hues are spaced far enough apart to stay distinct, and
- * each holds its lightness so the set reads evenly in light and dark themes.
- */
-export const PALETTE = ['#0d8a78', '#7c3aed', '#c2610a', '#2563eb', '#b52d6b', '#3f7d1f', '#0e7490', '#a13a3a']
+export function isRound(kind: ChartKind): boolean {
+  return kind === 'pie' || kind === 'donut'
+}
+
+/** These kinds draw one value column, however many are picked. */
+export function drawsOneSeries(kind: ChartKind): boolean {
+  return isRound(kind) || kind === 'bar'
+}
 
 export function chartData(table: Table, spec: ChartSpec): ChartData {
   const labels = table.rows.map((row, i) => (row[spec.labelColumn] ?? `Row ${i + 1}`).trim() || `Row ${i + 1}`)
-  const series = spec.valueColumns.map((col) => ({
+  // The legend and the axis are built from this list, so it holds only what is drawn.
+  const columns = drawsOneSeries(spec.kind) ? spec.valueColumns.slice(0, 1) : spec.valueColumns
+  const series = columns.map((col) => ({
     name: table.headers[col] ?? `Column ${col + 1}`,
     values: table.rows.map((row) => toNumber(row[col] ?? '')),
   }))
   return { labels, series }
+}
+
+export type DefaultColumns = {
+  /** Along the axis: the first column that is not numbers, often a date. */
+  axisLabels: number
+  /** On the slices of a pie: words before dates. */
+  sliceNames: number
+  value: number
+}
+
+/** Which columns hold the names and the amounts, until the visitor picks others. */
+export function defaultColumns(table: Table): DefaultColumns {
+  const types = table.headers.map((_, i) =>
+    table.rows.some((row) => (row[i] ?? '').trim()) ? columnType(table.rows, i) : null,
+  )
+  const axisLabels = Math.max(
+    0,
+    types.findIndex((type) => type && type !== 'number'),
+  )
+  const words = types.indexOf('text')
+  const after = types.findIndex((type, i) => type === 'number' && i > axisLabels)
+  const anywhere = types.findIndex((type, i) => type === 'number' && i !== axisLabels)
+  const value = after >= 0 ? after : anywhere >= 0 ? anywhere : Math.min(1, Math.max(0, types.length - 1))
+  return { axisLabels, sliceNames: words >= 0 ? words : axisLabels, value }
 }
 
 function niceStep(range: number, targetTicks: number): number {
@@ -69,10 +102,6 @@ function fmt(n: number): string {
   return n.toFixed(2)
 }
 
-function esc(value: string): string {
-  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-}
-
 type Layout = {
   left: number
   right: number
@@ -82,34 +111,54 @@ type Layout = {
   plotH: number
 }
 
-function layoutOf(spec: ChartSpec): Layout {
+const LEGEND_ROW = 20
+
+/** Legend entries packed into as many rows as the width needs. */
+function legendRows(spec: ChartSpec, names: string[]): { index: number; text: string; x: number }[][] {
+  if (!spec.showLegend) return []
+  const left = 56
+  const room = spec.width - left - 16
+  const rows: { index: number; text: string; x: number }[][] = []
+  let x = room
+  names.forEach((name, index) => {
+    const text = clipText(name, room - 15, 12)
+    const width = 15 + textWidth(text, 12)
+    if (!rows.length || x + width > room) {
+      rows.push([])
+      x = 0
+    }
+    rows[rows.length - 1].push({ index, text, x: left + x })
+    x += width + 12
+  })
+  return rows
+}
+
+function layoutOf(spec: ChartSpec, legendRowCount: number): Layout {
   const left = 56
   const right = 16
   const top = spec.title ? 44 : 20
-  const bottom = spec.showLegend ? 62 : 42
+  const bottom = 42 + legendRowCount * LEGEND_ROW
   return {
     left,
     right,
     top,
     bottom,
     plotW: spec.width - left - right,
-    plotH: spec.height - top - bottom,
+    plotH: Math.max(40, spec.height - top - bottom),
   }
 }
 
-function legendSvg(spec: ChartSpec, data: ChartData): string {
-  if (!spec.showLegend) return ''
-  const y = spec.height - 18
-  let x = layoutOf(spec).left
-  const parts: string[] = []
-  data.series.forEach((s, i) => {
-    parts.push(
-      `<rect x="${x}" y="${y - 9}" width="10" height="10" rx="2" fill="${PALETTE[i % PALETTE.length]}"/>`,
-      `<text x="${x + 15}" y="${y}" class="lg">${esc(s.name)}</text>`,
-    )
-    x += 22 + s.name.length * 6.6
-  })
-  return parts.join('')
+function legendSvg(spec: ChartSpec, data: ChartData, rows: ReturnType<typeof legendRows>): string {
+  return rows
+    .flatMap((row, r) => {
+      const y = spec.height - 18 - (rows.length - 1 - r) * LEGEND_ROW
+      return row.map(
+        ({ index, text, x }) =>
+          `<rect x="${x.toFixed(2)}" y="${y - 9}" width="10" height="10" rx="2" fill="${seriesColor(index)}"/>` +
+          svgText(`x="${(x + 15).toFixed(2)}" y="${y}" class="lg"`, text, data.series[index].name),
+      )
+    })
+    .join('')
 }
 
 function gridSvg(spec: ChartSpec, l: Layout, bounds: { min: number; max: number; step: number }): string {
@@ -132,8 +181,13 @@ function xLabelsSvg(l: Layout, labels: string[], spec: ChartSpec): string {
     .map((label, i) => {
       if (i % stride !== 0) return ''
       const x = l.left + slot * (i + 0.5)
-      const text = label.length > 12 ? `${label.slice(0, 11)}…` : label
-      return `<text x="${x.toFixed(2)}" y="${spec.height - (spec.showLegend ? 46 : 22)}" class="ax" text-anchor="middle">${esc(text)}</text>`
+      const chars = visibleChars(label.slice(0, 200))
+      const text = chars.length > 12 ? `${chars.slice(0, 11).join('')}…` : label
+      return svgText(
+        `x="${x.toFixed(2)}" y="${spec.height - l.bottom + 20}" class="ax" text-anchor="middle"`,
+        text,
+        label,
+      )
     })
     .join('')
 }
@@ -141,13 +195,13 @@ function xLabelsSvg(l: Layout, labels: string[], spec: ChartSpec): string {
 function barsSvg(spec: ChartSpec, data: ChartData, l: Layout, bounds: { min: number; max: number }): string {
   const groups = data.labels.length
   const slot = l.plotW / Math.max(1, groups)
-  const count = spec.kind === 'groupedBar' ? data.series.length : 1
+  const count = data.series.length
   const inner = slot * 0.72
   const barW = inner / count
   const zeroY = l.top + l.plotH - ((0 - bounds.min) / (bounds.max - bounds.min)) * l.plotH
   const parts: string[] = []
 
-  data.series.slice(0, count).forEach((s, si) => {
+  data.series.forEach((s, si) => {
     s.values.forEach((value, i) => {
       if (value == null) return
       const y = l.top + l.plotH - ((value - bounds.min) / (bounds.max - bounds.min)) * l.plotH
@@ -155,7 +209,7 @@ function barsSvg(spec: ChartSpec, data: ChartData, l: Layout, bounds: { min: num
       const top = Math.min(y, zeroY)
       const height = Math.max(1, Math.abs(zeroY - y))
       parts.push(
-        `<rect x="${x.toFixed(2)}" y="${top.toFixed(2)}" width="${Math.max(1, barW - 2).toFixed(2)}" height="${height.toFixed(2)}" rx="2" fill="${PALETTE[si % PALETTE.length]}"/>`,
+        `<rect x="${x.toFixed(2)}" y="${top.toFixed(2)}" width="${Math.max(1, barW - 2).toFixed(2)}" height="${height.toFixed(2)}" rx="2" fill="${seriesColor(si)}"/>`,
       )
       if (spec.showValues && count === 1) {
         parts.push(
@@ -229,7 +283,7 @@ function linesSvg(spec: ChartSpec, data: ChartData, l: Layout, bounds: { min: nu
   const zeroY = l.top + l.plotH - ((0 - bounds.min) / (bounds.max - bounds.min)) * l.plotH
   const parts: string[] = []
   data.series.forEach((s, si) => {
-    const color = PALETTE[si % PALETTE.length]
+    const color = seriesColor(si)
     const d = linePath(s.values, l, bounds)
     if (!d) return
     if (spec.kind === 'area') parts.push(areaFills(s.values, l, bounds, zeroY, color))
@@ -254,86 +308,63 @@ function scatterSvg(data: ChartData, l: Layout, bounds: { min: number; max: numb
         if (value == null) return ''
         const x = l.left + slot * (i + 0.5)
         const y = l.top + l.plotH - ((value - bounds.min) / (bounds.max - bounds.min)) * l.plotH
-        return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4.5" fill="${PALETTE[si % PALETTE.length]}" fill-opacity="0.75"/>`
+        return `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="4.5" fill="${seriesColor(si)}" fill-opacity="0.75"/>`
       }),
     )
     .join('')
 }
 
-function pieSvg(spec: ChartSpec, data: ChartData): string {
-  const series = data.series[0]
-  if (!series) return ''
-  const values = series.values.map((v) => (v != null && v > 0 ? v : 0))
-  const total = values.reduce((a, b) => a + b, 0)
-  if (total <= 0) return ''
-
-  const cx = spec.width / 2
-  const cy = spec.title ? spec.height / 2 + 8 : spec.height / 2
-  const radius = Math.min(spec.width, spec.height - (spec.showLegend ? 60 : 20)) / 2 - 12
-  const inner = spec.kind === 'donut' ? radius * 0.58 : 0
-  const parts: string[] = []
-  let angle = -Math.PI / 2
-
-  values.forEach((value, i) => {
-    if (value <= 0) return
-    const sweep = (value / total) * Math.PI * 2
-    const end = angle + sweep
-    const large = sweep > Math.PI ? 1 : 0
-    const x0 = cx + Math.cos(angle) * radius
-    const y0 = cy + Math.sin(angle) * radius
-    const x1 = cx + Math.cos(end) * radius
-    const y1 = cy + Math.sin(end) * radius
-    const color = PALETTE[i % PALETTE.length]
-
-    if (inner) {
-      const ix0 = cx + Math.cos(end) * inner
-      const iy0 = cy + Math.sin(end) * inner
-      const ix1 = cx + Math.cos(angle) * inner
-      const iy1 = cy + Math.sin(angle) * inner
-      parts.push(
-        `<path d="M${x0.toFixed(2)} ${y0.toFixed(2)}A${radius} ${radius} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}L${ix0.toFixed(2)} ${iy0.toFixed(2)}A${inner} ${inner} 0 ${large} 0 ${ix1.toFixed(2)} ${iy1.toFixed(2)}Z" fill="${color}"/>`,
-      )
-    } else {
-      parts.push(
-        `<path d="M${cx} ${cy}L${x0.toFixed(2)} ${y0.toFixed(2)}A${radius} ${radius} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}Z" fill="${color}"/>`,
-      )
-    }
-
-    if (spec.showValues) {
-      const mid = angle + sweep / 2
-      const lr = inner ? (radius + inner) / 2 : radius * 0.68
-      parts.push(
-        `<text x="${(cx + Math.cos(mid) * lr).toFixed(2)}" y="${(cy + Math.sin(mid) * lr + 4).toFixed(2)}" class="pv" text-anchor="middle">${Math.round((value / total) * 100)}%</text>`,
-      )
-    }
-    angle = end
-  })
-  return parts.join('')
-}
-
 const STYLE = `<style>
-.ax{font:11px system-ui,sans-serif;fill:#5c706d}
-.lg{font:11px system-ui,sans-serif;fill:#5c706d}
+.ax{font:12px system-ui,sans-serif;fill:#5c706d}
+.lg{font:12px system-ui,sans-serif;fill:#5c706d}
 .vl{font:10px system-ui,sans-serif;fill:#5c706d}
-.pv{font:11px system-ui,sans-serif;fill:#fff;font-weight:600}
+.pv{font:12px system-ui,sans-serif;font-weight:600}
+.pn{font:12px system-ui,sans-serif;fill:#10201f}
+.lh{font:600 12px system-ui,sans-serif;fill:#5c706d}
 .ti{font:600 15px system-ui,sans-serif;fill:#10201f}
 .gr{stroke:#dbe4e2;stroke-width:1}
 .ai{stroke:#c4d2cf;stroke-width:1}
 </style>`
 
+/** What the picture shows, for screen readers and for anyone who cannot see the colours. */
+function describe(spec: ChartSpec, data: ChartData): string {
+  const names = data.series.map((s) => s.name).join(', ')
+  const title = spec.title.trim()
+  if (!isRound(spec.kind)) return title ? `${title}: ${names}` : names
+  const slices = pieData(data, spec.otherLabel).slices.map((slice) => `${slice.label} ${shareText(slice.share)}`)
+  return [title, `${names}: ${slices.join(', ')}`].filter(Boolean).join('. ')
+}
+
+/**
+ * The same chart sized for a given width. It gets taller when the names need
+ * more lines, so nothing has to shrink to fit.
+ */
+export function fitChart(table: Table, spec: ChartSpec, width: number): ChartSpec {
+  const wide = width >= spec.width
+  const sized = { ...spec, width, height: wide ? spec.height : Math.round(Math.min(spec.height, 90 + width * 0.6)) }
+  const data = chartData({ headers: table.headers, rows: isRound(spec.kind) ? table.rows : [] }, sized)
+  if (isRound(spec.kind)) return { ...sized, height: pieHeight(sized, pieData(data, spec.otherLabel)) }
+  const names = data.series.map((s) => s.name)
+  const extraRows = Math.max(0, legendRows(sized, names).length - 1)
+  return { ...sized, height: sized.height + extraRows * LEGEND_ROW }
+}
+
 export function chartSvg(table: Table, spec: ChartSpec): string {
   const data = chartData(table, spec)
-  const l = layoutOf(spec)
+  const round = isRound(spec.kind)
+  const names = data.series.map((s) => s.name)
+  const legend = round ? [] : legendRows(spec, names)
+  const l = layoutOf(spec, legend.length)
+  const titleX = round && spec.width < 520 ? 8 : l.left
+  const title = clipText(spec.title, spec.width - titleX - 8, 15)
   const head = [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${spec.width}" height="${spec.height}" viewBox="0 0 ${spec.width} ${spec.height}" role="img">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${spec.width}" height="${spec.height}" viewBox="0 0 ${spec.width} ${spec.height}" role="img" aria-label="${escapeXml(describe(spec, data))}">`,
     STYLE,
     `<rect width="${spec.width}" height="${spec.height}" fill="#ffffff"/>`,
-    spec.title ? `<text x="${l.left}" y="26" class="ti">${esc(spec.title)}</text>` : '',
+    spec.title ? svgText(`x="${titleX}" y="26" class="ti"`, title, spec.title) : '',
   ]
 
-  if (spec.kind === 'pie' || spec.kind === 'donut') {
-    return [...head, pieSvg(spec, data), legendSvg(spec, data), '</svg>'].join('')
-  }
+  if (round) return [...head, pieSvg(spec, data), '</svg>'].join('')
 
   const all = data.series.flatMap((s) => s.values.filter((v): v is number => v != null))
   const bounds = axisBounds(all)
@@ -353,7 +384,7 @@ export function chartSvg(table: Table, spec: ChartSpec): string {
     `<line x1="${l.left}" y1="${zeroY.toFixed(2)}" x2="${l.left + l.plotW}" y2="${zeroY.toFixed(2)}" class="ai"/>`,
     `<line x1="${l.left}" y1="${l.top}" x2="${l.left}" y2="${l.top + l.plotH}" class="ai"/>`,
     xLabelsSvg(l, data.labels, spec),
-    legendSvg(spec, data),
+    legendSvg(spec, data, legend),
     '</svg>',
   ].join('')
 }

@@ -1,0 +1,42 @@
+.pi-file-pick {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pi-files .file-row {
+  padding-block: 0.15rem;
+}
+
+.pi-files .file-row[data-on='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pi-range {
+  margin-block: 0.75rem 1rem;
+}
+
+.pi-range .text-input {
+  flex: 1;
+  min-width: 9rem;
+}
+
+.pi-name {
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
+.pi-files {
+  margin-block-end: 1rem;
+}

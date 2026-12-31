@@ -1,0 +1,459 @@
+.note-kept {
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg-mute);
+}
+
+.note-kept p {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.tool-layout > .note-told:empty {
+  display: none;
+}
+
+/* ---------- The list ---------- */
+
+.note-side {
+  display: grid;
+  align-content: start;
+  gap: 0.7rem;
+}
+
+.note-side .note-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-side .note-item {
+  display: grid;
+  gap: 0.15rem;
+  justify-content: stretch;
+}
+
+.note-side .note-item-title {
+  display: block;
+  font-weight: 550;
+}
+
+.note-item-title svg {
+  margin-inline-end: 0.3rem;
+  vertical-align: -1px;
+  color: var(--accent-strong);
+}
+
+.note-item-more {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.note-item-more time {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-item-preview,
+.note-item-tags {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-item-tags {
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+}
+
+.note-filter .chip {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-sort {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.note-sort select {
+  flex: 1;
+  min-width: 0;
+}
+
+.note-none:empty {
+  display: none;
+}
+
+.note-side .notes-actions {
+  grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+  margin: 0;
+}
+
+.note-side .notes-actions > .btn {
+  padding-inline: 0.3rem;
+  font-size: 0.82rem;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+/* ---------- The note ---------- */
+
+.note-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.note-head:not(:empty) {
+  min-height: 2rem;
+  margin-bottom: 0.5rem;
+}
+
+.note-head .btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-inline-start: -0.4rem;
+}
+
+.note-saved {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-failed {
+  margin-bottom: 0.8rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+}
+
+.note-failed p {
+  margin: 0 0 0.6rem;
+  color: var(--danger);
+}
+
+/*
+ * The text box and the copy with the checkboxes lie on top of each other, so
+ * whatever decides where a line breaks has to be the same in both.
+ */
+.note-write {
+  display: grid;
+  margin-bottom: var(--space-4);
+}
+
+.note-write > .note-words.note-words {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: max(42vh, calc(100dvh - 30rem));
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  line-height: 1.6;
+  tab-size: 4;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  resize: none;
+  unicode-bidi: plaintext;
+}
+
+.note-write > textarea.note-words.note-words {
+  height: 100%;
+  overflow: hidden;
+}
+
+.note-write[data-long] > textarea.note-words.note-words {
+  height: 70vh;
+  overflow: auto;
+}
+
+.note-write > .note-copy.note-copy {
+  border-color: transparent;
+  color: transparent;
+  pointer-events: none;
+}
+
+.note-done {
+  text-decoration: line-through;
+  text-decoration-color: var(--muted);
+}
+
+.note-tick {
+  position: relative;
+}
+
+.note-tick input {
+  position: absolute;
+  inset-block: -0.1em;
+  inset-inline: -2px;
+  width: calc(100% + 4px);
+  height: auto;
+  margin: 0;
+  appearance: none;
+  border: 0;
+  background: var(--bg-elev);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.note-tick input::before,
+.note-tick input::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  content: '';
+}
+
+.note-tick input::before {
+  box-sizing: border-box;
+  width: 1.2em;
+  height: 1.2em;
+  border: 1.5px solid var(--muted);
+  border-radius: 4px;
+  transform: translate(-50%, -50%);
+}
+
+.note-tick input:hover::before {
+  border-color: var(--accent);
+}
+
+.note-tick input:checked::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.note-tick input:checked::after {
+  width: 0.35em;
+  height: 0.65em;
+  border: solid var(--accent-ink);
+  border-width: 0 2px 2px 0;
+  transform: translate(-50%, -60%) rotate(45deg);
+}
+
+.note-tick input:focus-visible {
+  outline: var(--focus);
+  outline-offset: 0;
+}
+
+@media (forced-colors: active) {
+  .note-tick input:checked::before {
+    background: Highlight;
+  }
+}
+
+.note-progress {
+  margin: calc(var(--space-2) * -1) 0 var(--space-4);
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.note-progress > span {
+  margin-inline-end: auto;
+}
+
+/* ---------- Tags ---------- */
+
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: var(--space-4);
+}
+
+.note-tags input {
+  flex: 1 1 8rem;
+  width: auto;
+  max-width: 14rem;
+}
+
+.note-tag {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding-inline-start: 0.7rem;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-size: 0.85rem;
+}
+
+.note-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-tag button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+/* ---------- Windows ---------- */
+
+.note-dialog {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.note-version {
+  max-height: 45vh;
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.note-version pre {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: var(--font-mono);
+  font-size: 0.88rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-version strong + pre {
+  margin-top: 0.5rem;
+}
+
+.note-trash {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.note-trash li {
+  display: grid;
+  gap: 0.5rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.note-trash strong,
+.note-trash p {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.note-formats {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.note-formats .btn {
+  display: grid;
+  justify-content: start;
+  justify-items: start;
+  gap: 0.1rem;
+  height: auto;
+  padding: 0.6rem 0.9rem;
+  text-align: start;
+  white-space: normal;
+}
+
+/* ---------- Small and touch screens ---------- */
+
+@media (max-width: 960px) {
+  .notes-split {
+    min-height: 0;
+  }
+
+  .notes-split[data-screen='both'] .note-side {
+    order: 1;
+  }
+
+  .note-side .note-list {
+    max-height: none;
+  }
+
+  .note-head .note-delete {
+    padding-inline: 0.7rem;
+  }
+
+  /* One row, so that the words of the note start on the first screen. */
+  .note-toolbar.note-toolbar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0.35rem;
+  }
+
+  .note-toolbar .btn {
+    flex-direction: column;
+    gap: 0.2rem;
+    min-height: 3.1rem;
+    padding: 0.35rem 0.1rem;
+    font-size: 0.7rem;
+    line-height: 1.1;
+    white-space: normal;
+  }
+}
+
+@media (pointer: coarse) {
+  .note-write > .note-words.note-words {
+    font-size: 16px;
+  }
+
+  /* Each line of a checklist is as tall as a finger needs. */
+  .note-write[data-tasks] > .note-words.note-words {
+    line-height: 2.75rem;
+  }
+
+  .note-tick input {
+    inset-block: -0.85rem;
+    inset-inline: -4px;
+    width: calc(100% + 8px);
+  }
+
+  .note-tag button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .note-side .note-item {
+    min-height: 44px;
+  }
+
+  .note-filter .chip {
+    min-height: 44px;
+  }
+}
+
+/* Safari on phones puts three pixels of its own inside a text box. */
+@supports (-webkit-touch-callout: none) {
+  .note-write > .note-copy.note-copy {
+    padding-inline: calc(0.75rem + 3px);
+  }
+}

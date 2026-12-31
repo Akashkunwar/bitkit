@@ -8,6 +8,7 @@
  * states), on prices that either exclude or already include the tax.
  */
 import { itemId, lineAmount, moneyRound } from './invoice'
+import { moneyLocale } from './numberStyle'
 import { amountToWords, type WordScale } from './numwords'
 
 export { itemId, moneyRound }
@@ -34,7 +35,7 @@ export const KIND_ORDER: DocKind[] = ['receipt', 'quote', 'po', 'proforma', 'cre
 export type BizCurrency = {
   code: string
   symbol: string
-  /** What jsPDF's Latin-1 fonts can print. */
+  /** What the fonts built into PDF readers can print. */
   pdfSymbol: string
   locale: string
   major: string
@@ -106,13 +107,16 @@ export function currencyOf(code: string): BizCurrency {
 /** "₹1,23,456.50" on screen, "Rs. 1,23,456.50" in the PDF. */
 export function formatAmount(value: number, currency: BizCurrency, forPdf = false): string {
   const n = moneyRound(value)
-  const body = Math.abs(n).toLocaleString(currency.locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const body = Math.abs(n).toLocaleString(moneyLocale(currency.locale), {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
   return `${n < 0 ? '-' : ''}${forPdf ? currency.pdfSymbol : currency.symbol}${body}`
 }
 
 export function amountWords(value: number, currency: BizCurrency): string {
   const words = amountToWords(moneyRound(value), {
-    scale: currency.scale,
+    scale: moneyLocale(currency.locale) === 'en-IN' ? 'indian' : 'international',
     major: currency.major,
     minor: currency.minor,
   })
@@ -416,7 +420,11 @@ function addDays(days: number): string {
   return isoDay(new Date(Date.now() + days * 86_400_000))
 }
 
-export function emptyDoc(kind: DocKind, number = formatDocNumber({ prefix: KINDS[kind].prefix, next: 1 })): BizDoc {
+export function emptyDoc(
+  kind: DocKind,
+  number = formatDocNumber({ prefix: KINDS[kind].prefix, next: 1 }),
+  currency = 'INR',
+): BizDoc {
   const today = isoDay()
   const priced = kind === 'quote' || kind === 'po' || kind === 'proforma' || kind === 'credit'
   return {
@@ -424,7 +432,7 @@ export function emptyDoc(kind: DocKind, number = formatDocNumber({ prefix: KINDS
     title: KINDS[kind].title,
     number,
     date: today,
-    currency: 'INR',
+    currency,
     party: 'Client name\nCompany\nCity',
     billTo: '',
     shipTo: '',

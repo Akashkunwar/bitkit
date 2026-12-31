@@ -1,0 +1,267 @@
+.scan-dialog {
+  --around: 24rem;
+  width: min(46rem, 100%);
+  padding-bottom: 0;
+}
+
+/* The panel scrolls when it has to; its parts keep their height. */
+.scan-dialog > * {
+  flex-shrink: 0;
+}
+
+.scan-frame,
+.scan-live {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 10rem;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+
+.scan-frame {
+  /* Room for corners that lie on the rim of the photo. */
+  padding: 1.25rem;
+}
+
+.scan-camera[hidden] {
+  display: none;
+}
+
+.scan-camera {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.scan-live {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.scan-live video {
+  display: block;
+  max-width: 100%;
+  max-height: calc(var(--vv-h, 100dvh) - 17rem);
+}
+
+.scan-photo {
+  position: relative;
+  width: min(100%, calc((var(--vv-h, 100dvh) - var(--around)) * var(--shape)));
+  min-width: min(100%, 9rem);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.scan-photo > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.scan-photo svg,
+.scan-live svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.scan-outside {
+  fill: color-mix(in srgb, var(--ink) 45%, transparent);
+}
+
+.scan-outline {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+  stroke: var(--accent);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+
+.scan-corner {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.scan-corner::before {
+  content: '';
+  position: absolute;
+  inset: 11px;
+  border: 3px solid var(--accent);
+  border-radius: 50%;
+  background: var(--bg-elev);
+  box-shadow: 0 0 0 2px var(--bg-elev);
+}
+
+.scan-corner[data-held='true'] {
+  cursor: grabbing;
+}
+
+/* The finger hides the corner; the lens above shows it. */
+.scan-corner[data-held='true']::before {
+  background: transparent;
+}
+
+.scan-lens {
+  position: absolute;
+  top: 0.4rem;
+  border: 3px solid var(--bg-elev);
+  border-radius: 50%;
+  background-color: var(--bg-sunken);
+  background-repeat: no-repeat;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.scan-lens[data-side='left'] {
+  left: 0.4rem;
+}
+
+.scan-lens[data-side='right'] {
+  right: 0.4rem;
+}
+
+.scan-lens::before,
+.scan-lens::after {
+  content: '';
+  position: absolute;
+  background: var(--accent);
+}
+
+.scan-lens::before {
+  top: 50%;
+  left: 30%;
+  width: 40%;
+  height: 2px;
+  margin-top: -1px;
+}
+
+.scan-lens::after {
+  top: 30%;
+  left: 50%;
+  width: 2px;
+  height: 40%;
+  margin-left: -1px;
+}
+
+.scan-result {
+  display: block;
+  max-width: 100%;
+  max-height: calc(var(--vv-h, 100dvh) - var(--around));
+  min-height: 8rem;
+  object-fit: contain;
+  box-shadow: var(--shadow-sm);
+}
+
+.scan-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem 1.25rem;
+  align-items: flex-start;
+}
+
+/* Four short words: one row on every phone. */
+.scan-options .doc-seg {
+  --seg-min: 3.25rem;
+  flex: 1 1 18rem;
+}
+
+.scan-options .field {
+  margin: 0;
+}
+
+.scan-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 1rem;
+}
+
+.scan-actions {
+  position: sticky;
+  bottom: 0;
+  justify-content: flex-start;
+  padding: 0.5rem 0 1rem;
+  background: var(--bg-elev);
+}
+
+.scan-shutter {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border: 3px solid var(--bg-elev);
+  border-radius: 50%;
+  outline: 3px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.scan-shutter:focus-visible {
+  outline-width: 5px;
+}
+
+.scan-shutter:disabled {
+  opacity: 0.5;
+}
+
+@media (max-width: 640px) {
+  .scan-dialog {
+    --around: 31.5rem;
+  }
+
+  .scan-frame {
+    padding: 0.9rem 1.25rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .scan-dialog {
+    --around: 27rem;
+  }
+}
+
+/* A phone on its side: the picture beside the buttons. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .scan-dialog {
+    --around: 10rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: start;
+    column-gap: 1rem;
+  }
+
+  .scan-dialog > .sheet-head {
+    grid-column: 1 / -1;
+  }
+
+  .scan-dialog > .scan-frame,
+  .scan-dialog > .scan-camera {
+    grid-row: 2 / span 4;
+  }
+
+  .scan-dialog > :not(.sheet-head, .scan-frame, .scan-camera) {
+    grid-column: 2;
+  }
+
+  .scan-dialog:has(> .scan-camera[hidden]):not(:has(> .scan-frame)) > * {
+    grid-column: 1 / -1;
+  }
+
+  .scan-live video {
+    max-height: calc(var(--vv-h, 100dvh) - 10rem);
+  }
+}

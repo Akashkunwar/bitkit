@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aesDecrypt, aesEncrypt } from '../lib/aesText'
 import { colorShades, mixColors } from '../lib/colorMix'
-import { formatJs, minifyCss, minifyJs } from '../lib/codeFormat'
 import { decodeEntities, encodeEntities } from '../lib/entities'
 import { md5Hex } from '../lib/md5'
 import { sha224Hex } from '../lib/sha224'
@@ -21,10 +20,7 @@ describe('codecs added to the existing tools', () => {
     expect(jsonToXml({ kit: true })).toContain('<kit>true</kit>')
   })
 
-  it('formats JavaScript, minifies it, and builds a shade ramp', () => {
-    expect(formatJs('const a={b:1};')).toContain('\n')
-    expect(minifyJs('const a = 1; // note')).toBe('const a=1;')
-    expect(minifyCss('a { color: red; }')).toBe('a{color:red}')
+  it('builds a shade ramp', () => {
     const ramp = colorShades('#888888', 5)
     expect(ramp).toHaveLength(5)
     expect(ramp[2]?.toLowerCase()).toBe('#888888')

@@ -1,0 +1,80 @@
+/* Tool cards on Home, a category's page and in search results. */
+
+.tool-list {
+  /* Three across at most, so a preview of six fills whole rows. */
+  grid-template-columns: repeat(auto-fill, minmax(max(16rem, 30%), 1fr));
+}
+
+.tool-card h3 .game-mark {
+  display: inline-block;
+  margin-left: 0.4rem;
+  color: var(--muted);
+  line-height: 1;
+  vertical-align: -0.1em;
+}
+
+/* A phone gets one tidy list instead of a tower of cards: half the height, and
+   the names line up to be read down. */
+@media (max-width: 560px) {
+  .tool-list {
+    gap: 0;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg-elev);
+    box-shadow: var(--shadow-sm);
+  }
+
+  .tool-list .tool-card,
+  .tool-list .tool-card:hover,
+  .tool-list .tool-card:focus-within {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    transform: none;
+  }
+
+  .tool-list .tool-card + .tool-card {
+    border-top: 1px solid var(--line);
+  }
+
+  .tool-list .tool-card-link {
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.5rem;
+    padding: 0.55rem 3.25rem 0.55rem 0.8rem;
+  }
+
+  .tool-list .tool-icon {
+    width: 2.1rem;
+    height: 2.1rem;
+    border-radius: 10px;
+  }
+
+  .tool-list .tool-card-text {
+    gap: 0.05rem;
+  }
+
+  .tool-list .tool-card h3 {
+    padding-right: 0;
+  }
+
+  .tool-list .tool-card p {
+    font-size: 0.8rem;
+    -webkit-line-clamp: 1;
+  }
+
+  /* The coloured icon already says which kind of tool it is. */
+  .tool-list .tool-tag {
+    display: none;
+  }
+
+  .tool-list .pin-btn {
+    top: 50%;
+    right: 0.25rem;
+    min-width: 44px;
+    min-height: 44px;
+    translate: 0 -50%;
+  }
+}

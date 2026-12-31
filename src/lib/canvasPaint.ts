@@ -160,8 +160,3 @@ export function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', qual
     )
   })
 }
-
-/** True when the browser can put an image on the clipboard. */
-export function canCopyImages(): boolean {
-  return typeof navigator !== 'undefined' && !!navigator.clipboard?.write && typeof ClipboardItem !== 'undefined'
-}

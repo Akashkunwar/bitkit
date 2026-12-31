@@ -350,7 +350,7 @@ describe('meeting planner', () => {
     expect(rows[0].hours).toHaveLength(24)
     const overlaps = findOverlaps(rows)
     expect(overlaps.length).toBeGreaterThan(0)
-    expect(overlaps[0].count).toBeGreaterThan(0)
+    expect(overlaps[0].minutes).toBeGreaterThan(0)
   })
 
   it('finds no overlap for zones on opposite sides of the world', () => {

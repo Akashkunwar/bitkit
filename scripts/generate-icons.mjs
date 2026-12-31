@@ -181,3 +181,11 @@ for (const { file, size, opts } of targets) {
   writeFileSync(resolve(PUBLIC, file), drawIcon(size, opts))
   console.log(`wrote public/${file} (${size}x${size})`)
 }
+
+// The browser extension in extension/ uses the same mark.
+const EXTENSION_ICONS = resolve(HERE, '..', 'extension', 'icons')
+mkdirSync(EXTENSION_ICONS, { recursive: true })
+for (const size of [16, 32, 48, 128]) {
+  writeFileSync(resolve(EXTENSION_ICONS, `${size}.png`), drawIcon(size))
+  console.log(`wrote extension/icons/${size}.png`)
+}

@@ -1,0 +1,37 @@
+.diagram-samples {
+  margin-top: 1rem;
+}
+
+.diagram-actions {
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.diagram-preview .html-frame {
+  transition: opacity 0.15s;
+}
+
+/* The sheet is white in every theme, because that is how the file comes out. */
+.diagram-preview[data-sheet='true'] {
+  background: #fff;
+}
+
+.diagram-preview[data-stale='true'] .html-frame {
+  opacity: 0.45;
+}
+
+.diagram-preview .status-line .hint {
+  margin: 0;
+  text-align: center;
+}
+
+.diagram-failed {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: center;
+  text-align: center;
+}
+
+.diagram-failed .status-bad {
+  margin: 0;
+}

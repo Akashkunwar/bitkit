@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ThemeContext, type ThemeState } from './useTheme'
+import { embedTheme } from '../lib/embeds'
+import { useMedia } from '../lib/useMedia'
 import {
   APPEARANCE_KEY,
   DEFAULT_APPEARANCE,
@@ -39,10 +41,6 @@ function initialMode(): ThemeMode {
   return isThemeMode(stored) ? stored : 'system'
 }
 
-function systemPrefersDark(): boolean {
-  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches
-}
-
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const ssr = typeof window === 'undefined'
   const [mode, setModeState] = useState<ThemeMode>(() => (ssr ? 'system' : initialMode()))
@@ -50,23 +48,18 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [prefs, setPrefsState] = useState<AppearancePrefs>(() =>
     ssr ? DEFAULT_APPEARANCE : parseAppearance(read(APPEARANCE_KEY)),
   )
-  const [prefersDark, setPrefersDark] = useState<boolean>(() => (ssr ? false : systemPrefersDark()))
-
   // Following the OS has to mean following it live, not only at load.
-  useEffect(() => {
-    const query = window.matchMedia?.('(prefers-color-scheme: dark)')
-    if (!query) return
-    const onChange = (event: MediaQueryListEvent) => setPrefersDark(event.matches)
-    query.addEventListener('change', onChange)
-    return () => query.removeEventListener('change', onChange)
-  }, [])
+  const prefersDark = useMedia('(prefers-color-scheme: dark)')
+  const moreContrast = useMedia('(prefers-contrast: more)')
 
-  const theme = resolveTheme(mode, pair, prefersDark)
-  const systemTheme = resolveTheme('system', pair, prefersDark)
+  // A calculator on another site wears the colours that site asked for, whatever the visitor picked here.
+  const theme = (ssr ? null : embedTheme(window.location)) ?? resolveTheme(mode, pair, prefersDark, moreContrast)
+  const systemTheme = resolveTheme('system', pair, prefersDark, moreContrast)
 
   useEffect(() => {
     const root = document.documentElement
     root.dataset.theme = theme
+    root.dataset.contrast = moreContrast && mode === 'system' ? 'more' : 'normal'
     write(THEME_KEY, mode)
     // Both media-scoped tags are replaced by one explicit value once a theme is
     // resolved, so the browser chrome matches the app rather than the OS.
@@ -74,7 +67,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       meta.setAttribute('content', themeMeta(theme).themeColor)
       meta.removeAttribute('media')
     }
-  }, [theme, mode])
+  }, [theme, mode, moreContrast])
 
   useEffect(() => {
     write(THEME_PAIR_KEY, JSON.stringify(pair))

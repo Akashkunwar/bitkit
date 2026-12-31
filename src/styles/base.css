@@ -53,6 +53,27 @@ textarea {
   letter-spacing: inherit;
 }
 
+/* Arabic, Hebrew and Urdu start from the right, line by line, wherever people
+   write. Code keeps to the left even when a line begins with such a word. */
+:where(textarea, input:not([type]), input[type='text'], input[type='search']):where(:not([dir='ltr'], [dir='rtl'])) {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+
+[data-writes='code'] :where(textarea, input) {
+  unicode-bidi: normal;
+}
+
+/* Touch screens: 16px text in form fields, or iOS zooms the page on focus.
+   Element-only specificity, so a tool's own class still wins. */
+@media (pointer: coarse) {
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
+
 button {
   cursor: pointer;
 }
@@ -100,7 +121,7 @@ li > code,
 td > code,
 .hint code,
 .lede code {
-  font-size: 0.86em;
+  font-size: max(0.75rem, 0.86em);
   padding: 0.1em 0.38em;
   border-radius: 6px;
   background: var(--bg-mute);
@@ -127,7 +148,7 @@ kbd {
   align-items: center;
   justify-content: center;
   min-width: 1.35rem;
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 500;
   line-height: 1;
   color: var(--muted);
@@ -214,7 +235,7 @@ kbd {
 }
 
 .kicker {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;

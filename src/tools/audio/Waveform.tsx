@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import { niceTicks, waveformPeaks, type AudioData, type Peaks } from '../../lib/audioDsp'
 import { formatClock } from '../../lib/media'
+import { useI18n } from '../../lib/i18n'
 import { useThemeColors } from './useThemeColors'
 
 export type Selection = { start: number; end: number }
@@ -26,6 +27,7 @@ const HEIGHT = 140
 const AXIS = 18
 
 export function Waveform({ duration, peaksFor, selection, onSelect, onSeek, position, playing, label }: Props) {
+  const { language } = useI18n()
   const wrapRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const headRef = useRef<HTMLDivElement>(null)
@@ -148,7 +150,11 @@ export function Waveform({ duration, peaksFor, selection, onSelect, onSeek, posi
       className="aud-wave"
       tabIndex={0}
       role="group"
-      aria-label={`${label}. Drag to select a range. Left and right arrows move the playhead.`}
+      aria-label={
+        language === 'hi'
+          ? `${label}। हिस्सा चुनने के लिए खींचें। बाएँ और दाएँ तीर से चलने की जगह बदलती है।`
+          : `${label}. Drag to select a range. Left and right arrows move the playhead.`
+      }
       onKeyDown={onKeyDown}
     >
       <canvas

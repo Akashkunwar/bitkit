@@ -1,0 +1,101 @@
+.gifedit-stage {
+  display: grid;
+  place-items: center;
+  min-height: 10rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background:
+    repeating-conic-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 0% 25%, transparent 0% 50%) 50% / 18px 18px,
+    var(--bg-sunken);
+}
+
+.gifedit-stage img {
+  max-width: 100%;
+  max-height: 60vh;
+  max-height: 60dvh;
+  transition: opacity 140ms;
+}
+
+.gifedit-stage[data-busy] img {
+  opacity: 0.45;
+}
+
+.gifedit-crop {
+  justify-items: center;
+}
+
+.gifedit-facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.gifedit-facts > div {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.gifedit-facts dt {
+  color: var(--muted);
+}
+
+.gifedit-facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.gifedit-chips {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.4rem;
+}
+
+.gifedit-chips .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.gifedit-trim {
+  display: grid;
+  gap: 0.8rem;
+}
+
+.gifedit-trim > div {
+  display: grid;
+  grid-template-columns: 5rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: center;
+}
+
+.gifedit-trim .field {
+  margin: 0;
+}
+
+.gifedit-still {
+  justify-self: center;
+  max-width: 100%;
+  max-height: 5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+}
+
+.gifedit-check {
+  flex-wrap: nowrap;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.gifedit-check input {
+  flex: none;
+}
+
+.gifedit-four.field > .segmented-block {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.gifedit-two.field > .segmented-block {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}

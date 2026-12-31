@@ -1,0 +1,172 @@
+/*
+ * What shows before a page's own code has arrived: the loading state inside
+ * the app, and the static copy of each page written at build time. The sizes
+ * match .tool-hero in components.css, so the real page lands in the same spot.
+ */
+
+.page-wait {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.page-wait-head {
+  display: grid;
+  gap: 0.9rem;
+}
+
+/* The same measurements as .hero in home.css. It has its own name because
+   ".hero h1" is how the browser tests know the app itself has started. */
+.page-wait-hero {
+  display: grid;
+  justify-items: center;
+  gap: 1rem;
+  padding: clamp(1.25rem, 5vw, 3.25rem) 0 0.5rem;
+  text-align: center;
+}
+
+.page-wait-hero h1 {
+  max-width: 62rem;
+  margin: 0;
+  font-size: clamp(2rem, 4.6vw, 3.3rem);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+  line-height: 1.24;
+  text-wrap: balance;
+}
+
+:lang(hi) .page-wait-hero h1 {
+  line-height: 1.5;
+}
+
+.page-wait-hero h1 span {
+  padding: 0 0.12em;
+  color: var(--hl-ink);
+  background: linear-gradient(transparent 7%, var(--hl) 7% 97%, transparent 97%);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+:lang(hi) .page-wait-hero h1 span {
+  padding-top: 0.2em;
+}
+
+.page-wait-hero p {
+  max-width: 40rem;
+  margin: 0;
+  font-size: clamp(0.98rem, 1.6vw, 1.1rem);
+  color: var(--muted);
+}
+
+.page-wait-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 1rem;
+}
+
+.page-wait-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 0.4rem;
+}
+
+.page-wait-title {
+  margin: 0;
+  font-size: clamp(1.6rem, 2.6vw, 2.15rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.page-wait .lede {
+  margin: 0;
+  max-width: 62rem;
+  font-size: 0.98rem;
+}
+
+.page-wait-note {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+  color: var(--muted);
+}
+
+/* The long text on a static page sits under the tool in spirit, not above it.
+   With JavaScript the tool is about to take this space, so do not flash a wall
+   of text first; without it, this text is the page. */
+.js .static-more {
+  display: none;
+}
+
+html:not(.js) .static-wait {
+  display: none;
+}
+
+.static-more {
+  display: grid;
+  gap: 1.5rem;
+  max-width: 46rem;
+  margin-top: 1.5rem;
+  line-height: 1.6;
+}
+
+.static-more h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.15rem;
+}
+
+.static-more p,
+.static-more ul,
+.static-more ol {
+  margin: 0;
+}
+
+.static-more p + ul {
+  margin-top: 0.6rem;
+}
+
+.static-more ul,
+.static-more ol {
+  display: grid;
+  gap: 0.4rem;
+  padding-left: 1.25rem;
+}
+
+@media (max-width: 640px) {
+  .page-wait-head {
+    gap: 0;
+    margin-top: -0.6rem;
+  }
+
+  .page-wait-head .crumbs {
+    /* As tall as the buttons that will stand beside it. */
+    min-height: var(--control-h);
+  }
+
+  .page-wait-row,
+  .page-wait-text {
+    display: block;
+  }
+
+  .page-wait-row .tool-icon-lg,
+  .page-wait[data-folded='true'] .lede {
+    display: none;
+  }
+
+  .page-wait-title {
+    font-size: clamp(1.35rem, 6vw, 1.6rem);
+  }
+
+  .page-wait .lede {
+    margin-top: 0.3rem;
+    font-size: 0.93rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .page-wait-hero {
+    justify-items: start;
+    text-align: left;
+  }
+}

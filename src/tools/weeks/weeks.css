@@ -1,0 +1,80 @@
+.weeks-summary {
+  margin: var(--space-4) 0 0;
+  max-width: 52rem;
+}
+
+.weeks-legend i[data-now='true'] {
+  background: var(--ink);
+}
+
+/* A tint of the ink, so it shows in every theme and is never taken for this week. */
+.weeks-legend i[data-lived='false'] {
+  background: var(--ink);
+  opacity: 0.2;
+}
+
+.weeks-picked {
+  margin: 0 0 0.6rem;
+  min-height: 1.5em;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.weeks-picture {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  max-width: 52rem;
+}
+
+.weeks-ages {
+  position: relative;
+  font-size: 0.75rem;
+  line-height: 1;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.weeks-ages span {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+}
+
+.weeks-squares {
+  border-radius: 4px;
+}
+
+.weeks-squares:focus-visible {
+  outline: var(--focus);
+  outline-offset: 4px;
+}
+
+.weeks-squares svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+  fill: none;
+}
+
+.weeks-ahead {
+  stroke: var(--ink);
+  stroke-opacity: 0.2;
+}
+
+.weeks-lived {
+  stroke: var(--accent);
+}
+
+.weeks-now {
+  stroke: var(--ink);
+}
+
+.weeks-ring {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.weeks-actions {
+  margin-top: var(--space-4);
+}

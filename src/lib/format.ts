@@ -29,7 +29,12 @@ export function applyFilenamePattern(
     .replaceAll('{date}', stamp())
     .replaceAll('{original}', original)
     .replaceAll('{n}', String(extras.index ?? 1))
-  const base = raw.replace(/[^\w.-]+/g, '-').replace(/^-|-$/g, '') || 'image'
+  // Letters of every script stay, with the joiners Hindi and other scripts write between them.
+  const base =
+    raw
+      .replace(/[^\p{L}\p{M}\p{N}\p{Join_Control}_.-]+/gu, '-')
+      .replace(/-{2,}/g, '-')
+      .replace(/^-|-$/g, '') || 'image'
   const ext = extras.ext.replace(/^\./, '')
   return `${base}.${ext}`
 }
@@ -38,6 +43,9 @@ export function mimeToExt(mime: string): string {
   if (mime.includes('jpeg') || mime.includes('jpg')) return 'jpg'
   if (mime.includes('webp')) return 'webp'
   if (mime.includes('png')) return 'png'
+  if (mime.includes('avif')) return 'avif'
+  if (mime.includes('heic')) return 'heic'
+  if (mime.includes('jxl')) return 'jxl'
   if (mime.includes('pdf')) return 'pdf'
   if (mime.includes('icon') || mime.includes('ico')) return 'ico'
   if (mime.includes('zip')) return 'zip'

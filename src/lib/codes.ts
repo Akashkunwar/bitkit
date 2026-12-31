@@ -1,4 +1,6 @@
+import { plainDigits } from './digits'
 import { base64ToBytes, bytesToBase64, encodeTextBase64 } from './encode'
+import { TextLabError } from './textlab'
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const BASE58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
@@ -651,7 +653,7 @@ export function jsonToTypes(source: string): string {
   try {
     value = JSON.parse(source)
   } catch {
-    throw new Error('That JSON could not be parsed.')
+    throw new TextLabError('This is not valid JSON.', 'यह सही JSON नहीं है।')
   }
   return `export type Root = ${typeOf(value)}`
 }
@@ -674,19 +676,31 @@ function typeOf(value: unknown): string {
 function arrayType(items: unknown[]): string {
   if (!items.length) return 'unknown[]'
   const objects = items.every((item) => item && typeof item === 'object' && !Array.isArray(item))
-  if (!objects) return `${union(items.map(typeOf))}[]`
+  if (!objects) {
+    const types = items.map(typeOf)
+    // Without the brackets, number | string[] would be a number or a list of strings.
+    return new Set(types).size > 1 ? `(${union(types)})[]` : `${types[0]}[]`
+  }
   const keys = new Set<string>()
   for (const item of items) for (const key of Object.keys(item as object)) keys.add(key)
+  if (!keys.size) return `${EMPTY}[]`
   const lines = [...keys].map((key) => {
     const present = items.filter((item) => Object.prototype.hasOwnProperty.call(item, key))
     const optional = present.length < items.length ? '?' : ''
-    return `  ${propertyName(key)}${optional}: ${union(present.map((item) => typeOf((item as Record<string, unknown>)[key])))}`
+    return `  ${propertyName(key)}${optional}: ${deeper(union(present.map((item) => typeOf((item as Record<string, unknown>)[key]))))}`
   })
   return `{\n${lines.join('\n')}\n}[]`
 }
 
+/** The lines of a nested type, one step further in. */
+const deeper = (type: string) => type.replace(/\n/g, '\n  ')
+
+/** Says nothing about its fields, because the sample shows none. In TypeScript a bare {} would let a number through. */
+const EMPTY = 'Record<string, unknown>'
+
 function objectType(value: Record<string, unknown>): string {
-  const lines = Object.entries(value).map(([key, child]) => `  ${propertyName(key)}: ${typeOf(child)}`)
+  if (!Object.keys(value).length) return EMPTY
+  const lines = Object.entries(value).map(([key, child]) => `  ${propertyName(key)}: ${deeper(typeOf(child))}`)
   return `{\n${lines.join('\n')}\n}`
 }
 
@@ -730,68 +744,128 @@ function escapeXml(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
 }
 
+/**
+ * File permissions as four digits and as letters, from either. Letters may be
+ * pasted from `ls -l`, with the sign for the kind of file in front of them.
+ */
 export function explainChmod(input: string): { octal: string; symbolic: string } {
-  const raw = input.trim()
-  if (/^[0-7]{3}$/.test(raw) || /^[0-7]{4}$/.test(raw)) {
-    const octal = raw.length === 3 ? `0${raw}` : raw
+  const raw = plainDigits(input).trim()
+  if (/^(?:0o)?[0-7]{3,4}$/i.test(raw)) {
+    const octal = raw.replace(/^0o/i, '').padStart(4, '0')
     return { octal, symbolic: symbolicFromOctal(octal) }
   }
-  if (/^[r-][w-][x-][r-][w-][x-][r-][w-][x-]$/.test(raw)) {
-    return { octal: octalFromSymbolic(raw), symbolic: raw }
-  }
-  throw new Error('Use an octal mode like 755, or nine characters like rwxr-xr-x.')
+  const letters = /^[-dlbcps]?((?:[r-][w-][xsS-]){2}[r-][w-][xtT-])[@+.]?$/.exec(raw)?.[1]
+  if (letters) return { octal: octalFromSymbolic(letters), symbolic: letters }
+  throw new TextLabError(
+    'Type a number such as 755, or nine letters such as rwxr-xr-x.',
+    '755 जैसी संख्या लिखें, या rwxr-xr-x जैसे नौ अक्षर।',
+  )
 }
 
-function triplet(value: number): string {
-  return `${value & 4 ? 'r' : '-'}${value & 2 ? 'w' : '-'}${value & 1 ? 'x' : '-'}`
-}
+/** The letter that stands in place of x when a setuid, setgid or sticky bit is on, large when x itself is off. */
+const SPECIAL = ['s', 's', 't']
 
 function symbolicFromOctal(octal: string): string {
-  return [...octal.slice(1)].map((digit) => triplet(Number(digit))).join('')
+  const [special, ...groups] = [...octal].map(Number)
+  return groups
+    .map((value, index) => {
+      const run = value & 1
+      const letter = SPECIAL[index]
+      const last = special & (4 >> index) ? (run ? letter : letter.toUpperCase()) : run ? 'x' : '-'
+      return `${value & 4 ? 'r' : '-'}${value & 2 ? 'w' : '-'}${last}`
+    })
+    .join('')
 }
 
 function octalFromSymbolic(symbolic: string): string {
-  const chunks = [symbolic.slice(0, 3), symbolic.slice(3, 6), symbolic.slice(6, 9)]
-  const mode = chunks
-    .map((chunk) => (chunk[0] === 'r' ? 4 : 0) + (chunk[1] === 'w' ? 2 : 0) + (chunk[2] === 'x' ? 1 : 0))
-    .join('')
-  return `0${mode}`
+  let special = 0
+  const groups = [0, 3, 6].map((start, index) => {
+    const [read, write, last] = symbolic.slice(start, start + 3)
+    if (/[st]/i.test(last)) special += 4 >> index
+    return (read === 'r' ? 4 : 0) + (write === 'w' ? 2 : 0) + (/[xst]/.test(last) ? 1 : 0)
+  })
+  return [special, ...groups].join('')
 }
 
+/** Every code in the IANA register that has a name, and 418, which is a joke that many servers know. */
 const HTTP_STATUS: Record<number, string> = {
   100: 'Continue',
   101: 'Switching Protocols',
+  102: 'Processing',
+  103: 'Early Hints',
   200: 'OK',
   201: 'Created',
   202: 'Accepted',
+  203: 'Non-Authoritative Information',
   204: 'No Content',
+  205: 'Reset Content',
+  206: 'Partial Content',
+  207: 'Multi-Status',
+  208: 'Already Reported',
+  226: 'IM Used',
+  300: 'Multiple Choices',
   301: 'Moved Permanently',
   302: 'Found',
+  303: 'See Other',
   304: 'Not Modified',
+  305: 'Use Proxy',
   307: 'Temporary Redirect',
   308: 'Permanent Redirect',
   400: 'Bad Request',
   401: 'Unauthorized',
+  402: 'Payment Required',
   403: 'Forbidden',
   404: 'Not Found',
   405: 'Method Not Allowed',
+  406: 'Not Acceptable',
+  407: 'Proxy Authentication Required',
   408: 'Request Timeout',
   409: 'Conflict',
   410: 'Gone',
+  411: 'Length Required',
+  412: 'Precondition Failed',
   413: 'Content Too Large',
+  414: 'URI Too Long',
   415: 'Unsupported Media Type',
+  416: 'Range Not Satisfiable',
+  417: 'Expectation Failed',
+  418: "I'm a teapot",
+  421: 'Misdirected Request',
   422: 'Unprocessable Content',
+  423: 'Locked',
+  424: 'Failed Dependency',
+  425: 'Too Early',
+  426: 'Upgrade Required',
+  428: 'Precondition Required',
   429: 'Too Many Requests',
+  431: 'Request Header Fields Too Large',
+  451: 'Unavailable For Legal Reasons',
   500: 'Internal Server Error',
   501: 'Not Implemented',
   502: 'Bad Gateway',
   503: 'Service Unavailable',
   504: 'Gateway Timeout',
+  505: 'HTTP Version Not Supported',
+  506: 'Variant Also Negotiates',
+  507: 'Insufficient Storage',
+  508: 'Loop Detected',
+  510: 'Not Extended',
+  511: 'Network Authentication Required',
 }
 
-export function httpStatus(code: number): string {
+/** The name of a code, typed alone or inside a line such as "HTTP/1.1 404 Not Found". */
+export function httpStatus(typed: string | number): string {
+  const code = Number(/(?<![\d.])[1-9]\d\d(?![\d.])/.exec(plainDigits(String(typed)))?.[0])
+  if (!code) {
+    throw new TextLabError('Type a number with three digits, such as 404.', 'तीन अंकों की संख्या लिखें, जैसे 404।')
+  }
   const name = HTTP_STATUS[code]
-  if (!name) throw new Error('That code is not in the common set this tool lists.')
+  if (!name) {
+    throw new TextLabError(
+      `${code} is not a standard code. A server may use it with a meaning of its own.`,
+      `${code} कोई मानक कोड नहीं है। हो सकता है कोई सर्वर इसे अपने मतलब से इस्तेमाल करता हो।`,
+    )
+  }
   return `${code} ${name}`
 }
 

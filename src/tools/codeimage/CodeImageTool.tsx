@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { StatusText } from '../../components/StatusText'
 import { downloadNamed } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { BACKDROPS } from '../../lib/frame'
@@ -20,6 +22,9 @@ import {
   type CodeImageOptions,
   type Lang,
 } from '../../lib/codeImage'
+import { useDraft } from '../../lib/drafts'
+import { isColour } from '../../lib/prefs'
+import { useShareLink, within } from '../../lib/shareLink'
 
 const SAMPLE = `// Debounce a function so it runs once input settles.
 export function debounce<T extends (...args: never[]) => void>(fn: T, wait = 200) {
@@ -52,6 +57,7 @@ function measureCharWidth(fontSize: number): number {
 
 export default function CodeImageTool() {
   const [code, setCode] = useState(SAMPLE)
+  useDraft('codeimage', code, setCode)
   const [langChoice, setLangChoice] = useState<Lang | 'auto'>('auto')
   const [themeId, setThemeId] = useState('night')
   const [chrome, setChrome] = useState(true)
@@ -65,6 +71,22 @@ export default function CodeImageTool() {
   const [solid, setSolid] = useState('#e8e4da')
   const [widthMode, setWidthMode] = useState<'auto' | 'fixed'>('auto')
   const [fixedWidth, setFixedWidth] = useState(640)
+  useShareLink({
+    code: [code, setCode],
+    title: [title, setTitle],
+    lang: [langChoice, setLangChoice, ['auto', ...LANGS.map((item) => item.value)]],
+    theme: [themeId, setThemeId, CODE_THEMES.map((item) => item.id)],
+    chrome: [chrome, setChrome],
+    lineNumbers: [lineNumbers, setLineNumbers],
+    highlight: [highlightText, setHighlightText],
+    fontSize: [fontSize, setFontSize, within(10, 28)],
+    padding: [padding, setPadding, within(0, 128)],
+    backdrop: [backdropKind, setBackdropKind, ['gradient', 'solid', 'transparent']],
+    gradient: [gradientId, setGradientId, GRADIENTS.map((item) => item.id)],
+    solid: [solid, setSolid, isColour],
+    widthMode: [widthMode, setWidthMode, ['auto', 'fixed']],
+    fixedWidth: [fixedWidth, setFixedWidth, within(320, 1600)],
+  })
   const [status, setStatus] = useState<string | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
@@ -145,20 +167,9 @@ export default function CodeImageTool() {
     await downloadNamed(blob, `${baseName}.svg`)
   }
 
-  const canCopyImage = typeof ClipboardItem !== 'undefined' && !!navigator.clipboard?.write
-
-  const copyPng = async () => {
-    try {
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': renderPng() })])
-      setStatus('Copied the PNG to the clipboard.')
-    } catch {
-      setStatus('The browser refused to copy an image. Save the PNG instead.')
-    }
-  }
-
   return (
     <ToolLayout title="Code to image" lede="Highlighted code on a backdrop, saved as PNG or SVG.">
-      <div className="split">
+      <div className="split dev-split">
         <section className="panel stack">
           <label className="field">
             <span>Code</span>
@@ -184,13 +195,9 @@ export default function CodeImageTool() {
             <button type="button" className="btn" onClick={() => void saveSvg()}>
               Save SVG
             </button>
-            {canCopyImage ? (
-              <button type="button" className="btn" onClick={() => void copyPng()}>
-                Copy PNG
-              </button>
-            ) : null}
+            <CopyImageButton image={renderPng} />
           </div>
-          {status ? <p className="hint">{status}</p> : null}
+          <StatusText tone="quiet">{status}</StatusText>
         </section>
         <aside className="panel stack">
           <label className="field">
@@ -218,7 +225,7 @@ export default function CodeImageTool() {
               ))}
             </select>
           </label>
-          <label className="row">
+          <label className="row dev-check">
             <input type="checkbox" checked={chrome} onChange={(e) => setChrome(e.target.checked)} />
             Window bar
           </label>
@@ -228,7 +235,7 @@ export default function CodeImageTool() {
               <input className="text-input" value={title} onChange={(e) => setTitle(e.target.value)} />
             </label>
           ) : null}
-          <label className="row">
+          <label className="row dev-check">
             <input type="checkbox" checked={lineNumbers} onChange={(e) => setLineNumbers(e.target.checked)} />
             Line numbers
           </label>
@@ -272,7 +279,7 @@ export default function CodeImageTool() {
           ) : null}
           {backdropKind === 'solid' ? (
             <label className="field">
-              <span>Background color</span>
+              <span>Background colour</span>
               <input type="color" value={solid} onChange={(e) => setSolid(e.target.value)} />
             </label>
           ) : null}

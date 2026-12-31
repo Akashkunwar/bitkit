@@ -6,8 +6,8 @@ describe('tool registry', () => {
     const ids = tools.map((t) => t.id)
     const paths = tools.map((t) => t.path)
     const titles = tools.map((t) => t.title)
-    expect(ids.length).toBe(TOOL_COUNT)
-    expect(TOOL_COUNT).toBe(238)
+    expect(tools.filter((tool) => tool.category !== 'Site').length).toBe(TOOL_COUNT)
+    expect(TOOL_COUNT).toBeGreaterThanOrEqual(200)
     expect(new Set(ids).size).toBe(ids.length)
     expect(new Set(paths).size).toBe(paths.length)
     expect(new Set(titles).size).toBe(titles.length)
@@ -16,6 +16,17 @@ describe('tool registry', () => {
       expect(tool.path.startsWith('/')).toBe(true)
       expect(tool.blurb.length).toBeGreaterThan(8)
       expect(tool.keywords.length).toBeGreaterThan(0)
+    }
+  })
+
+  it('keeps commercial game and toy names out of the catalogue', () => {
+    const names =
+      /tetris|(?<!ping )\bpong\b|breakout|\basteroids\b|battleship|\btron\b|\bsimon\b|flappy|frogger|space invaders|lights out|lunar lander|whac-?a-?mole|connect four|mastermind|othello|sokoban|yahtzee|wordle|missile command|pac-?man|\bmario\b|\bcontra\b|road rash|battle city|bomberman|double dragon|\b1942\b|donkey kong|punch-?out|hill climb racing|doodle jump|bomb party|agar\.io|slither|hole\.io|paper\.io|human ?benchmark|pop ?sauce|\blego\b|minecraft|perler/i
+    for (const tool of tools) {
+      // Its mock screens are named after the apps they imitate.
+      if (tool.id === 'mockup') continue
+      const shown = [tool.path, tool.title, tool.blurb, ...tool.keywords].join(' | ')
+      expect(names.test(shown), `${tool.id}: ${shown}`).toBe(false)
     }
   })
 

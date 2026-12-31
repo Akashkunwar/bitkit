@@ -6,7 +6,6 @@ import {
   MON_TO_FRI,
   nextAnniversary,
   parseDate,
-  parseHolidays,
   span,
   toInput,
 } from '../lib/dates'
@@ -14,13 +13,14 @@ import { amountToWords, groupDigits, integerToWords, titleCase } from '../lib/nu
 import { bandFor, bmi, bmr, BMI_BANDS, cmToFeet, healthyWeightRange, macrosFor, tdee } from '../lib/health'
 import { angleForIndex, makeTeams, parseEntries, pickMany, rollDice, shuffle } from '../lib/randomize'
 import { applyStyle, STYLES, toPlain } from '../lib/unicodeStyle'
-import { analyse, countSyllables, fleschEase, splitSentences } from '../lib/readability'
-import { countText, lengthFor, PLATFORMS, statusFor } from '../lib/platforms'
+import { analyse, countSyllables, fleschEase } from '../lib/readability'
+import { splitSentences } from '../lib/sentences'
+import { countText } from '../lib/textCount'
+import { lengthFor, PLATFORMS, statusFor } from '../lib/platforms'
 import { EMOJI, searchEmoji, searchKaomoji } from '../lib/emoji'
 import { displayWidth, drawBox, drawTable, drawTree, parseOutline, parseRows } from '../lib/boxdraw'
 import { DEFAULT_ASCII, gridFor, imageDataToAscii } from '../lib/asciiArt'
 import { fillNoise, estimateSpl, measure, referenceFor, toDb } from '../lib/noise'
-import { suggestPanels, CAROUSEL_PRESETS } from '../lib/carousel'
 import { tools, searchTools } from '../registry'
 
 describe('dates', () => {
@@ -65,7 +65,7 @@ describe('dates', () => {
   })
 
   it('skips holidays and counts backwards', () => {
-    const holidays = parseHolidays('2026-01-05')
+    const holidays = new Set(['2026-01-05'])
     expect(toInput(addWorkingDays(new Date(2026, 0, 2), 1, MON_TO_FRI, holidays))).toBe('2026-01-06')
     expect(toInput(addWorkingDays(new Date(2026, 0, 5), -1, MON_TO_FRI))).toBe('2026-01-02')
   })
@@ -142,7 +142,7 @@ describe('health', () => {
   it('scales daily energy by activity and keeps macros in budget', () => {
     const basal = bmr(70, 170, 30, 'male')
     expect(tdee(basal, 'sedentary')).toBeLessThan(tdee(basal, 'athlete'))
-    const macros = macrosFor(2500, 70, 'maintain')
+    const macros = macrosFor(2500, 70, 'maintain', 'male')
     const fromMacros = macros.protein * 4 + macros.carbs * 4 + macros.fat * 9
     expect(Math.abs(fromMacros - macros.calories)).toBeLessThan(40)
   })
@@ -174,8 +174,9 @@ describe('randomize', () => {
     expect(rolls.every((r) => r >= 1 && r <= 6)).toBe(true)
   })
 
-  it('parses entries from lines and commas', () => {
-    expect(parseEntries('a\nb, c\n\n d ')).toEqual(['a', 'b', 'c', 'd'])
+  it('parses entries from lines, and from commas on a single line', () => {
+    expect(parseEntries('a\nb, c\n\n d ')).toEqual(['a', 'b, c', 'd'])
+    expect(parseEntries('a, b,c')).toEqual(['a', 'b', 'c'])
   })
 
   it('points the wheel at a whole number of turns plus the slice', () => {
@@ -406,15 +407,6 @@ describe('noise and levels', () => {
     expect(estimateSpl(-40, 94)).toBe(54)
     expect(estimateSpl(-200, 94)).toBe(0)
     expect(referenceFor(62)).toContain('conversation')
-  })
-})
-
-describe('carousel', () => {
-  it('suggests a panel count from the aspect ratio', () => {
-    const square = CAROUSEL_PRESETS[0]
-    expect(suggestPanels(3000, 1000, square)).toBe(3)
-    expect(suggestPanels(1000, 1000, square)).toBe(1)
-    expect(suggestPanels(100000, 1000, square)).toBeLessThanOrEqual(10)
   })
 })
 

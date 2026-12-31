@@ -1,0 +1,181 @@
+/* A wide sheet scrolls in its own box. Otherwise it widens the page, and dialogs open out of reach on a phone. */
+@media screen {
+  .office-preview {
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-wrap: break-word;
+  }
+}
+
+.office-preview img {
+  max-width: 100%;
+  height: auto;
+}
+
+.office-preview [align='right'] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The preview comes under the files, and after the settings where those are stacked. */
+@media screen {
+  .office-split > .office-files,
+  .office-split > .office-preview {
+    grid-column: 1;
+  }
+
+  .office-split > .office-preview {
+    align-self: start;
+    scroll-margin-top: calc(var(--header-h) + 0.5rem);
+  }
+}
+
+@media screen and (min-width: 961px) {
+  @container tool (min-width: 50.01rem) {
+    .office-split > aside.panel {
+      grid-row: 1 / span 2;
+      grid-column: 2;
+    }
+
+    .office-split:has(> .office-preview) {
+      grid-template-rows: auto 1fr;
+    }
+  }
+}
+
+@media print {
+  .office-split {
+    display: block;
+  }
+}
+
+.office-look {
+  justify-self: start;
+}
+
+.office-files {
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.office-files > * {
+  margin-block: 0;
+}
+
+.office-file {
+  padding: 0.15rem 0.15rem 0.15rem 0;
+  gap: 0.25rem;
+}
+
+.office-file[data-current] {
+  border-color: var(--accent);
+}
+
+.office-pick {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.35rem 0.6rem;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.office-pick > svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.office-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.office-remove {
+  flex: none;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+}
+
+.office-file > [role='alert'] {
+  padding: 0 0.6rem 0.5rem;
+}
+
+/* On a narrow phone the kind goes under the name, and not in its place. */
+@media (max-width: 480px) {
+  .office-pick {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+
+  .office-pick > .office-name {
+    flex-basis: calc(100% - 2rem);
+  }
+
+  .office-pick > .file-row-meta {
+    margin-inline-start: calc(18px + 0.6rem);
+  }
+
+  .office-file > [role='alert'] {
+    display: block;
+    flex-basis: 100%;
+  }
+}
+
+.office-notes p {
+  margin: 0;
+}
+
+.office-notes ul {
+  margin: 0.3rem 0 0;
+  padding-inline-start: 1.2rem;
+}
+
+.office-other {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.office-pages {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.office-pages:not([data-slides]) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+}
+
+.office-pages img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.office-pages + .btn,
+.office-drawing {
+  margin-top: 1rem;
+}
+
+.office-more {
+  margin-top: 1rem;
+}

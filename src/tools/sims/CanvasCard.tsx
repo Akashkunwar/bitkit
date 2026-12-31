@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { triggerDownload } from '../../lib/download'
+import { downloadNamed } from '../../lib/download'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { canvasPicture } from '../../lib/copyImage'
 
 export function CanvasCard({
   width,
@@ -34,12 +36,13 @@ export function CanvasCard({
         className="btn btn-primary"
         onClick={() => {
           canvasRef.current?.toBlob((blob) => {
-            if (blob) triggerDownload(blob, filename)
+            if (blob) void downloadNamed(blob, filename)
           }, 'image/png')
         }}
       >
         Download PNG
       </button>
+      <CopyImageButton image={() => canvasPicture(canvasRef.current)} />
     </div>
   )
 }

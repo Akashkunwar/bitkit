@@ -1,0 +1,153 @@
+.sal-line .sal-line-label {
+  display: none;
+}
+
+.sal-table td:first-child {
+  overflow-wrap: anywhere;
+}
+
+.sal-table .grid-input[aria-invalid='true'] {
+  outline: 2px solid var(--danger);
+  outline-offset: -2px;
+}
+
+.sal-costs th:not(:first-child) {
+  text-align: end;
+}
+
+/* On a phone every appliance is a small card, so no number is off to the side. */
+@media (max-width: 720px) {
+  .table-wrap.sal-cards {
+    max-height: none;
+    overflow: visible;
+    border: 0;
+    background: none;
+  }
+
+  .sal-cards :is(table, tbody) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sal-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .sal-cards tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 0.75rem;
+    margin-bottom: 0.6rem;
+    padding: 0.7rem 0.8rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: var(--bg-elev);
+  }
+
+  .sal-cards td {
+    display: block;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    text-align: start;
+  }
+
+  .sal-cards td:first-child {
+    grid-column: 1 / -1;
+    font-weight: 650;
+  }
+
+  .sal-cards td:first-child > .sal-line-label {
+    display: none;
+  }
+
+  .sal-inputs tr {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .sal-inputs td {
+    grid-column: span 2;
+  }
+
+  .sal-inputs td:first-child {
+    grid-column: 1 / -2;
+  }
+
+  .sal-inputs td:last-child {
+    grid-row: 1;
+    grid-column: -2 / -1;
+    justify-self: end;
+  }
+
+  .sal-inputs :is(td:nth-child(2), td:nth-child(3)) {
+    grid-column: span 3;
+  }
+
+  .sal-cards .grid-input,
+  .sal-cards td:first-child .grid-input {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 0.6rem;
+    border: 1px solid var(--line-strong);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg);
+    font-size: 1rem;
+  }
+
+  .sal-line .sal-line-label {
+    display: block;
+    margin-bottom: 0.15rem;
+    font-family: var(--font-ui);
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--muted);
+  }
+}
+
+/* A long amount takes a whole row, and one left alone fills its own. */
+@media (max-width: 560px) {
+  .stat-grid.sal-stats {
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .sal-stats > .stat {
+    flex: 1 1 calc(50% - 0.5rem);
+    max-width: 100%;
+  }
+
+  .sal-stats > .stat[data-long='true'] {
+    flex-basis: 100%;
+  }
+}
+
+.sal-steps {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+/* The steps from CTC to pay are read as a whole, so this table does not scroll. */
+.sal-steps .finance-schedule .table-wrap {
+  max-height: none;
+}
+
+.sal-steps .simple-table td:first-child {
+  white-space: normal;
+}
+
+.sal-steps .simple-table tbody tr:last-child td {
+  font-weight: 700;
+}
+
+@media (max-width: 560px) {
+  .sal-steps .simple-table :is(th, td) {
+    padding-inline: 0.35rem;
+    font-size: 0.8rem;
+  }
+}

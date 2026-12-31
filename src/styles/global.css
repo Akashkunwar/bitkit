@@ -1,5 +1,7 @@
 /*
- * Entry stylesheet. Order matters: tokens define the variables, base resets
+ * Entry stylesheet: only what the shell and home page need. Tool and game
+ * styles load on demand (tool-pages.css, game-pages.css) so the front page
+ * stays light. Order matters: tokens define the variables, base resets
  * elements, and each later layer may refine the ones before it.
  */
 @import './tokens.css';
@@ -7,15 +9,5 @@
 @import './layout.css';
 @import './components.css';
 @import './home.css';
-@import './tools.css';
-@import './tools-dev1.css';
-@import './tools-dev2.css';
-@import './tools-design.css';
-@import './tools-image.css';
-@import './tools-media-audio.css';
-@import './tools-media-video.css';
-@import './tools-pdf.css';
-@import './tools-data-writing.css';
-@import './tools-social.css';
-@import './tools-business.css';
 @import './print.css';
+@import './forced-colors.css';

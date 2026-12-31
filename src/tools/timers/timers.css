@@ -1,0 +1,734 @@
+/* ---------- Which timer ---------- */
+
+@media (max-width: 720px) {
+  .timers-mode .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+}
+
+.timers-mode .banner {
+  margin: var(--space-3) 0 0;
+}
+
+/* ---------- Countdowns ---------- */
+
+.timer-list {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timer-card {
+  min-width: 0;
+}
+
+.timer-card-name {
+  margin: 0 0 var(--space-2);
+  font-weight: 650;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.timer-face[data-done='true'] .timer-value {
+  color: var(--accent-strong);
+}
+
+/* The gaps come from the page. */
+:is(.timer-card, .mini-window-slot) .timer-face {
+  margin-top: 0;
+}
+
+.timers-done:empty {
+  margin: 0;
+}
+
+.timers-done p {
+  margin: 0;
+}
+
+.timer-set {
+  display: grid;
+  gap: var(--space-3);
+  max-width: 34rem;
+}
+
+.timer-set .hint {
+  margin: 0;
+}
+
+.timer-set .field {
+  margin-bottom: 0;
+}
+
+.timer-duration {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+
+.timer-duration .field {
+  margin-bottom: 0;
+}
+
+.timer-duration input {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-unit {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+:is(.timer-set, .alarm-days, .workout-plan) .chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+@media (min-width: 720px) {
+  .timer-list[data-many='true'] {
+    grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr));
+    align-items: start;
+  }
+}
+
+.timer-list[data-many='true'] .timer-card {
+  position: relative;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.timer-list[data-many='true'] .timer-card-name {
+  min-height: 1.6em;
+  padding-inline: 2.4rem;
+}
+
+.timer-list[data-many='true'] .timer-face {
+  margin-bottom: var(--space-3);
+  padding: 1rem 0.5rem;
+  background: var(--bg);
+}
+
+.timer-list[data-many='true'] .timer-value {
+  font-size: 2.6rem;
+}
+
+.timer-list[data-many='true'] .timers-controls {
+  margin-bottom: var(--space-3);
+}
+
+.timer-list[data-many='true'] .timers-controls .btn {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* In the corner, so the buttons for the time keep one row. */
+.timer-card .timer-remove {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  border-color: transparent;
+  background: none;
+}
+
+/* The small window is for watching. Setting up is done on the page. */
+.mini-window :is(.timer-set, .workout-full) {
+  display: none;
+}
+
+.timer-laps {
+  max-height: 24rem;
+  margin: var(--space-4) 0 var(--space-3);
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.timer-laps .mono-val {
+  flex: 1;
+}
+
+/* ---------- Alarms ---------- */
+
+.alarm-now {
+  margin: 0;
+  color: var(--muted);
+}
+
+.alarm-now strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.alarm-form {
+  max-width: 40rem;
+}
+
+.alarm-fields {
+  display: grid;
+  grid-template-columns: minmax(9rem, 12rem) minmax(0, 1fr);
+  gap: 0 var(--space-3);
+}
+
+/* As tall as the time beside it, which has larger figures. */
+.alarm-fields .text-input {
+  min-height: 3.2rem;
+}
+
+.alarm-form .alarm-time {
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.alarm-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.alarm-days .chip {
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: 0;
+}
+
+.alarm-list {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 40rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alarm-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  padding: 0.7rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.alarm-what {
+  display: grid;
+  flex: 1 1 8.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.alarm-what strong {
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.alarm-what small {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.alarm-item[data-on='false'] .alarm-what :is(strong, span) {
+  color: var(--muted);
+}
+
+.alarm-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.alarm-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.alarm-switch i {
+  position: relative;
+  width: 2.9rem;
+  height: 1.7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  transition: background 140ms;
+}
+
+.alarm-switch i::after {
+  position: absolute;
+  top: 50%;
+  left: 0.2rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 50%;
+  background: var(--muted);
+  transform: translateY(-50%);
+  transition: left 140ms;
+  content: '';
+}
+
+.alarm-switch[aria-checked='true'] i {
+  border-color: transparent;
+  background: var(--accent);
+}
+
+.alarm-switch[aria-checked='true'] i::after {
+  left: calc(100% - 1.4rem);
+  background: var(--accent-ink);
+}
+
+/* ---------- Pomodoro ---------- */
+
+.pomodoro-cycle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem 0.8rem;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.pomodoro-dots {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.pomodoro-dots i {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 1.5px solid var(--accent);
+  border-radius: 50%;
+}
+
+.pomodoro-dots i[data-done='true'] {
+  background: var(--accent);
+}
+
+:is(.focus-tasks, .focus-totals) h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1.1rem;
+}
+
+.focus-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.focus-new .field {
+  margin-bottom: 0;
+}
+
+.focus-new .field:first-child {
+  flex: 1 1 14rem;
+}
+
+.focus-stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.focus-stepper output {
+  min-width: 1.8rem;
+  font-weight: 650;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+
+.focus-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.25rem 0.4rem 0.25rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.focus-list li[data-active='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.focus-list li > input {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+.focus-pick {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  align-content: center;
+  padding: 0.2rem 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.focus-pick small,
+.focus-sum small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.focus-list li[data-done='true'] .focus-pick {
+  color: var(--muted);
+  cursor: default;
+}
+
+.focus-list li[data-done='true'] .focus-pick span {
+  text-decoration: line-through;
+}
+
+.focus-empty {
+  text-align: center;
+}
+
+.focus-days {
+  display: grid;
+  gap: 0.45rem;
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.focus-days li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr) 8.5rem;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.focus-days li[data-today='true'] .focus-date {
+  font-weight: 700;
+}
+
+.focus-bar {
+  height: 0.8rem;
+  border-radius: 999px;
+  background: var(--bg-mute);
+  overflow: hidden;
+}
+
+.focus-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.focus-sum small {
+  margin-inline-start: 0.4rem;
+}
+
+.focus-by-task {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.focus-by-task li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Settings that fold away ---------- */
+
+:is(.timer-options, .timer-sound) {
+  padding-block: var(--space-2);
+}
+
+:is(.timer-options, .timer-sound) > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+:is(.timer-options, .timer-sound) > summary::-webkit-details-marker {
+  display: none;
+}
+
+:is(.timer-options, .timer-sound) > summary::after {
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline: auto 0.3rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  content: '';
+}
+
+:is(.timer-options, .timer-sound)[open] > summary::after {
+  transform: rotate(-135deg);
+}
+
+.timer-sound > summary small {
+  margin-inline-start: 0.6rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.timer-options-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0 var(--space-3);
+  align-items: end;
+  max-width: 46rem;
+  margin-top: var(--space-2);
+}
+
+.timer-sound-row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-3);
+  max-width: 28rem;
+  margin: var(--space-2) 0 var(--space-3);
+}
+
+.timer-sound-row .field {
+  flex: 1;
+  margin-bottom: 0;
+}
+
+.timer-sound .number-slider {
+  max-width: 28rem;
+}
+
+.timer-check {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.5rem;
+  cursor: pointer;
+}
+
+.timer-check input {
+  flex: none;
+}
+
+.timer-check small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+/* ---------- Workout ---------- */
+
+.workout-stage {
+  --stage: var(--bg-elev);
+
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  padding: 1.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--stage);
+  color: var(--ink);
+  text-align: center;
+}
+
+.workout-stage[data-kind='work'] {
+  --stage: var(--accent);
+
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+
+.workout-stage[data-kind='rest'] {
+  --stage: var(--accent-soft);
+}
+
+.workout-stage p {
+  margin: 0;
+}
+
+.workout-kind {
+  font-size: clamp(1.2rem, 5vw, 1.8rem);
+  font-weight: 700;
+}
+
+.workout-stage .timer-value {
+  line-height: 1.05;
+}
+
+.workout-round {
+  font-weight: 600;
+}
+
+.workout-next {
+  min-height: 1.5em;
+  font-size: 0.92rem;
+}
+
+.workout-progress {
+  width: min(100%, 26rem);
+  height: 0.4rem;
+  margin: 0.5rem 0 0.9rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  overflow: hidden;
+}
+
+.workout-progress i {
+  display: block;
+  height: 100%;
+  background: currentColor;
+}
+
+.workout-stage .timers-controls {
+  align-items: center;
+  margin: 0;
+}
+
+.workout-stage[data-kind='work'] .btn-primary {
+  background: var(--accent-ink);
+  color: var(--accent);
+}
+
+.workout-stage[data-full='true'] {
+  align-content: center;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+:is(.workout-stage, .tmd-stage)[data-pseudo='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+}
+
+.workout-stage[data-full='true'] .workout-kind {
+  font-size: clamp(1.6rem, 9vmin, 5rem);
+}
+
+.workout-stage[data-full='true'] .timer-value {
+  font-size: clamp(4rem, min(24vw, 42vh), 18rem);
+}
+
+.workout-stage[data-full='true'] :is(.workout-round, .workout-next) {
+  font-size: clamp(1rem, 4vmin, 2rem);
+}
+
+.workout-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-4);
+  margin: var(--space-4) 0;
+}
+
+.workout-fields .timer-duration {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.timer-duration-label {
+  grid-column: 1 / -1;
+  font-weight: 650;
+}
+
+.workout-fields > .field {
+  align-self: end;
+  margin-bottom: 0;
+}
+
+@media (max-width: 560px) {
+  .alarm-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .focus-days li {
+    grid-template-columns: 3.6rem minmax(0, 1fr) 6.2rem;
+  }
+
+  .focus-sum small {
+    display: block;
+    margin: 0;
+  }
+
+  .workout-stage .timers-controls .btn {
+    flex: 0 1 auto;
+  }
+
+  .timer-card .timers-controls .btn {
+    flex: 1 1 28%;
+  }
+}
+
+@media (pointer: coarse) {
+  .alarm-switch {
+    min-width: 48px;
+    min-height: 44px;
+  }
+
+  .alarm-days .chip,
+  .workout-plan .chip,
+  .focus-list li > input {
+    min-height: 44px;
+  }
+
+  .timer-check {
+    min-height: 44px;
+  }
+}
+
+/* Seven days that are wide enough for a finger do not fit beside each other here. */
+@media (max-width: 420px) {
+  .alarm-days {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .timer-face {
+    margin: var(--space-3) 0;
+    padding: 0.9rem 1rem;
+  }
+
+  .workout-stage {
+    padding: 0.8rem 1rem;
+  }
+}

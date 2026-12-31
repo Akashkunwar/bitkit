@@ -3,13 +3,15 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { DownloadButton } from '../../components/DownloadButton'
 import { Segmented } from '../../components/Segmented'
-import { filesFromPaste, copyBlob } from '../../lib/clipboard'
+import { usePasteFiles } from '../../lib/usePasteFiles'
+import { CopyImageButton } from '../../components/CopyImageButton'
 import { compressImage, type EncodeMime } from '../../lib/image/compress'
 import { applyFilenamePattern, mimeToExt } from '../../lib/format'
 import { triggerDownload, writeToDirectory } from '../../lib/download'
 import { getPref, setPref } from '../../lib/db'
 import { useHandoff } from '../../lib/useHandoff'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
 
 type Format = EncodeMime
 
@@ -81,38 +83,27 @@ export default function ClipboardTool() {
     if (payload.files?.length) void handleFiles(payload.files)
   })
 
-  useEffect(() => {
-    const onPaste = (event: ClipboardEvent) => {
-      const tag = (event.target as HTMLElement | null)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA') return
-      void filesFromPaste(event).then((files) => {
-        if (files.length) void handleFiles(files)
-      })
-    }
-    window.addEventListener('paste', onPaste)
-    return () => window.removeEventListener('paste', onPaste)
-  }, [handleFiles])
+  usePasteFiles((files) => void handleFiles(files))
 
   return (
-    <ToolLayout
-      title="Clipboard download"
-      lede="With this tab focused, press Ctrl or Cmd + V. The image is processed here and saved through the browser download UI."
-    >
+    <ToolLayout title="Clipboard download" lede="Turn a copied picture into a file, or into another format.">
       <div className="split">
         <section className="panel">
           <DropZone
             onFiles={handleFiles}
-            hint="This page must stay focused. The site cannot intercept paste from other apps."
+            compact={Boolean(preview)}
+            label={preview ? 'Paste or drop another' : undefined}
+            hint={preview ? undefined : 'Copy a picture anywhere, then paste it here.'}
           />
           {preview ? (
             <div className="preview-frame" style={{ marginTop: '1rem' }}>
               <img src={preview.url} alt="Pasted image preview" />
             </div>
           ) : null}
-          {error ? <p className="status-bad">{error}</p> : null}
+          {error ? <ErrorText>{error}</ErrorText> : null}
         </section>
         <aside className="panel">
-          <label className="row" style={{ marginBottom: '1rem' }}>
+          <label className="row img-check" style={{ marginBottom: '1rem' }}>
             <input
               type="checkbox"
               checked={autoDownload}
@@ -149,14 +140,10 @@ export default function ClipboardTool() {
             <span className="hint">{'{date} {original} {n}'}</span>
           </label>
           <div className="row">
-            <DownloadButton
-              label="Download"
-              disabled={!preview}
-              onClick={() => preview && triggerDownload(preview.blob, preview.name)}
-            />
-            <button type="button" className="btn" disabled={!preview} onClick={() => preview && copyBlob(preview.blob)}>
-              Copy back
-            </button>
+            {preview ? (
+              <DownloadButton label="Download" onClick={() => preview && triggerDownload(preview.blob, preview.name)} />
+            ) : null}
+            <CopyImageButton image={preview?.blob ?? null} />
           </div>
           {'showDirectoryPicker' in window ? (
             <p>

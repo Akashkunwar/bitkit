@@ -21,9 +21,10 @@ const BUDGETS = {
   // keywords ship in the entry. The catalog at 238 tools measures about 193 KB
   // gzipped, 11 KB past the 182 KB measured at 195 tools.
   entryJs: 198,
-  // Tool styles are eager. The 43 tools added at 238 bring about 17 KB of
-  // batch stylesheets (tools-*.css), which put the total near 30.4 KB gzipped.
-  css: 32,
+  // Shell and home styles only. Tool and game styles load with the first tool
+  // or game opened (src/toolStyles.ts, src/gameStyles.ts); a jump here usually
+  // means one of them was imported from the entry again. Measures 13.4 KB.
+  css: 16,
   /** Anything not lazy-loaded, together. */
   totalEager: 230,
 }

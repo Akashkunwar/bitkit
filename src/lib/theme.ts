@@ -106,9 +106,16 @@ export function parsePair(raw: string | null): ThemePair {
   }
 }
 
-export function resolveTheme(mode: ThemeMode, pair: ThemePair, prefersDark: boolean): ThemeId {
+/**
+ * Someone whose device asks for more contrast starts in the clearest theme of
+ * that appearance. Another theme picked for the pair still wins.
+ */
+const CLEAREST: ThemePair = { light: 'contrast', dark: 'midnight' }
+
+export function resolveTheme(mode: ThemeMode, pair: ThemePair, prefersDark: boolean, moreContrast = false): ThemeId {
   if (mode !== 'system') return mode
-  return prefersDark ? pair.dark : pair.light
+  const half: Appearance = prefersDark ? 'dark' : 'light'
+  return moreContrast && pair[half] === DEFAULT_PAIR[half] ? CLEAREST[half] : pair[half]
 }
 
 /**

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { ToolLayout } from '../../components/ToolLayout'
+import { useEffect, useRef, useState } from 'react'
 import { Segmented } from '../../components/Segmented'
 import { mulberry32 } from '../../lib/games/random'
 import {
   answerMatches,
   CLUE_LIMIT_MS,
   CLUES,
+  clueHint,
   clueScore,
   freshLives,
   orderPrompts,
@@ -14,325 +14,556 @@ import {
   stepLives,
   type Lives,
   type Picture,
+  type Prompt,
 } from '../../lib/games/show'
-import { useTick } from './loop'
+import { askFirst, buzz, GameShell, sfx, useRecord, useSetting, type Phase } from './engine'
 
-type Mode = 'clues' | 'lives'
+type Mode = 'clues' | 'rival'
+type Reveal = { right: boolean; points: number; rival?: boolean; passed?: boolean }
+
+const ROUND = 10
+const REVEAL_MS = 2600
 
 export default function ShowTool() {
-  const [mode, setMode] = useState<Mode>('clues')
-  return (
-    <ToolLayout
-      title="Pop Sauce"
-      lede="Name the clue before the timer ends, or keep a life longer than the rival. Nothing is stored."
-    >
-      <Segmented
-        label="Round"
-        value={mode}
-        options={[
-          { value: 'clues', label: 'Clues' },
-          { value: 'lives', label: 'Lives' },
-        ]}
-        onChange={setMode}
-      />
-      {mode === 'clues' ? <Clues /> : <LivesRound />}
-    </ToolLayout>
-  )
-}
-
-function Clues() {
-  const [seed, setSeed] = useState(11)
-  const deck = useMemo(() => orderPrompts(CLUES, seed), [seed])
+  const [mode, setMode] = useSetting<Mode>('show', 'mode', 'clues')
+  const [phase, setPhase] = useState<Phase>('ready')
+  const [deck, setDeck] = useState<Prompt[]>(() => orderPrompts(CLUES, 1).slice(0, ROUND))
   const [index, setIndex] = useState(0)
   const [score, setScore] = useState(0)
+  const [rights, setRights] = useState(0)
+  const [lives, setLives] = useState<Lives>(freshLives)
+  const [text, setText] = useState('')
+  const [wrong, setWrong] = useState(0)
+  const [reveal, setReveal] = useState<Reveal | null>(null)
   const [elapsed, setElapsed] = useState(0)
-  const [locked, setLocked] = useState(false)
-  const [points, setPoints] = useState<number | null>(null)
-  const [text, setText] = useState('')
+  const [rivalAt, setRivalAt] = useState(0)
+  const { record, add } = useRecord('show')
+  const rand = useRef(mulberry32(1))
+  const clock = useRef({ start: 0, banked: 0 })
+  const input = useRef<HTMLInputElement>(null)
+  const nextBtn = useRef<HTMLButtonElement>(null)
   const clue = deck[index]
-  const finished = index >= deck.length
+  const limit = CLUE_LIMIT_MS
+  const asking = phase === 'playing' && !reveal
 
-  useTick(() => {
-    if (locked || finished) return
-    setElapsed((ms) => Math.min(CLUE_LIMIT_MS, ms + 100))
-  }, 100)
+  const now = () => clock.current.banked + (clock.current.start ? performance.now() - clock.current.start : 0)
 
-  useEffect(() => {
-    if (!locked && !finished && elapsed >= CLUE_LIMIT_MS) {
-      setLocked(true)
-      setPoints(0)
-    }
-  }, [elapsed, locked, finished])
-
-  const submit = () => {
-    if (locked || finished || !clue) return
-    const got = answerMatches(text, clue.answers) ? clueScore(elapsed) : 0
-    setPoints(got)
-    setScore((current) => current + got)
-    setLocked(true)
-  }
-
-  const next = () => {
-    setIndex((current) => current + 1)
+  const ask = (at: number, list: Prompt[]) => {
+    setIndex(at)
+    setText('')
+    setWrong(0)
+    setReveal(null)
     setElapsed(0)
-    setLocked(false)
-    setPoints(null)
-    setText('')
+    clock.current = { start: performance.now(), banked: 0 }
+    setRivalAt(2500 + rand.current() * 9000)
+    if (list[at]) window.setTimeout(() => input.current?.focus(), 20)
   }
 
-  return (
-    <div className="stack">
-      <p className="hint" aria-live="polite">
-        {finished ? `Score ${score}` : `Score ${score} · ${index + 1} of ${deck.length}`}
-      </p>
-      {clue && !finished ? (
-        <>
-          <PictureMark id={clue.picture} />
-          <p className="lede">{clue.prompt}</p>
-          <div className="fuse-timer" aria-hidden="true">
-            <span style={{ width: `${Math.max(0, 100 - (elapsed / CLUE_LIMIT_MS) * 100)}%` }} />
-          </div>
-          {locked ? (
-            <p className="hint">
-              {points ? `${points} ${points === 1 ? 'point' : 'points'}.` : 'Time.'} Answer: {clue.answers[0]}.
-            </p>
-          ) : (
-            <div className="arcade-keys">
-              <input
-                className="text-input"
-                style={{ maxWidth: 280 }}
-                aria-label="Answer"
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') submit()
-                }}
-              />
-              <button type="button" className="btn btn-primary" onClick={submit}>
-                Answer
-              </button>
-            </div>
-          )}
-          {locked ? (
-            <button type="button" className="btn" onClick={next}>
-              Next
-            </button>
-          ) : null}
-        </>
-      ) : null}
-      <button
-        type="button"
-        className="btn"
-        onClick={() => {
-          setSeed((current) => current + 1)
-          setIndex(0)
-          setScore(0)
-          setElapsed(0)
-          setLocked(false)
-          setPoints(null)
-          setText('')
-        }}
-      >
-        Restart
-      </button>
-    </div>
-  )
-}
-
-function LivesRound() {
-  const [seed, setSeed] = useState(7)
-  const deck = useMemo(() => orderPrompts(QUESTIONS, seed), [seed])
-  const rand = useRef(mulberry32(seed))
-  const [state, setState] = useState<Lives>(() => freshLives())
-  const [text, setText] = useState('')
-  const [pending, setPending] = useState<{ correct: boolean; rival: boolean; answer: string } | null>(null)
-  const question = deck[state.index]
-
-  useEffect(() => {
+  const start = () => {
+    const seed = (Date.now() % 1_000_000) + 1
     rand.current = mulberry32(seed)
-  }, [seed])
+    const list = mode === 'clues' ? orderPrompts(CLUES, seed).slice(0, ROUND) : orderPrompts(QUESTIONS, seed)
+    setDeck(list)
+    setScore(0)
+    setRights(0)
+    setLives(freshLives())
+    setPhase('playing')
+    ask(0, list)
+  }
 
-  const submit = () => {
-    if (pending || state.over || !question) return
-    setPending({
-      correct: answerMatches(text, question.answers),
-      rival: rivalCorrect(rand.current),
-      answer: question.answers[0],
-    })
-    setText('')
+  const settle = (right: boolean, passed = false) => {
+    const ms = now()
+    clock.current = { start: 0, banked: ms }
+    setElapsed(ms)
+    if (mode === 'clues') {
+      const points = right ? clueScore(ms, limit) : 0
+      setScore((value) => value + points)
+      if (right) setRights((value) => value + 1)
+      setReveal({ right, points, passed })
+    } else {
+      const rival = rivalCorrect(rand.current)
+      const next = stepLives(lives, right, rival, deck.length)
+      setLives(next)
+      if (right) setRights((value) => value + 1)
+      setReveal({ right, points: 0, rival, passed })
+    }
+    if (right) {
+      sfx('coin')
+    } else {
+      sfx('error')
+      buzz(90)
+    }
   }
 
   const advance = () => {
-    if (!pending) return
-    setState(stepLives(state, pending.correct, pending.rival, deck.length))
-    setPending(null)
+    if (phase !== 'playing' || !reveal) return
+    if (mode === 'rival' && lives.over) {
+      add(lives.over === 'you' ? 'win' : lives.over === 'rival' ? 'loss' : 'draw')
+      sfx(lives.over === 'you' ? 'win' : 'lose')
+      setPhase(lives.over === 'you' ? 'won' : 'over')
+      return
+    }
+    if (mode === 'clues' && index + 1 >= deck.length) {
+      sfx('win')
+      setPhase('won')
+      return
+    }
+    ask(index + 1, deck)
   }
 
+  // The clock, the rival's buzz, and the automatic step to the next clue.
+  useEffect(() => {
+    if (phase !== 'playing') return
+    const id = window.setInterval(() => {
+      if (reveal) return
+      const ms = now()
+      setElapsed(ms)
+      if (ms >= limit) settle(false)
+    }, 80)
+    return () => window.clearInterval(id)
+  })
+
+  const advanceRef = useRef(advance)
+  advanceRef.current = advance
+  useEffect(() => {
+    if (phase !== 'playing' || !reveal) return
+    nextBtn.current?.focus()
+    const id = window.setTimeout(
+      () => advanceRef.current(),
+      reveal.right && mode === 'clues' ? REVEAL_MS - 600 : REVEAL_MS,
+    )
+    return () => window.clearTimeout(id)
+  }, [phase, reveal, mode])
+
+  const rivalBuzzed = mode === 'rival' && asking && elapsed >= rivalAt
+  const prevBuzz = useRef(false)
+  useEffect(() => {
+    if (rivalBuzzed && !prevBuzz.current) sfx('blip', 1.4)
+    prevBuzz.current = rivalBuzzed
+  }, [rivalBuzzed])
+
+  const submit = () => {
+    if (!asking || !clue || !text.trim()) return
+    if (answerMatches(text, clue.answers)) {
+      settle(true)
+      return
+    }
+    sfx('error')
+    setWrong((value) => value + 1)
+    setText('')
+  }
+
+  const ratio = Math.min(1, elapsed / limit)
+  const left = Math.max(0, Math.ceil((limit - elapsed) / 1000))
+  const potential = clueScore(elapsed, limit)
+
   return (
-    <div className="stack">
-      <p className="hint" aria-live="polite">
-        You {hearts(state.you)} · Rival {hearts(state.rival)}
-        {state.over ? ` · ${state.over === 'you' ? 'You won' : state.over === 'rival' ? 'Rival won' : 'Draw'}` : ''}
-      </p>
-      {!state.over && question ? (
-        <>
-          <p className="lede">{question.prompt}</p>
-          {pending ? (
-            <p className="hint">
-              {pending.correct ? 'Right.' : `Answer: ${pending.answer}.`}{' '}
-              {pending.rival ? 'Rival was right.' : 'Rival missed.'}
-            </p>
+    <GameShell
+      id={mode === 'clues' ? 'show' : 'show.rival'}
+      outcome={mode === 'clues' ? 'done' : lives.over === 'you' ? 'win' : lives.over === 'draw' ? 'draw' : 'loss'}
+      title="Quick Clues"
+      lede="Name the picture or answer the clue before the clock runs out. Keep guessing as often as you like; faster answers score more."
+      phase={phase}
+      score={mode === 'clues' ? score : undefined}
+      bestMode={mode === 'clues' ? 'high' : 'none'}
+      hud={
+        mode === 'clues'
+          ? [
+              { label: 'Score', value: score, tone: 'accent' },
+              { label: 'Clue', value: `${Math.min(index + 1, deck.length)}/${deck.length}` },
+            ]
+          : [
+              { label: 'You', value: <Pips n={lives.you} />, tone: 'accent' },
+              { label: 'Rival', value: <Pips n={lives.rival} /> },
+              { label: 'Record', value: `${record.win}–${record.loss}` },
+            ]
+      }
+      onStart={start}
+      onRestart={start}
+      onPause={() => {
+        clock.current = { start: 0, banked: now() }
+        setPhase('paused')
+      }}
+      onResume={() => {
+        clock.current = { start: performance.now(), banked: clock.current.banked }
+        setPhase('playing')
+        window.setTimeout(() => input.current?.focus(), 20)
+      }}
+      intro={
+        mode === 'clues' ? (
+          <p>
+            Ten clues, fifteen seconds each. Up to 10 points for an instant answer. Letters of the answer appear as time
+            runs.
+          </p>
+        ) : (
+          <p>You and a rival each have three lives. Miss a question and lose one. Last one with a life wins.</p>
+        )
+      }
+      help={[['Enter', 'answer, or next clue']]}
+      wonTitle={mode === 'clues' ? `${score} points` : 'You win'}
+      overTitle={lives.over === 'draw' ? 'Draw' : 'The rival wins'}
+      message={
+        mode === 'clues'
+          ? `${rights} of ${deck.length} right.`
+          : `You answered ${lives.youRight}, the rival ${lives.rivalRight}.`
+      }
+      toolbar={
+        <Segmented
+          label="Round"
+          value={mode}
+          onChange={(value) =>
+            askFirst(() => {
+              setMode(value)
+              setPhase('ready')
+              setReveal(null)
+            })
+          }
+          options={[
+            { value: 'clues', label: 'Ten clues' },
+            { value: 'rival', label: 'Versus rival' },
+          ]}
+        />
+      }
+      maxWidth={560}
+    >
+      <div className="party-stage show-stage">
+        <div className="show-clock" aria-hidden="true">
+          <span
+            style={{ transform: `scaleX(${phase === 'ready' ? 1 : 1 - ratio})` }}
+            data-low={ratio > 0.7 || undefined}
+          />
+        </div>
+        <div className="show-top">
+          <span className="show-time" data-low={ratio > 0.7 || undefined}>
+            {phase === 'ready' ? '15' : left}s
+          </span>
+          {mode === 'clues' ? (
+            <span className="party-dim">{asking ? `${potential} pts` : '\u00a0'}</span>
           ) : (
-            <div className="arcade-keys">
+            <span className="show-rival" data-on={rivalBuzzed || undefined}>
+              {rivalBuzzed ? 'Rival has answered' : 'Rival is thinking'}
+            </span>
+          )}
+        </div>
+        {phase === 'ready' || !clue ? (
+          <div className="show-card">
+            <PictureMark id="star" />
+          </div>
+        ) : (
+          <div className="show-card" key={index}>
+            {clue.picture ? <PictureMark id={clue.picture} /> : null}
+            <p className={clue.picture ? 'show-prompt is-small' : 'show-prompt'}>{clue.prompt}</p>
+          </div>
+        )}
+        {reveal && clue ? (
+          <div className="show-reveal" data-right={reveal.right || undefined} role="status">
+            <strong>{clue.answers[0]}</strong>
+            <span>
+              {mode === 'clues'
+                ? reveal.right
+                  ? `+${reveal.points} points`
+                  : reveal.passed
+                    ? 'Passed'
+                    : 'Time'
+                : `${reveal.right ? 'You got it' : 'You missed'} · ${reveal.rival ? 'rival got it' : 'rival missed'}`}
+            </span>
+            <button ref={nextBtn} type="button" className="btn btn-sm" onClick={advance}>
+              Next
+            </button>
+            <i
+              className="show-next"
+              style={{ animationDuration: `${reveal.right && mode === 'clues' ? REVEAL_MS - 600 : REVEAL_MS}ms` }}
+            />
+          </div>
+        ) : (
+          <>
+            <p className="show-hint" aria-label="Hint">
+              {asking && clue ? clueHint(clue.answers[0], ratio) : '\u00a0'}
+            </p>
+            <form
+              className="show-form"
+              onSubmit={(event) => {
+                event.preventDefault()
+                submit()
+              }}
+            >
               <input
+                ref={input}
                 className="text-input"
-                style={{ maxWidth: 280 }}
-                aria-label="Answer"
+                data-shake={wrong ? (wrong % 2 ? 'a' : 'b') : undefined}
                 value={text}
+                disabled={!asking}
+                placeholder={asking ? 'Your answer' : ''}
+                aria-label="Answer"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                enterKeyHint="send"
                 onChange={(event) => setText(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') submit()
+                  if (event.key === 'Escape' && phase === 'playing') {
+                    event.preventDefault()
+                    clock.current = { start: 0, banked: now() }
+                    setPhase('paused')
+                  }
                 }}
               />
-              <button type="button" className="btn btn-primary" onClick={submit}>
+              <button type="submit" className="btn btn-primary" disabled={!asking}>
                 Answer
               </button>
-            </div>
-          )}
-          {pending ? (
-            <button type="button" className="btn" onClick={advance}>
-              Continue
-            </button>
-          ) : null}
-        </>
-      ) : (
-        <p className="hint">
-          You {state.youRight} · Rival {state.rivalRight}
-        </p>
-      )}
-      <button
-        type="button"
-        className="btn"
-        onClick={() => {
-          const next = seed + 1
-          rand.current = mulberry32(next)
-          setSeed(next)
-          setState(freshLives())
-          setText('')
-          setPending(null)
-        }}
-      >
-        Restart
-      </button>
-    </div>
+              <button type="button" className="btn" disabled={!asking} onClick={() => settle(false, true)}>
+                Pass
+              </button>
+            </form>
+            <p className="show-note" aria-live="polite">
+              {wrong && asking ? 'Not quite — keep guessing' : '\u00a0'}
+            </p>
+          </>
+        )}
+      </div>
+    </GameShell>
   )
 }
 
-function hearts(n: number): string {
-  return `${'●'.repeat(n)}${'○'.repeat(Math.max(0, 3 - n))}`
+function Pips({ n }: { n: number }) {
+  return (
+    <span className="bomb-hearts" aria-label={`${n} ${n === 1 ? 'life' : 'lives'}`}>
+      {Array.from({ length: 3 }, (_, index) => (
+        <span key={index} data-on={index < n || undefined} />
+      ))}
+    </span>
+  )
 }
 
-function PictureMark({ id }: { id?: Picture }) {
-  if (!id) return null
+function PictureMark({ id }: { id: Picture }) {
   return (
-    <svg width="140" height="140" viewBox="0 0 140 140" role="img" aria-label="Picture clue">
-      <rect width="140" height="140" rx="12" fill="var(--bg-mute)" />
+    <svg className="show-picture" viewBox="0 0 140 140" role="img" aria-label="Picture clue">
+      <defs>
+        <radialGradient id="show-bg" cx="50%" cy="40%" r="70%">
+          <stop offset="0" stopColor="#2a2f20" />
+          <stop offset="1" stopColor="#181a12" />
+        </radialGradient>
+      </defs>
+      <rect width="140" height="140" rx="20" fill="url(#show-bg)" />
       <PictureShape id={id} />
     </svg>
   )
 }
 
+const INK = '#12140e'
+
 function PictureShape({ id }: { id: Picture }) {
-  const ink = 'var(--ink)'
-  if (id === 'sun') {
-    return (
-      <g stroke={ink} fill="none" strokeWidth="3">
-        <circle cx="70" cy="70" r="22" fill="var(--accent)" stroke={ink} />
-        {[0, 45, 90, 135, 180, 225, 270, 315].map((angle) => {
-          const rad = (angle * Math.PI) / 180
-          return (
-            <line
-              key={angle}
-              x1={70 + Math.cos(rad) * 30}
-              y1={70 + Math.sin(rad) * 30}
-              x2={70 + Math.cos(rad) * 42}
-              y2={70 + Math.sin(rad) * 42}
-            />
-          )
-        })}
-      </g>
-    )
+  switch (id) {
+    case 'sun':
+      return (
+        <g>
+          {Array.from({ length: 12 }, (_, i) => {
+            const a = (i * Math.PI) / 6
+            return (
+              <line
+                key={i}
+                x1={70 + Math.cos(a) * 34}
+                y1={70 + Math.sin(a) * 34}
+                x2={70 + Math.cos(a) * 48}
+                y2={70 + Math.sin(a) * 48}
+                stroke="#ffd54a"
+                strokeWidth="6"
+                strokeLinecap="round"
+              />
+            )
+          })}
+          <circle cx="70" cy="70" r="26" fill="#ffd54a" />
+          <circle cx="62" cy="64" r="8" fill="#fff3b0" opacity="0.7" />
+        </g>
+      )
+    case 'house':
+      return (
+        <g>
+          <rect x="36" y="62" width="68" height="48" rx="3" fill="#f4f1e4" />
+          <path d="M28 66 L70 30 L112 66 Z" fill="#ff6b5b" strokeLinejoin="round" />
+          <rect x="62" y="80" width="18" height="30" rx="2" fill="#8a5a3b" />
+          <rect x="44" y="72" width="14" height="14" rx="2" fill="#67e8f9" />
+          <rect x="88" y="34" width="10" height="20" fill="#c74b3f" />
+        </g>
+      )
+    case 'boat':
+      return (
+        <g>
+          <path
+            d="M20 112 Q45 104 70 112 T120 112"
+            stroke="#60a5fa"
+            strokeWidth="5"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path d="M28 86 L112 86 L98 106 L42 106 Z" fill="#ff9f43" />
+          <rect x="68" y="30" width="4" height="56" fill="#f4f1e4" />
+          <path d="M74 32 L104 80 L74 80 Z" fill="#f4f1e4" />
+          <path d="M66 40 L42 80 L66 80 Z" fill="#c9f150" />
+        </g>
+      )
+    case 'tree':
+      return (
+        <g>
+          <rect x="62" y="82" width="16" height="34" rx="3" fill="#8a5a3b" />
+          <circle cx="70" cy="58" r="30" fill="#4ade80" />
+          <circle cx="50" cy="72" r="18" fill="#3bbf6b" />
+          <circle cx="90" cy="72" r="18" fill="#3bbf6b" />
+          <circle cx="60" cy="50" r="9" fill="#86efac" opacity="0.6" />
+        </g>
+      )
+    case 'moon':
+      return (
+        <g>
+          <circle cx="36" cy="34" r="2" fill="#f4f1e4" />
+          <circle cx="108" cy="104" r="2.5" fill="#f4f1e4" />
+          <circle cx="110" cy="40" r="1.5" fill="#f4f1e4" />
+          <path d="M84 26 A44 44 0 1 0 84 114 A34 34 0 1 1 84 26 Z" fill="#ffe9a3" />
+          <circle cx="56" cy="88" r="5" fill="#e8cf7c" />
+          <circle cx="48" cy="60" r="3.5" fill="#e8cf7c" />
+        </g>
+      )
+    case 'key':
+      return (
+        <g fill="#ffd54a">
+          <circle cx="46" cy="58" r="22" />
+          <circle cx="46" cy="58" r="9" fill="url(#show-bg)" />
+          <rect x="62" y="52" width="52" height="12" rx="4" transform="rotate(35 62 58)" />
+          <rect x="92" y="78" width="8" height="16" rx="2" transform="rotate(35 92 78)" />
+          <rect x="102" y="86" width="8" height="12" rx="2" transform="rotate(35 102 86)" />
+        </g>
+      )
+    case 'star':
+      return (
+        <g>
+          <polygon
+            points="70,20 83,53 118,55 90,77 100,112 70,92 40,112 50,77 22,55 57,53"
+            fill="#ffd54a"
+            stroke="#ffb020"
+            strokeWidth="3"
+            strokeLinejoin="round"
+          />
+          <circle cx="62" cy="62" r="3.5" fill={INK} />
+          <circle cx="78" cy="62" r="3.5" fill={INK} />
+          <path d="M62 74 Q70 81 78 74" stroke={INK} strokeWidth="3" fill="none" strokeLinecap="round" />
+        </g>
+      )
+    case 'cloud':
+      return (
+        <g>
+          <g fill="#f4f1e4">
+            <circle cx="52" cy="74" r="20" />
+            <circle cx="78" cy="64" r="26" />
+            <circle cx="98" cy="80" r="16" />
+            <rect x="40" y="76" width="64" height="20" rx="10" />
+          </g>
+          <g stroke="#60a5fa" strokeWidth="4" strokeLinecap="round">
+            <line x1="54" y1="104" x2="50" y2="114" />
+            <line x1="72" y1="104" x2="68" y2="116" />
+            <line x1="90" y1="104" x2="86" y2="114" />
+          </g>
+        </g>
+      )
+    case 'cup':
+      return (
+        <g>
+          <path
+            d="M58 30 Q52 38 58 46 M72 26 Q66 36 72 46"
+            stroke="#9a9c8a"
+            strokeWidth="3"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path d="M96 64 H104 A14 14 0 0 1 104 92 H94" stroke="#f472b6" strokeWidth="7" fill="none" />
+          <path d="M36 54 H100 L94 104 Q93 112 85 112 H51 Q43 112 42 104 Z" fill="#f472b6" />
+          <rect x="36" y="52" width="64" height="8" rx="4" fill="#f9a8d4" />
+        </g>
+      )
+    case 'fish':
+      return (
+        <g>
+          <path d="M98 70 L124 50 L120 70 L124 90 Z" fill="#ff9f43" />
+          <ellipse cx="66" cy="70" rx="40" ry="26" fill="#ff9f43" />
+          <path d="M60 46 Q74 36 84 48" fill="#ffb366" />
+          <path d="M78 52 Q86 70 78 88" stroke="#e07f24" strokeWidth="3" fill="none" />
+          <circle cx="44" cy="64" r="6" fill="#fff" />
+          <circle cx="43" cy="64" r="3" fill={INK} />
+        </g>
+      )
+    case 'apple':
+      return (
+        <g>
+          <path d="M70 46 Q72 30 84 24" stroke="#8a5a3b" strokeWidth="5" fill="none" strokeLinecap="round" />
+          <path d="M74 36 Q92 24 100 36 Q88 46 74 36 Z" fill="#4ade80" />
+          <path
+            d="M70 50 C56 38 28 44 30 74 C32 100 52 118 70 108 C88 118 108 100 110 74 C112 44 84 38 70 50 Z"
+            fill="#ff6b5b"
+          />
+          <ellipse cx="50" cy="66" rx="6" ry="10" fill="#ffb0a6" opacity="0.6" />
+        </g>
+      )
+    case 'umbrella':
+      return (
+        <g>
+          <path
+            d="M70 60 V104 Q70 114 80 114 Q88 114 88 106"
+            stroke="#f4f1e4"
+            strokeWidth="5"
+            fill="none"
+            strokeLinecap="round"
+          />
+          <path d="M20 66 Q70 6 120 66 Q109 58 95 66 Q82 58 70 66 Q58 58 45 66 Q31 58 20 66 Z" fill="#b794f6" />
+          <path d="M70 22 Q58 40 45 66 M70 22 Q82 40 95 66" stroke="#8f6bd6" strokeWidth="3" fill="none" />
+        </g>
+      )
+    case 'rocket':
+      return (
+        <g>
+          <path d="M60 96 Q70 126 80 96 Z" fill="#ff9f43" />
+          <path d="M64 96 Q70 114 76 96 Z" fill="#ffd54a" />
+          <path d="M52 78 L38 100 L56 94 Z M88 78 L102 100 L84 94 Z" fill="#ff6b5b" />
+          <path d="M70 18 Q96 44 88 96 H52 Q44 44 70 18 Z" fill="#f4f1e4" />
+          <circle cx="70" cy="58" r="10" fill="#60a5fa" stroke="#9a9c8a" strokeWidth="3" />
+        </g>
+      )
+    case 'anchor':
+      return (
+        <g stroke="#67e8f9" strokeWidth="8" fill="none" strokeLinecap="round">
+          <circle cx="70" cy="32" r="9" />
+          <line x1="70" y1="42" x2="70" y2="112" />
+          <line x1="52" y1="56" x2="88" y2="56" />
+          <path d="M30 84 Q38 112 70 112 Q102 112 110 84" />
+          <path d="M24 92 L30 82 L40 88 M116 92 L110 82 L100 88" strokeWidth="6" />
+        </g>
+      )
+    case 'mushroom':
+      return (
+        <g>
+          <path d="M58 74 H82 L86 112 Q70 118 54 112 Z" fill="#f4f1e4" />
+          <path d="M22 76 Q22 30 70 28 Q118 30 118 76 Z" fill="#ff6b5b" />
+          <circle cx="50" cy="52" r="8" fill="#fff" />
+          <circle cx="78" cy="42" r="6" fill="#fff" />
+          <circle cx="96" cy="62" r="7" fill="#fff" />
+          <circle cx="66" cy="64" r="4" fill="#fff" />
+        </g>
+      )
+    case 'bell':
+    default:
+      return (
+        <g>
+          <path d="M70 22 V30" stroke="#ffd54a" strokeWidth="6" strokeLinecap="round" />
+          <path d="M70 30 Q44 30 42 64 Q40 90 28 98 H112 Q100 90 98 64 Q96 30 70 30 Z" fill="#ffd54a" />
+          <rect x="24" y="96" width="92" height="10" rx="5" fill="#f0b429" />
+          <circle cx="70" cy="114" r="8" fill="#f0b429" />
+          <path
+            d="M54 46 Q50 60 52 76"
+            stroke="#fff3b0"
+            strokeWidth="5"
+            fill="none"
+            strokeLinecap="round"
+            opacity="0.7"
+          />
+        </g>
+      )
   }
-  if (id === 'house') {
-    return (
-      <g stroke={ink} fill="none" strokeWidth="3">
-        <polygon points="70,28 108,62 32,62" fill="var(--accent)" />
-        <rect x="40" y="62" width="60" height="46" />
-        <rect x="62" y="82" width="16" height="26" />
-      </g>
-    )
-  }
-  if (id === 'boat') {
-    return (
-      <g stroke={ink} fill="none" strokeWidth="3">
-        <path d="M28 84 L112 84 L96 108 L44 108 Z" fill="var(--accent)" />
-        <line x1="70" y1="84" x2="70" y2="36" />
-        <polygon points="70,40 98,78 70,78" fill="var(--bg-elev)" />
-      </g>
-    )
-  }
-  if (id === 'tree') {
-    return (
-      <g stroke={ink} strokeWidth="3">
-        <rect x="62" y="86" width="16" height="28" fill="var(--ink)" />
-        <circle cx="70" cy="62" r="30" fill="var(--accent)" />
-      </g>
-    )
-  }
-  if (id === 'moon') {
-    return <path d="M78 28 A36 36 0 1 0 78 112 A28 28 0 1 1 78 28" fill="var(--accent)" stroke={ink} strokeWidth="3" />
-  }
-  if (id === 'key') {
-    return (
-      <g stroke={ink} fill="none" strokeWidth="3">
-        <circle cx="52" cy="58" r="16" />
-        <line x1="66" y1="66" x2="108" y2="108" />
-        <line x1="92" y1="92" x2="104" y2="80" />
-      </g>
-    )
-  }
-  if (id === 'star') {
-    return (
-      <polygon
-        points="70,24 82,54 114,56 90,76 98,108 70,90 42,108 50,76 26,56 58,54"
-        fill="var(--accent)"
-        stroke={ink}
-        strokeWidth="3"
-      />
-    )
-  }
-  if (id === 'cloud') {
-    return (
-      <g fill="var(--bg-elev)" stroke={ink} strokeWidth="3">
-        <ellipse cx="58" cy="78" rx="22" ry="16" />
-        <ellipse cx="82" cy="74" rx="26" ry="18" />
-        <ellipse cx="70" cy="88" rx="34" ry="14" />
-      </g>
-    )
-  }
-  if (id === 'cup') {
-    return (
-      <g stroke={ink} fill="none" strokeWidth="3">
-        <path d="M40 48 H96 L88 100 H48 Z" fill="var(--accent)" />
-        <path d="M96 58 H108 A12 12 0 0 1 108 82 H96" />
-      </g>
-    )
-  }
-  return (
-    <g stroke={ink} fill="none" strokeWidth="3">
-      <ellipse cx="68" cy="72" rx="32" ry="16" fill="var(--accent)" />
-      <polygon points="100,72 124,58 124,86" fill="var(--accent)" />
-      <circle cx="52" cy="68" r="2" fill={ink} />
-    </g>
-  )
 }

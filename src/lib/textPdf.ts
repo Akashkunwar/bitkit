@@ -1,41 +1,23 @@
 /**
- * Plain text into a paginated PDF with the PDF standard fonts.
+ * Plain text into a paginated PDF.
  *
- * Standard fonts carry text as real, selectable glyphs and add nothing to the
- * file, but they only cover the WinAnsi character set (Latin-1 plus a few
- * typographic marks). `unsupportedChars` finds anything outside it so the tool
- * can switch to the exact-look route instead of printing question marks.
+ * The fonts built into every PDF reader add nothing to the file, but cover
+ * Latin letters only. Lines that need more are drawn with a font from
+ * pdfFonts.ts, so text in any script stays text that can be selected and copied.
  */
-import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib'
+import type { PDFDocument, PDFFont } from '@cantoo/pdf-lib'
 import { PAGE_SIZES } from './pageLayout'
+import { loadPdfLib } from './pdfLib'
+import { embedUnicodeFont, needsUnicodeFont, startsFromRight, wrapToWidth } from './pdfFonts'
+import { dropControls } from './winAnsi'
 
 export type TextFont = 'helvetica' | 'times' | 'courier'
 export type TextPaper = 'a4' | 'letter' | 'legal' | 'a3' | 'a5'
 
-const FONT_NAMES: Record<TextFont, StandardFonts> = {
-  helvetica: StandardFonts.Helvetica,
-  times: StandardFonts.TimesRoman,
-  courier: StandardFonts.Courier,
-}
-
-/** The 0x80–0x9F block of WinAnsi, which differs from Latin-1. */
-const WIN_ANSI_EXTRA = new Set('€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ')
-
-export function isWinAnsi(ch: string): boolean {
-  const code = ch.codePointAt(0) ?? 0
-  if (ch === '\n' || ch === '\t' || ch === '\r') return true
-  if (code >= 0x20 && code <= 0x7e) return true
-  if (code >= 0xa0 && code <= 0xff) return true
-  return WIN_ANSI_EXTRA.has(ch)
-}
-
-/** Distinct characters the standard fonts cannot draw, in order of first use. */
-export function unsupportedChars(text: string): string[] {
-  const seen = new Set<string>()
-  for (const ch of text) {
-    if (!isWinAnsi(ch)) seen.add(ch)
-  }
-  return [...seen]
+const FONT_NAMES: Record<TextFont, 'Helvetica' | 'TimesRoman' | 'Courier'> = {
+  helvetica: 'Helvetica',
+  times: 'TimesRoman',
+  courier: 'Courier',
 }
 
 /** Tabs become spaces up to the next tab stop, column by column. */
@@ -51,14 +33,9 @@ export function expandTabs(line: string, tabSize = 4): string {
 
 /** Normalises line endings and drops control characters the fonts would choke on. */
 export function cleanText(text: string, tabSize = 4): string[] {
-  return (
-    text
-      .replace(/\r\n?/g, '\n')
-      // eslint-disable-next-line no-control-regex
-      .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '')
-      .split('\n')
-      .map((line) => expandTabs(line, tabSize).replace(/\s+$/, ''))
-  )
+  return dropControls(text.replace(/\r\n?/g, '\n'))
+    .split('\n')
+    .map((line) => expandTabs(line, tabSize).trimEnd())
 }
 
 /**
@@ -104,7 +81,10 @@ export function wrapLine(line: string, maxWidth: number, measure: (s: string) =>
 }
 
 export function wrapText(lines: string[], maxWidth: number, measure: (s: string) => number): string[] {
-  return lines.flatMap((line) => wrapLine(line, maxWidth, measure))
+  const font = { widthOfTextAtSize: measure }
+  return lines.flatMap((line) =>
+    needsUnicodeFont(line) ? wrapToWidth(font, line, 1, maxWidth) : wrapLine(line, maxWidth, measure),
+  )
 }
 
 export function paginate<T>(lines: T[], perPage: number): T[][] {
@@ -135,6 +115,32 @@ export type TextLayout = {
   lineStep: number
   linesPerPage: number
   pages: string[][]
+}
+
+type Fonts = {
+  /** The font a line is drawn with. */
+  of: (line: string) => PDFFont
+  /** Header and page numbers. */
+  small: PDFFont
+}
+
+/**
+ * Picks the fonts for a text. Text in two scripts looks calmer in one font, so
+ * one foreign letter changes all of it. Courier is chosen for columns that line
+ * up, so there only the lines that need another font get one.
+ */
+async function chooseFonts(doc: PDFDocument, lines: string[], font: TextFont, header = ''): Promise<Fonts> {
+  const { StandardFonts } = await loadPdfLib()
+  const plain = await doc.embedFont(StandardFonts[FONT_NAMES[font]])
+  const foreign = lines.filter(needsUnicodeFont)
+  const small = needsUnicodeFont(header)
+    ? await embedUnicodeFont(doc, header)
+    : font === 'courier'
+      ? plain
+      : await doc.embedFont(StandardFonts.Helvetica)
+  if (!foreign.length) return { of: () => plain, small }
+  const wide = await embedUnicodeFont(doc, font === 'courier' ? foreign : lines)
+  return { of: (line) => (font === 'courier' && !needsUnicodeFont(line) ? plain : wide), small }
 }
 
 export function pageDims(paper: TextPaper, landscape: boolean): { width: number; height: number } {
@@ -170,23 +176,19 @@ export function pageLabel(n: number, total: number): string {
   return `${n} / ${total}`
 }
 
-/** Text measured in a standard font, without building a document. */
-export async function standardMeasure(font: TextFont, size: number): Promise<(s: string) => number> {
-  const doc = await PDFDocument.create()
-  const embedded = await doc.embedFont(FONT_NAMES[font])
-  return (s: string) => embedded.widthOfTextAtSize(s, size)
-}
-
-function safeText(text: string): string {
-  return [...text].map((ch) => (isWinAnsi(ch) ? ch : '?')).join('')
+/** The same layout the PDF will have, for showing the pages while somebody types. */
+export async function previewText(text: string, opts: TextPdfOptions): Promise<TextLayout> {
+  const { PDFDocument } = await loadPdfLib()
+  const fonts = await chooseFonts(await PDFDocument.create(), cleanText(text, opts.tabSize), opts.font)
+  return layoutText(text, opts, (line) => fonts.of(line).widthOfTextAtSize(line, opts.fontSize))
 }
 
 export async function buildTextPdf(text: string, opts: TextPdfOptions): Promise<{ bytes: Uint8Array; pages: number }> {
-  const doc = await PDFDocument.create()
-  const font: PDFFont = await doc.embedFont(FONT_NAMES[opts.font])
-  const small = opts.font === 'courier' ? font : await doc.embedFont(StandardFonts.Helvetica)
-  const measure = (s: string) => font.widthOfTextAtSize(s, opts.fontSize)
-  const layout = layoutText(text, opts, measure)
+  const { PDFDocument, rgb } = await loadPdfLib()
+  const doc: PDFDocument = await PDFDocument.create()
+  const header = dropControls(opts.header.replace(/\s+/g, ' ')).trim()
+  const { of, small } = await chooseFonts(doc, cleanText(text, opts.tabSize), opts.font, header)
+  const layout = layoutText(text, opts, (line) => of(line).widthOfTextAtSize(line, opts.fontSize))
   if (opts.title) doc.setTitle(opts.title)
   doc.setCreator('BitKit')
   const total = layout.pages.length
@@ -198,12 +200,17 @@ export async function buildTextPdf(text: string, opts: TextPdfOptions): Promise<
     // First baseline sits one font size below the top margin.
     let y = layout.pageHeight - layout.margin - opts.fontSize
     for (const line of lines) {
-      if (line) page.drawText(safeText(line), { x: layout.margin, y, size: opts.fontSize, font })
+      if (line) {
+        const font = of(line)
+        const room = layout.pageWidth - layout.margin * 2 - font.widthOfTextAtSize(line, opts.fontSize)
+        const x = layout.margin + (startsFromRight(line) ? Math.max(0, room) : 0)
+        page.drawText(line, { x, y, size: opts.fontSize, font })
+      }
       y -= layout.lineStep
     }
     const band = Math.max(metaSize, layout.margin / 2)
-    if (opts.header.trim()) {
-      page.drawText(safeText(opts.header.trim()), {
+    if (header) {
+      page.drawText(header, {
         x: layout.margin,
         y: layout.pageHeight - band - metaSize / 2,
         size: metaSize,

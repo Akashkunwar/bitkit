@@ -1,0 +1,32 @@
+.imgpdf-scan {
+  display: grid;
+  justify-items: center;
+  margin: var(--space-3) 0;
+}
+
+.imgpdf-more {
+  margin-top: var(--space-2);
+}
+
+.imgpdf-tag {
+  position: absolute;
+  right: 0.4rem;
+  bottom: 0.4rem;
+  padding: 0.1rem 0.4rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.imgpdf-check {
+  min-height: 2rem;
+  margin-bottom: var(--space-3);
+}
+
+@media (pointer: coarse) {
+  .imgpdf-check {
+    min-height: 44px;
+  }
+}

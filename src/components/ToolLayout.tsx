@@ -1,13 +1,27 @@
-import { type ReactNode } from 'react'
+import { lazy, Suspense, useId, useState, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Check, ChevronRight, Link2, Star } from 'lucide-react'
+import { Check, ChevronRight, Info, Link2, ShieldCheck, Star, X } from 'lucide-react'
+import { DraftNotice } from './DraftNotice'
+import { PageHelp } from './PageHelp'
 import { PipelineBanner } from './PipelineBanner'
 import { ToolIcon } from './ToolIcon'
-import { toolForPath, tools, type ToolMeta } from '../registry'
+import { Disclaimer, OutsideNotice } from './ToolNotice'
+import { OUTSIDE_NOTICES } from '../content/toolNotices'
+import { CATEGORY_META, toolForPath } from '../registry'
+import { relatedTools } from '../lib/relatedTools'
 import { usePins } from '../lib/usePins'
 import { useCopied } from '../lib/useCopied'
+import { useSeenTool } from '../lib/useSeenTool'
+import { useEmbed } from '../lib/embedContext'
+import { useTouchWords } from '../lib/touchWords'
 import { useI18n } from '../lib/i18n'
 import { toolText } from '../lib/hiTools'
+import { jobForPath, jobText } from '../lib/jobPages'
+import { dismissShareArrival, useCanShareInput, useShareArrival } from '../lib/shareLink'
+import { WIDE_TOOLS } from '../lib/wideTools'
+import './toolLayout.css'
+
+const ShareLinkDialog = lazy(() => import('./ShareLinkDialog'))
 
 type Props = {
   title: string
@@ -16,31 +30,12 @@ type Props = {
   children: ReactNode
 }
 
-/** Up to four tools that share a file type or a keyword, then the same category. */
-function relatedTools(tool: ToolMeta): ToolMeta[] {
-  const accepts = new Set(tool.accepts ?? [])
-  const words = new Set(tool.keywords.map((word) => word.toLowerCase()))
-  const ranked = tools
-    .filter((other) => other.id !== tool.id)
-    .map((other) => {
-      let score = other.category === tool.category ? 2 : 0
-      for (const kind of other.accepts ?? []) if (accepts.has(kind)) score += 4
-      for (const word of other.keywords) if (words.has(word.toLowerCase())) score += 1
-      return { other, score }
-    })
-    .filter((row) => row.score > 0)
-    .sort((a, b) => b.score - a.score || a.other.title.localeCompare(b.other.title))
-  const picked = ranked.slice(0, 4).map((row) => row.other)
-  for (const other of tools) {
-    if (picked.length >= 4) break
-    if (other.id !== tool.id && other.category === tool.category && !picked.includes(other)) picked.push(other)
-  }
-  return picked
-}
-
 /**
  * The frame every tool renders inside: breadcrumb, title, actions, the
  * pipeline banner when a pipeline is running, and related tools at the foot.
+ *
+ * On a phone the introduction folds away once a tool has been opened before,
+ * so the tool itself starts higher up. The info button brings it back.
  *
  * The tool's registry entry is looked up from the route, so tools only pass
  * the copy they own and pick up icon, category, and shortcut for free.
@@ -53,29 +48,71 @@ export function ToolLayout({ title, lede, actions, children }: Props) {
   const { t, language } = useI18n()
   const pinned = tool ? isPinned(tool.id) : false
   const related = tool ? relatedTools(tool) : []
-  const heading = tool ? toolText(language, tool) : null
+  const job = jobForPath(pathname)
+  const heading = job ? jobText(language, job) : tool ? toolText(language, tool) : null
   const shownTitle = heading?.title ?? title
-  const shownLede = language === 'hi' && heading ? heading.blurb : lede
+  const words = useTouchWords()
+  const plainLede = (language === 'hi' || job) && heading ? heading.blurb : lede
+  const shownLede = plainLede && words(plainLede)
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const ledeId = useId()
+  const seen = useSeenTool(job ? pathname : tool?.id)
+  const [ledeOpen, setLedeOpen] = useState(!seen)
+
+  const canShareInput = useCanShareInput()
+  const [sharing, setSharing] = useState(false)
+
+  const embedded = useEmbed() !== null
+
+  // In a frame on another site, src/app/EmbedPage.tsx draws the title and the foot.
+  if (embedded) return <article className="tool-layout">{children}</article>
 
   return (
-    <article className="tool-layout">
-      <header className="tool-hero no-print">
+    <article className="tool-layout" data-wide={(tool && WIDE_TOOLS.has(tool.id)) || undefined}>
+      <header className="tool-hero no-print" data-folded={!ledeOpen}>
         {tool ? (
-          <nav className="crumbs" aria-label="Breadcrumb">
+          <nav className="crumbs" aria-label={L('Breadcrumb', 'आप यहाँ हैं')}>
             <Link to="/">{t('nav.home')}</Link>
             <ChevronRight size={14} aria-hidden="true" />
-            <Link to={`/?category=${encodeURIComponent(tool.category)}`}>{t(`category.${tool.category}`)}</Link>
+            {tool.category === 'Site' ? (
+              <span>{shownTitle}</span>
+            ) : (
+              <Link to={CATEGORY_META[tool.category].path}>{t(`category.${tool.category}`)}</Link>
+            )}
+            {tool.category === 'Games' || OUTSIDE_NOTICES[tool.id] ? null : (
+              <Link className="tool-private" to="/privacy">
+                <ShieldCheck size={14} aria-hidden="true" />
+                <span>{L('Nothing is uploaded', 'कुछ अपलोड नहीं होता')}</span>
+              </Link>
+            )}
           </nav>
         ) : null}
         <div className="tool-hero-row">
           {tool ? <ToolIcon icon={tool.icon} category={tool.category} size="lg" /> : null}
           <div className="tool-hero-text">
             <h1>{shownTitle}</h1>
-            {shownLede ? <p className="lede">{shownLede}</p> : null}
+            {shownLede ? (
+              <p className="lede" id={ledeId}>
+                {shownLede}
+              </p>
+            ) : null}
           </div>
           {tool ? (
             <div className="tool-hero-actions">
-              {tool.shortcut ? <kbd title="Keyboard shortcut">{tool.shortcut}</kbd> : null}
+              {tool.shortcut ? <kbd title={L('Keyboard shortcut', 'कीबोर्ड शॉर्टकट')}>{tool.shortcut}</kbd> : null}
+              {seen && shownLede ? (
+                <button
+                  type="button"
+                  className="icon-btn tool-hero-about"
+                  aria-expanded={ledeOpen}
+                  aria-controls={ledeId}
+                  aria-label={L('What this does', 'यह क्या करता है')}
+                  title={L('What this does', 'यह क्या करता है')}
+                  onClick={() => setLedeOpen(!ledeOpen)}
+                >
+                  <Info size={17} aria-hidden="true" />
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="icon-btn"
@@ -91,7 +128,8 @@ export function ToolLayout({ title, lede, actions, children }: Props) {
                 className="icon-btn"
                 aria-label={copied ? t('nav.linkCopied') : t('nav.copyLink')}
                 title={copied ? t('nav.linkCopied') : t('nav.copyLink')}
-                onClick={() => void copy(window.location.href)}
+                aria-haspopup={canShareInput ? 'dialog' : undefined}
+                onClick={() => (canShareInput ? setSharing(true) : void copy(window.location.href))}
               >
                 {copied ? <Check size={17} aria-hidden="true" /> : <Link2 size={17} aria-hidden="true" />}
               </button>
@@ -100,11 +138,16 @@ export function ToolLayout({ title, lede, actions, children }: Props) {
         </div>
         {actions ? <div className="row">{actions}</div> : null}
       </header>
+      {tool ? <OutsideNotice toolId={tool.id} /> : null}
       <PipelineBanner />
+      <ShareArrivalNote path={pathname} />
+      <DraftNotice />
       {children}
+      {tool ? <Disclaimer toolId={tool.id} /> : null}
+      {tool ? <PageHelp toolId={tool.id} path={job?.path ?? tool.path} title={shownTitle} /> : null}
       {related.length ? (
         <section className="related no-print" aria-labelledby="related-heading">
-          <h2 id="related-heading">{t('tool.related', { category: t(`category.${tool!.category}`) })}</h2>
+          <h2 id="related-heading">{t('tool.related', { tools: t(`categoryMany.${tool!.category}`) })}</h2>
           <div className="grid-tools">
             {related.map((other) => (
               <div key={other.id} className="tool-card">
@@ -120,6 +163,46 @@ export function ToolLayout({ title, lede, actions, children }: Props) {
           </div>
         </section>
       ) : null}
+      {sharing ? (
+        <Suspense fallback={null}>
+          <ShareLinkDialog onClose={() => setSharing(false)} />
+        </Suspense>
+      ) : null}
     </article>
+  )
+}
+
+/** Says that the text in the tool came with the link, or that the link was cut short on its way. */
+function ShareArrivalNote({ path }: { path: string }) {
+  const { language } = useI18n()
+  const arrival = useShareArrival()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const here = arrival?.path === path ? arrival.state : null
+  return (
+    <div role="status" className="share-arrival no-print">
+      {here ? (
+        <p className={here === 'broken' ? 'banner warn' : 'banner'}>
+          <span>
+            {here === 'opened'
+              ? L(
+                  'The text and settings below came with the link you opened.',
+                  'नीचे का टेक्स्ट और सेटिंग उसी लिंक के साथ आए हैं जो आपने खोला।',
+                )
+              : L(
+                  'The link was damaged or cut short, so its text could not be read. Ask for it again.',
+                  'लिंक अधूरा है या ख़राब है, इसलिए उसका टेक्स्ट नहीं खुला। इसे दोबारा मँगाएँ।',
+                )}
+          </span>
+          <button
+            type="button"
+            className="icon-btn btn-ghost"
+            aria-label={L('Close', 'बंद करें')}
+            onClick={dismissShareArrival}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </p>
+      ) : null}
+    </div>
   )
 }

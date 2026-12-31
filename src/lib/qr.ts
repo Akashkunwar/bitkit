@@ -1,7 +1,12 @@
+import { plainDigits } from './digits'
+import { parseExact, toMoney } from './exact'
+import { calendarFile, calendarStamp } from './links'
+
 export type QrMode =
   | 'text'
   | 'url'
   | 'wifi'
+  | 'upi'
   | 'email'
   | 'phone'
   | 'sms'
@@ -43,20 +48,77 @@ export function wifiPayload(config: WifiConfig): string {
   return parts.join('')
 }
 
-export function emailPayload(config: EmailConfig): string {
-  const params = new URLSearchParams()
-  if (config.subject) params.set('subject', config.subject)
-  if (config.body) params.set('body', config.body)
-  const query = params.toString()
-  return `mailto:${config.to}${query ? `?${query}` : ''}`
+/** `a=1&b=2` with %20 for a space. URLSearchParams writes "+", which only web forms read as a space. */
+function query(parts: Record<string, string>): string {
+  return Object.entries(parts)
+    .filter(([, value]) => value)
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join('&')
 }
 
+const withQuery = (address: string, parts: Record<string, string>) => {
+  const text = query(parts)
+  return text ? `${address}?${text}` : address
+}
+
+export function emailPayload(config: EmailConfig): string {
+  const to = config.to.trim().replace(/[\s%?&#]/g, encodeURIComponent)
+  // RFC 6068 wants both characters of a line break.
+  const body = config.body.replace(/\r?\n/g, '\r\n')
+  return withQuery(`mailto:${to}`, { subject: config.subject, body })
+}
+
+const dialled = (number: string) => plainDigits(number).replaceAll(/[^\d+]/g, '')
+
 export function phonePayload(number: string): string {
-  return `tel:${number.replaceAll(/[^\d+]/g, '')}`
+  return `tel:${dialled(number)}`
+}
+
+export type UpiConfig = { id: string; name: string; amount: string; note: string }
+export type UpiProblem = 'id' | 'name' | 'amount'
+
+/** name@bank, the way every UPI app shows it. */
+const UPI_ID = /^[a-z0-9._-]{2,256}@[a-z][a-z0-9]{1,63}$/i
+
+/** What still stops a payment code from working, or null. An empty amount lets the payer type one. */
+export function upiProblem({ id, name, amount }: UpiConfig): UpiProblem | null {
+  if (!UPI_ID.test(plainDigits(id).trim())) return 'id'
+  if (!name.trim()) return 'name'
+  if (!amount.trim()) return null
+  const value = parseExact(plainDigits(amount).replace(/[₹,\s]/g, ''))
+  if (!value || value.n <= 0n || toMoney(value) === '0.00') return 'amount'
+  // Paise are the smallest coin, so 10.005 cannot be paid.
+  return (value.n * 100n) % value.d === 0n ? null : 'amount'
+}
+
+/** A payment request that UPI apps open with everything filled in. */
+export function upiPayload(config: UpiConfig): string {
+  if (upiProblem(config)) return ''
+  const value = parseExact(plainDigits(config.amount).replace(/[₹,\s]/g, ''))
+  // The @ stays as it is: some apps do not read %40 here.
+  return `upi://pay?pa=${plainDigits(config.id).trim()}&${query({
+    pn: tidy(config.name),
+    am: value ? toMoney(value) : '',
+    cu: 'INR',
+    tn: tidy(config.note),
+  })}`
+}
+
+/** Who a UPI code pays, so it can be checked before anyone opens it. */
+export function parseUpiPayload(raw: string): UpiConfig | null {
+  if (!/^upi:\/\/pay\b/i.test(raw.trim())) return null
+  try {
+    const found = new URL(raw.trim()).searchParams
+    const id = found.get('pa') ?? ''
+    if (!id) return null
+    return { id, name: found.get('pn') ?? '', amount: found.get('am') ?? '', note: found.get('tn') ?? '' }
+  } catch {
+    return null
+  }
 }
 
 export function smsPayload(number: string, message: string): string {
-  const cleaned = number.replaceAll(/[^\d+]/g, '')
+  const cleaned = dialled(number)
   return message ? `sms:${cleaned}?body=${encodeURIComponent(message)}` : `sms:${cleaned}`
 }
 
@@ -113,8 +175,8 @@ export function vcardPayload(contact: ContactFields): string {
   ]
   if (org) lines.push(`ORG:${vcardEscape(org)}`)
   if (tidy(contact.title)) lines.push(`TITLE:${vcardEscape(contact.title)}`)
-  if (tidy(contact.mobile)) lines.push(`TEL;TYPE=CELL:${vcardEscape(contact.mobile)}`)
-  if (tidy(contact.work)) lines.push(`TEL;TYPE=WORK:${vcardEscape(contact.work)}`)
+  if (tidy(contact.mobile)) lines.push(`TEL;TYPE=CELL:${vcardEscape(plainDigits(contact.mobile))}`)
+  if (tidy(contact.work)) lines.push(`TEL;TYPE=WORK:${vcardEscape(plainDigits(contact.work))}`)
   if (tidy(contact.email)) lines.push(`EMAIL:${vcardEscape(contact.email)}`)
   if (tidy(contact.url)) lines.push(`URL:${vcardEscape(urlPayload(contact.url))}`)
   if ([contact.street, contact.city, contact.zip, contact.country].some((part) => tidy(part))) {
@@ -133,7 +195,7 @@ export function mecardPayload(contact: ContactFields): string {
   if (tidy(contact.last) || tidy(contact.first))
     parts.push(`N:${mecardEscape(contact.last)},${mecardEscape(contact.first)};`)
   const tel = tidy(contact.mobile) || tidy(contact.work)
-  if (tel) parts.push(`TEL:${mecardEscape(tel)};`)
+  if (tel) parts.push(`TEL:${mecardEscape(plainDigits(tel))};`)
   if (tidy(contact.email)) parts.push(`EMAIL:${mecardEscape(contact.email)};`)
   if (tidy(contact.url)) parts.push(`URL:${mecardEscape(urlPayload(contact.url))};`)
   if (tidy(contact.org)) parts.push(`ORG:${mecardEscape(contact.org)};`)
@@ -154,45 +216,17 @@ export function locationPayload(place: { query: string; lat: string; lng: string
   return `https://maps.google.com/?q=${encodeURIComponent(query)}`
 }
 
-function icsStamp(value: string): string {
-  const trimmed = value.trim()
-  if (!trimmed) return ''
-  // An absolute instant keeps its UTC time. A floating datetime stays local, so 09:30 stays 09:30.
-  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) {
-    const instant = new Date(trimmed)
-    if (Number.isNaN(instant.getTime())) return ''
-    return instant
-      .toISOString()
-      .replace(/[-:]/g, '')
-      .replace(/\.\d{3}Z$/, 'Z')
-  }
-  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2}))?)?/)
-  if (!match) return ''
-  const [, year, month, day, hour, minute, second] = match
-  if (!hour) return `${year}${month}${day}`
-  return `${year}${month}${day}T${hour}${minute}${second ?? '00'}`
-}
-
 export function eventPayload(event: { title: string; start: string; end: string; location: string }): string {
   const title = tidy(event.title)
-  const start = icsStamp(event.start)
+  const start = calendarStamp(event.start)
   if (!title || !start) return ''
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VEVENT', `SUMMARY:${title}`, `DTSTART:${start}`]
-  const end = icsStamp(event.end)
-  if (end) lines.push(`DTEND:${end}`)
-  if (tidy(event.location)) lines.push(`LOCATION:${tidy(event.location)}`)
-  lines.push('END:VEVENT', 'END:VCALENDAR')
-  return lines.join('\n')
+  return calendarFile({ title, start, end: calendarStamp(event.end), location: tidy(event.location) }).trim()
 }
 
 export function bitcoinPayload(coin: { address: string; amount: string; label: string }): string {
   const address = coin.address.trim()
   if (!address) return ''
-  const params = new URLSearchParams()
-  if (coin.amount.trim()) params.set('amount', coin.amount.trim())
-  if (coin.label.trim()) params.set('label', coin.label.trim())
-  const query = params.toString()
-  return `bitcoin:${address}${query ? `?${query}` : ''}`
+  return withQuery(`bitcoin:${address}`, { amount: coin.amount.trim(), label: coin.label.trim() })
 }
 
 export function socialPayload(kind: 'facebook' | 'twitter' | 'youtube', value: string): string {
@@ -231,19 +265,30 @@ export function parseWifiPayload(raw: string): WifiFields | null {
   }
 }
 
-/** Plain signs about a link. This does not contact the site. */
-export function linkNotes(raw: string): string[] {
+/** Plain signs about a link, in both languages. This does not contact the site. */
+export function linkNotes(raw: string, language: 'en' | 'hi' = 'en'): string[] {
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   let url: URL
   try {
     url = new URL(raw.trim())
   } catch {
     return []
   }
-  const notes = [`Host: ${url.hostname}`]
-  if (url.protocol === 'http:') notes.push('The link is plain HTTP.')
-  else if (url.protocol !== 'https:') notes.push(`This uses ${url.protocol.replace(':', '')}, not a normal web link.`)
-  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(url.hostname)) notes.push('The host is a raw IP address.')
-  if (url.hostname.includes('xn--')) notes.push('The host uses punycode. Read the real letters before opening it.')
-  if (url.username || url.password) notes.push('The address hides a username or password.')
+  const kind = url.protocol.replace(':', '')
+  const web = kind === 'http' || kind === 'https'
+  const notes = web ? [L(`Host: ${url.hostname}`, `साइट: ${url.hostname}`)] : []
+  if (kind === 'http') notes.push(L('The link is plain HTTP.', 'यह सादा HTTP लिंक है, सुरक्षित नहीं।'))
+  else if (!web) notes.push(L(`This uses ${kind}, not a normal web link.`, `यह ${kind} है, आम वेब लिंक नहीं।`))
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(url.hostname))
+    notes.push(L('The host is a raw IP address.', 'साइट के नाम की जगह सीधा IP पता है।'))
+  if (url.hostname.includes('xn--'))
+    notes.push(
+      L(
+        'The host uses punycode. Read the real letters before opening it.',
+        'साइट के नाम में मिलते-जुलते अक्षर हो सकते हैं। खोलने से पहले ध्यान से पढ़ें।',
+      ),
+    )
+  if (url.username || url.password)
+    notes.push(L('The address hides a username or password.', 'पते में यूज़रनेम या पासवर्ड छिपा है।'))
   return notes
 }

@@ -1,6 +1,8 @@
-import jsQR from 'jsqr'
+/** The reader is needed only for scanning, so it is fetched then. */
+export const loadQrReader = () => import('jsqr')
 
 export async function decodeQrFromImageData(data: ImageData): Promise<string | null> {
+  const { default: jsQR } = await loadQrReader()
   const result = jsQR(data.data, data.width, data.height, { inversionAttempts: 'attemptBoth' })
   return result?.data ?? null
 }

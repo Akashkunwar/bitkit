@@ -1,0 +1,155 @@
+.palette-strip {
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.palette-column {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: min(22rem, 48vh);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  padding: 0.75rem 0.25rem;
+  forced-color-adjust: none;
+}
+
+.palette-column button {
+  display: inline-grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.35rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.palette-column button:hover {
+  background: color-mix(in srgb, currentcolor 14%, transparent);
+}
+
+/* The colour behind is the visitor's, so the ring takes the ink that reads on it. */
+.palette-column button:focus-visible {
+  outline: 3px solid currentcolor;
+  outline-offset: -3px;
+}
+
+.palette-column .palette-hex {
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: 0.92rem;
+  font-weight: 650;
+}
+
+.palette-keys {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.palette-column[data-chosen] {
+  box-shadow: inset 0 0 0 3px currentcolor;
+}
+
+.palette-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem 1rem;
+}
+
+.palette-edit .field {
+  flex: 1 1 15rem;
+}
+
+.palette-tip {
+  margin: 0;
+}
+
+.palette-ready {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+}
+
+.palette-ready button {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.palette-mini {
+  display: flex;
+  height: 2rem;
+  border-radius: 4px;
+  overflow: hidden;
+  forced-color-adjust: none;
+}
+
+.palette-mini i {
+  flex: 1;
+}
+
+.mix-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.mix-swatches i {
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  forced-color-adjust: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .palette-space {
+    display: none;
+  }
+}
+
+/* On a phone the colours lie on top of each other, so each has room for its keys. */
+@media (max-width: 640px) {
+  .palette-strip {
+    flex-direction: column;
+  }
+
+  .palette-column {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    min-height: 60px;
+    padding: 0.35rem 0.5rem;
+  }
+
+  .palette-column .palette-hex {
+    font-size: 1rem;
+  }
+
+  .mix-colors {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The empty message box keeps its place in the page, not in the row. */
+.palette-edit [role='alert']:empty {
+  position: absolute;
+}

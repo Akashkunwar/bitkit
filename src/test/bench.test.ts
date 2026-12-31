@@ -18,7 +18,9 @@ import { mulberry32 } from '../lib/games/random'
 import {
   answerMatches,
   CLUES,
+  clueHint,
   clueScore,
+  editDistance,
   freshLives,
   normAnswer,
   orderPrompts,
@@ -60,7 +62,12 @@ describe('bench drills', () => {
     const first = clickChimp(start, 3, () => 0.2)
     expect(first.hidden).toBe(true)
     expect(first.expect).toBe(2)
-    expect(clickChimp(start, 1, () => 0).over).toBe(true)
+    const strike = clickChimp(start, 1, () => 0.6)
+    expect(strike.over).toBe(false)
+    expect(strike.strikes).toBe(1)
+    expect(strike.count).toBe(2)
+    expect(strike.wrong).toBe(1)
+    expect(clickChimp({ ...start, strikes: 2 }, 1, () => 0).over).toBe(true)
     const done = clickChimp(first, 7, mulberry32(1))
     expect(done.count).toBe(3)
     expect(done.cleared).toBe(2)
@@ -69,7 +76,14 @@ describe('bench drills', () => {
   it('ends visual memory on a miss and deals the next level when the pattern is complete', () => {
     expect(visualLayout(1)).toEqual({ size: 3, tiles: 3 })
     const round = { ...freshVisual(1, () => 0.4), tiles: [0, 1], phase: 'pick' as const }
-    expect(pickVisual(round, 4, () => 0).over).toBe(true)
+    const miss = pickVisual(round, 4, () => 0)
+    expect(miss.over).toBe(false)
+    expect(miss.misses).toBe(1)
+    const third = pickVisual({ ...round, misses: 2 }, 4, () => 0.5)
+    expect(third.lives).toBe(2)
+    expect(third.level).toBe(1)
+    expect(third.phase).toBe('show')
+    expect(pickVisual({ ...round, misses: 2, lives: 1 }, 4, () => 0).over).toBe(true)
     const next = pickVisual(
       pickVisual(round, 0, () => 0.2),
       1,
@@ -93,6 +107,23 @@ describe('show rounds', () => {
     expect(answerMatches('U.S.A.', ['usa', 'united states'])).toBe(true)
     expect(answerMatches('united states', ['usa', 'united states'])).toBe(true)
     expect(answerMatches('', ['sun'])).toBe(false)
+  })
+
+  it('forgives one slip in a longer answer but not in numbers or short words', () => {
+    expect(answerMatches('peguin', ['penguin'])).toBe(true)
+    expect(answerMatches('butterfy', ['butterfly'])).toBe(true)
+    expect(answerMatches('photosyntesis', ['photosynthesis'])).toBe(true)
+    expect(answerMatches('cat', ['cow'])).toBe(false)
+    expect(answerMatches('1968', ['1969'])).toBe(false)
+    expect(answerMatches('zebras', ['zebra'])).toBe(true)
+    expect(answerMatches('horse', ['zebra'])).toBe(false)
+    expect(editDistance('kitten', 'sitting')).toBe(3)
+  })
+
+  it('reveals hint letters as the clock runs', () => {
+    expect(clueHint('ice cream', 0.1)).toBe('_ _ _   _ _ _ _ _')
+    expect(clueHint('ice cream', 0.5).startsWith('I')).toBe(true)
+    expect(clueHint('penguin', 0.8)).toBe('P _ _ G _ _ N')
   })
 
   it('pays more for a faster clue', () => {

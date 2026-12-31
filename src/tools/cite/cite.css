@@ -1,0 +1,139 @@
+.cite-authors {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+
+.cite-authors legend {
+  padding: 0;
+}
+
+.cite-author {
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.cite-author .field {
+  margin-bottom: 0;
+}
+
+.cite-author .grid-2 {
+  row-gap: var(--space-3);
+}
+
+.cite-author-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.75rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.cite-author-head .switch {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.cite-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+.cite-suggest > span {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cite-title-note {
+  margin: calc(-1 * var(--space-2)) 0 var(--space-3);
+}
+
+.cite-foreign {
+  margin-bottom: var(--space-4);
+}
+
+.cite-list {
+  margin-top: var(--space-3);
+}
+
+.cite-read {
+  margin: 0 0 var(--space-3);
+  padding-left: 1.4rem;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.cite-date {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+  gap: 0 var(--space-3);
+  align-items: start;
+}
+
+.cite-date.cite-numbers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cite-split .field > .field {
+  margin-bottom: 0;
+}
+
+.cite-problem {
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.cite-accessed {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.cite-accessed .date-field {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cite-result-head h2 {
+  margin: 0;
+}
+
+/* The way a reference sits in a reference list: every line but the first is indented. */
+.cite-reference {
+  padding-left: 1.6rem;
+  text-indent: -1.6rem;
+}
+
+.cite-credit {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+  line-height: 1.5;
+}
+
+@media (pointer: coarse) {
+  .cite-split .btn,
+  .cite-author-head .icon-btn,
+  .cite-author-head .switch,
+  .cite-foreign {
+    min-height: 44px;
+  }
+
+  .cite-author-head .icon-btn {
+    min-width: 44px;
+  }
+}

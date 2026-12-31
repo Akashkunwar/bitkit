@@ -1,40 +1,33 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-title="optionsTitle">
   <head>
     <meta charset="utf-8" />
-    <title>Send to BitKit</title>
-    <style>
-      body {
-        font:
-          16px/1.5 system-ui,
-          sans-serif;
-        max-width: 36rem;
-        margin: 2rem auto;
-        padding: 0 1rem;
-      }
-      input {
-        width: 100%;
-        padding: 0.5rem;
-        font: inherit;
-      }
-      button {
-        margin-top: 0.8rem;
-        padding: 0.45rem 0.8rem;
-      }
-    </style>
+    <meta name="viewport" content="width=device-width" />
+    <title>Send to BitKit settings</title>
+    <link rel="stylesheet" href="page.css" />
   </head>
   <body>
-    <h1>Send to BitKit</h1>
-    <p>
-      Set the address of your BitKit install, for example <code>https://bitkit.pages.dev</code> or
-      <code>http://localhost:5173</code>. A click sends the selection or image only to a tab on that address.
-    </p>
-    <label>
-      BitKit address
-      <input id="origin" type="url" placeholder="https://bitkit.pages.dev" />
-    </label>
-    <button id="save" type="button">Save</button>
-    <p id="status"></p>
+    <main>
+      <h1 data-t="optionsTitle">Settings</h1>
+      <p data-t="optionsText">Change this only if you run your own copy of BitKit at another address.</p>
+      <form id="form" novalidate>
+        <label for="origin" data-t="optionsAddress">BitKit address</label>
+        <input id="origin" type="url" autocomplete="off" spellcheck="false" placeholder="https://bitkit.pages.dev" />
+        <div class="row">
+          <button type="submit" class="main" data-t="optionsSave">Save</button>
+          <button id="reset" type="button" data-t="optionsReset">Use the usual address</button>
+        </div>
+      </form>
+      <p id="status" role="status"></p>
+      <p class="soft" data-t="optionsNote">The address is kept on this computer.</p>
+      <section id="sites" hidden>
+        <h2 data-t="optionsSites">Sites it may read</h2>
+        <p class="soft" data-t="optionsSitesText">You allowed these when sending a file from them.</p>
+        <div id="site-list" class="list"></div>
+      </section>
+    </main>
+    <script src="shared.js"></script>
+    <script src="words.js"></script>
     <script src="options.js"></script>
   </body>
 </html>

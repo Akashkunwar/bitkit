@@ -1,5 +1,15 @@
 /** JSON helpers: schema inference, flatten and unflatten, string escaping, and a key-order-blind diff. */
 
+import {
+  compareNumbers,
+  ExactNumber,
+  isJsonObject,
+  isNumberValue,
+  isWholeNumber,
+  parseExactJson,
+  stringifyExact,
+} from './exactJson'
+
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
 
 /* ---------------------------------------------------------------- samples */
@@ -50,7 +60,7 @@ export function parseJsonSequence(text: string): unknown[] {
     }
     const chunk = text.slice(start, i)
     try {
-      values.push(JSON.parse(chunk) as unknown)
+      values.push(parseExactJson(chunk))
     } catch {
       const line = text.slice(0, start).split('\n').length
       throw new Error(`Sample ${values.length + 1} (line ${line}) is not valid JSON.`)
@@ -110,8 +120,8 @@ function addSample(shape: Shape, value: unknown): void {
     shape.types.add('null')
   } else if (typeof value === 'boolean') {
     shape.types.add('boolean')
-  } else if (typeof value === 'number') {
-    shape.types.add(Number.isInteger(value) ? 'integer' : 'number')
+  } else if (isNumberValue(value)) {
+    shape.types.add(isWholeNumber(value) ? 'integer' : 'number')
   } else if (typeof value === 'string') {
     shape.types.add('string')
     shape.formats.add(stringFormat(value))
@@ -180,13 +190,9 @@ export function inferSchema(samples: unknown[], title?: string): Record<string, 
 
 export type ArrayStyle = 'dot' | 'bracket'
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 /** Flattens nested objects and arrays to one level of dot-path keys. */
 export function flattenJson(value: unknown, style: ArrayStyle = 'dot'): Record<string, unknown> {
-  if (value === null || typeof value !== 'object') throw new Error('Flatten needs an object or an array.')
+  if (!Array.isArray(value) && !isJsonObject(value)) throw new Error('Flatten needs an object or an array.')
   const out: Record<string, unknown> = {}
   const walk = (node: unknown, path: string) => {
     if (Array.isArray(node)) {
@@ -200,7 +206,7 @@ export function flattenJson(value: unknown, style: ArrayStyle = 'dot'): Record<s
       })
       return
     }
-    if (isPlainObject(node)) {
+    if (isJsonObject(node)) {
       const entries = Object.entries(node)
       if (!entries.length && path) {
         out[path] = {}
@@ -231,7 +237,7 @@ function parsePath(path: string, style: ArrayStyle): Segment[] {
 
 /** Rebuilds nested objects and arrays from dot-path keys. */
 export function unflattenJson(flat: unknown, style: ArrayStyle = 'dot'): unknown {
-  if (!isPlainObject(flat)) throw new Error('Unflatten needs one flat object of path keys.')
+  if (!isJsonObject(flat)) throw new Error('Unflatten needs one flat object of path keys.')
   const keys = Object.keys(flat)
   if (!keys.length) return {}
   let root: unknown = undefined
@@ -252,7 +258,7 @@ export function unflattenJson(flat: unknown, style: ArrayStyle = 'dot'): unknown
       }
       const wantArray = typeof segments[i + 1] === 'number'
       let child = node[segment]
-      if (child === undefined || child === null || typeof child !== 'object') {
+      if (!Array.isArray(child) && !isJsonObject(child)) {
         child = wantArray ? [] : {}
         node[segment] = child
       } else if (Array.isArray(child) !== wantArray) {
@@ -266,7 +272,7 @@ export function unflattenJson(flat: unknown, style: ArrayStyle = 'dot'): unknown
 
 function fillHoles(value: unknown): unknown {
   if (Array.isArray(value)) return Array.from(value, (item: unknown) => (item === undefined ? null : fillHoles(item)))
-  if (isPlainObject(value)) {
+  if (isJsonObject(value)) {
     for (const key of Object.keys(value)) value[key] = fillHoles(value[key])
   }
   return value
@@ -320,6 +326,7 @@ function keyPath(base: string, key: string): string {
 function kindOf(value: unknown): string {
   if (value === null) return 'null'
   if (Array.isArray(value)) return 'array'
+  if (value instanceof ExactNumber) return 'number'
   return typeof value
 }
 
@@ -360,7 +367,8 @@ export function diffJson(before: unknown, after: unknown): DiffSummary {
       }
       return
     }
-    if (a !== b) entries.push({ path: path || '(root)', kind: 'changed', before: a, after: b })
+    const same = isNumberValue(a) && isNumberValue(b) ? compareNumbers(a, b) === 0 : a === b
+    if (!same) entries.push({ path: path || '(root)', kind: 'changed', before: a, after: b })
   }
   walk(before, after, '')
   return {
@@ -373,6 +381,6 @@ export function diffJson(before: unknown, after: unknown): DiffSummary {
 
 /** Short one-line JSON for showing a value in a diff row. */
 export function previewValue(value: unknown, max = 80): string {
-  const text = value === undefined ? '' : JSON.stringify(value)
+  const text = stringifyExact(value)
   return text.length > max ? `${text.slice(0, max - 1)}…` : text
 }

@@ -1,11 +1,33 @@
 export type NoiseColour = 'white' | 'pink' | 'brown' | 'blue' | 'grey'
 
-export const NOISE_COLOURS: { value: NoiseColour; label: string; note: string }[] = [
-  { value: 'white', label: 'White', note: 'Equal energy per frequency. Bright, hissy.' },
-  { value: 'pink', label: 'Pink', note: 'Falls 3 dB per octave. Closest to rainfall.' },
-  { value: 'brown', label: 'Brown', note: 'Falls 6 dB per octave. Deep, like distant surf.' },
-  { value: 'blue', label: 'Blue', note: 'Rises with frequency. Very bright; masks hiss.' },
-  { value: 'grey', label: 'Grey', note: 'Shaped to sound equally loud across the range.' },
+type Words = { en: string; hi: string }
+
+export const NOISE_COLOURS: { value: NoiseColour; label: Words; note: Words }[] = [
+  {
+    value: 'white',
+    label: { en: 'White', hi: 'सफ़ेद' },
+    note: { en: 'All pitches equally strong. Bright, like a hiss.', hi: 'सारे सुर बराबर। तेज़, सी-सी जैसी आवाज़।' },
+  },
+  {
+    value: 'pink',
+    label: { en: 'Pink', hi: 'गुलाबी' },
+    note: { en: 'Softer at the top. Closest to rain.', hi: 'ऊँचे सुर हल्के। बारिश जैसी आवाज़।' },
+  },
+  {
+    value: 'brown',
+    label: { en: 'Brown', hi: 'भूरा' },
+    note: { en: 'Deep, like waves far away.', hi: 'गहरी आवाज़, दूर की लहरों जैसी।' },
+  },
+  {
+    value: 'blue',
+    label: { en: 'Blue', hi: 'नीला' },
+    note: { en: 'Stronger at the top. Very bright.', hi: 'ऊँचे सुर ज़्यादा। बहुत तीखी आवाज़।' },
+  },
+  {
+    value: 'grey',
+    label: { en: 'Grey', hi: 'स्लेटी' },
+    note: { en: 'Between white and pink.', hi: 'सफ़ेद और गुलाबी के बीच की आवाज़।' },
+  },
 ]
 
 /**
@@ -67,7 +89,24 @@ export function fillNoise(channel: Float32Array, colour: NoiseColour): void {
 }
 
 /** Seconds of audio to generate for the looping buffer. */
-const LOOP_SECONDS = 4
+const LOOP_SECONDS = 12
+/** The end blends into the start over this long. Brown noise wanders, and would thump at every seam without it. */
+const SEAM_SECONDS = 0.25
+
+/** Noise that can be played round and round without a click. */
+export function loopedNoise(length: number, colour: NoiseColour, seam: number): Float32Array {
+  const made = new Float32Array(length + seam)
+  fillNoise(made, colour)
+  const loop = made.slice(0, length)
+  for (let i = 0; i < seam; i += 1) {
+    const t = ((i + 0.5) / seam) * (Math.PI / 2)
+    loop[i] = made[i] * Math.sin(t) + made[length + i] * Math.cos(t)
+  }
+  return loop
+}
+
+/** The low-pass is always there; this high up it takes nothing away. */
+const OPEN = 20_000
 
 export type NoiseEngine = {
   start: (colour: NoiseColour) => void
@@ -89,6 +128,8 @@ export function createNoiseEngine(): NoiseEngine {
   let volume = 0.4
   let tone = 0
   let running = false
+  /** Set while a fade is on its way to silence. */
+  let ending = 0
 
   const ensure = () => {
     if (!ctx) {
@@ -96,7 +137,7 @@ export function createNoiseEngine(): NoiseEngine {
       gain = ctx.createGain()
       filter = ctx.createBiquadFilter()
       filter.type = 'lowpass'
-      filter.frequency.value = 20_000
+      filter.frequency.value = tone > 0 ? tone : OPEN
       filter.connect(gain)
       gain.connect(ctx.destination)
     }
@@ -105,12 +146,14 @@ export function createNoiseEngine(): NoiseEngine {
 
   const buildBuffer = (colour: NoiseColour) => {
     const audio = ensure()
-    const buffer = audio.createBuffer(1, audio.sampleRate * LOOP_SECONDS, audio.sampleRate)
-    fillNoise(buffer.getChannelData(0), colour)
+    const loop = loopedNoise(audio.sampleRate * LOOP_SECONDS, colour, Math.round(audio.sampleRate * SEAM_SECONDS))
+    const buffer = audio.createBuffer(1, loop.length, audio.sampleRate)
+    buffer.getChannelData(0).set(loop)
     return buffer
   }
 
   const stopSource = () => {
+    window.clearTimeout(ending)
     if (source) {
       try {
         source.stop()
@@ -156,7 +199,7 @@ export function createNoiseEngine(): NoiseEngine {
     setTone: (hz) => {
       tone = hz
       if (filter && ctx) {
-        filter.frequency.setTargetAtTime(hz > 0 ? hz : 20_000, ctx.currentTime, 0.05)
+        filter.frequency.setTargetAtTime(hz > 0 ? hz : OPEN, ctx.currentTime, 0.05)
       }
     },
     fadeOut: (seconds) => {
@@ -165,7 +208,8 @@ export function createNoiseEngine(): NoiseEngine {
       gain.gain.cancelScheduledValues(now)
       gain.gain.setValueAtTime(Math.max(0.0001, gain.gain.value), now)
       gain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.1, seconds))
-      window.setTimeout(
+      window.clearTimeout(ending)
+      ending = window.setTimeout(
         () => {
           stopSource()
           running = false
@@ -181,7 +225,6 @@ export function createNoiseEngine(): NoiseEngine {
       gain = null
       filter = null
       running = false
-      void tone
     },
   }
 }

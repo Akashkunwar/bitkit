@@ -1,0 +1,58 @@
+/* Pinned tools and their folders in the menu, on Home and in the sheet at the bottom of a phone. */
+
+.rail-arrange {
+  margin-inline-start: auto;
+  padding: 0.2rem 0.35rem;
+  border-radius: var(--radius-xs);
+  color: var(--accent-strong);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-decoration: none;
+  text-transform: none;
+}
+
+.rail-arrange:hover {
+  text-decoration: underline;
+}
+
+.rail-folder {
+  margin: 0.4rem 0 0.1rem;
+  padding: 0 0.6rem;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rail-link .rail-number {
+  opacity: 1;
+}
+
+.pin-folder-name {
+  margin: 0.9rem 0 0.5rem;
+  color: var(--muted);
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.tool-card h3 .pin-number {
+  margin-inline-start: 0.45rem;
+}
+
+/* Nothing to press on a phone. */
+@media (hover: none) {
+  .rail-link .rail-number,
+  .tool-card h3 .pin-number {
+    display: none;
+  }
+
+  .rail-arrange {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 0.6rem;
+  }
+}

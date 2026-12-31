@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
 import { useCopied } from '../../lib/useCopied'
 import { useHandoff } from '../../lib/useHandoff'
 import {
@@ -16,8 +17,12 @@ import {
   type CountRule,
   type Numbering,
 } from '../../lib/postFormat'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink, within } from '../../lib/shareLink'
 
-type Tab = 'thread' | 'breaks' | 'tags'
+const TABS = ['thread', 'breaks', 'tags'] as const
+type Tab = (typeof TABS)[number]
 
 const SAMPLE_THREAD =
   'Local-first tools keep your files on your own device. Nothing is uploaded, so there is nothing to leak.\n\nThis matters most for documents you would never email to a stranger: tax forms, contracts, medical letters.\n\nEverything runs in the browser tab. Close it and the work is gone, unless you saved it. Read more at https://example.com/local-first #privacy'
@@ -37,6 +42,12 @@ function ThreadTab({ text, setText }: { text: string; setText: (v: string) => vo
   const [custom, setCustom] = useState(500)
   const [numbering, setNumbering] = useState<Numbering>('slash')
   const [position, setPosition] = useState<'start' | 'end'>('end')
+  useShareLink({
+    platform: [platform, setPlatform, [...THREAD_PLATFORMS.map((p) => p.id as string), 'custom']],
+    custom: [custom, setCustom, within(10, 100_000)],
+    numbering: [numbering, setNumbering, ['slash', 'paren', 'dot', 'none']],
+    position: [position, setPosition, ['start', 'end']],
+  })
   const spec = THREAD_PLATFORMS.find((p) => p.id === platform)
   const limit = spec ? spec.limit : Math.max(10, custom)
   const rule: CountRule = spec ? spec.rule : 'graphemes'
@@ -48,7 +59,7 @@ function ThreadTab({ text, setText }: { text: string; setText: (v: string) => vo
 
   return (
     <div className="split">
-      <section className="panel stack">
+      <section className="panel stack pf-stack">
         <label className="field">
           <span>Text</span>
           <textarea className="text-input" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
@@ -78,7 +89,7 @@ function ThreadTab({ text, setText }: { text: string; setText: (v: string) => vo
           })}
         </ol>
       </section>
-      <aside className="panel stack">
+      <aside className="panel stack pf-stack">
         <label className="field">
           <span>Platform</span>
           <select value={platform} onChange={(e) => setPlatform(e.target.value)}>
@@ -137,13 +148,18 @@ function BreaksTab({ text, setText }: { text: string; setText: (v: string) => vo
   const [filler, setFiller] = useState<BlankFiller>('braille')
   const [trimTrailing, setTrim] = useState(true)
   const [hashtagBlock, setBlock] = useState(true)
+  useShareLink({
+    filler: [filler, setFiller, Object.keys(FILLERS) as BlankFiller[]],
+    trimTrailing: [trimTrailing, setTrim],
+    hashtagBlock: [hashtagBlock, setBlock],
+  })
   const out = useMemo(
     () => keepLineBreaks(text, { filler, trimTrailing, hashtagBlock }),
     [text, filler, trimTrailing, hashtagBlock],
   )
   return (
     <div className="split">
-      <section className="panel stack">
+      <section className="panel stack pf-stack">
         <label className="field">
           <span>Caption</span>
           <textarea className="text-input" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
@@ -154,7 +170,7 @@ function BreaksTab({ text, setText }: { text: string; setText: (v: string) => vo
         </div>
         <pre className="soc-out">{out}</pre>
       </section>
-      <aside className="panel stack">
+      <aside className="panel stack pf-stack">
         <label className="field">
           <span>Blank lines get</span>
           <select value={filler} onChange={(e) => setFiller(e.target.value as BlankFiller)}>
@@ -186,12 +202,17 @@ function TagsTab() {
   const [input, setInput] = useState('social media tips, Travel, travel, food blog\nsmall business')
   const [order, setOrder] = useState<'keep' | 'az'>('keep')
   const [layout, setLayout] = useState<'line' | 'lines'>('line')
+  useShareLink({
+    tags: [input, setInput],
+    order: [order, setOrder, ['keep', 'az']],
+    layout: [layout, setLayout, ['line', 'lines']],
+  })
   const result = useMemo(() => buildHashtags(input, order), [input, order])
   const out = result.tags.join(layout === 'line' ? ' ' : '\n')
   const advice = hashtagAdvice(result.tags.length)
   return (
     <div className="split">
-      <section className="panel stack">
+      <section className="panel stack pf-stack">
         <label className="field">
           <span>Words or phrases</span>
           <textarea className="text-input" rows={6} value={input} onChange={(e) => setInput(e.target.value)} />
@@ -211,12 +232,10 @@ function TagsTab() {
         ) : null}
         {result.dropped.length ? <p className="hint">Skipped (no letters left): {result.dropped.join(', ')}</p> : null}
         {advice.map((note) => (
-          <p key={note} className="status-bad">
-            {note}
-          </p>
+          <ErrorText key={note}>{note}</ErrorText>
         ))}
       </section>
-      <aside className="panel stack">
+      <aside className="panel stack pf-stack">
         <Segmented
           label="Order"
           value={order}
@@ -244,23 +263,27 @@ function TagsTab() {
 }
 
 export default function PostFormatTool() {
-  const [tab, setTab] = useState<Tab>('thread')
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'thread')
   const [text, setText] = useState(SAMPLE_THREAD)
+  useDraft('postfmt', text, setText)
+  useShareLink({ text: [text, setText] })
   useHandoff((payload) => {
     if (payload.text) setText(payload.text)
   })
   return (
     <ToolLayout title="Post formatter" lede="Split a thread, keep line breaks, and tidy hashtags.">
-      <Segmented
-        label="Task"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'thread', label: 'Thread splitter' },
-          { value: 'breaks', label: 'Line breaks' },
-          { value: 'tags', label: 'Hashtags' },
-        ]}
-      />
+      <div className="img-seg-grid img-seg-top">
+        <Segmented
+          label="Task"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'thread', label: 'Thread splitter' },
+            { value: 'breaks', label: 'Line breaks' },
+            { value: 'tags', label: 'Hashtags' },
+          ]}
+        />
+      </div>
       {tab === 'thread' ? <ThreadTab text={text} setText={setText} /> : null}
       {tab === 'breaks' ? <BreaksTab text={text} setText={setText} /> : null}
       {tab === 'tags' ? <TagsTab /> : null}

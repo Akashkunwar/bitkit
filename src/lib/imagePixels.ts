@@ -1,7 +1,8 @@
 /**
- * Canvas glue shared by the pixel tools (Photo filters, Color key, Sprite &
- * grid): decode a file to a capped canvas, read and write RGBA buffers, and
- * encode. The maths itself lives in photoFilters, colorKey, and sheets.
+ * Canvas glue shared by the pixel tools (Photo editor, Photo filters, Remove
+ * white or green background, Sprite & grid): decode a file to a capped canvas,
+ * read and write RGBA buffers, and encode. The maths itself lives in
+ * photoFilters, colorKey, and sheets.
  */
 import { decodeImage } from './image/compress'
 import { CANVAS_SAFE_MAX, stageDownscale } from './image/limits'

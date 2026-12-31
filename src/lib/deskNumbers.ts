@@ -325,7 +325,7 @@ export const NUMBER_FORMULAS: Formula[] = [
     label: 'Roman numerals',
     hint: 'Convert an integer from 1 to 3999, or a standard Roman numeral.',
     fields: [
-      { id: 'value', label: 'Number or numeral', sample: '1994' },
+      { id: 'value', label: 'Number or numeral', sample: '1994', text: true },
       {
         id: 'dir',
         label: 'Direction',
@@ -338,14 +338,14 @@ export const NUMBER_FORMULAS: Formula[] = [
     ],
     run: (raw) => {
       if (raw.dir === 'from') return [{ label: 'Number', value: String(fromRoman(raw.value ?? '')) }]
-      return [{ label: 'Roman', value: toRoman(readNumber(raw.value, 'number')) }]
+      return [{ label: 'Roman', value: toRoman(readNumber(raw.value, 'this box')) }]
     },
   },
   {
     id: 'gcd',
     label: 'GCD and LCM',
     hint: 'Greatest common divisor and least common multiple of the integers you list.',
-    fields: [{ id: 'values', label: 'Integers', sample: '24 36 60' }],
+    fields: [{ id: 'values', label: 'Integers', sample: '24 36 60', text: true }],
     run: (raw) => {
       const values = parseInts(raw.values ?? '')
       const divisor = values.reduce((acc, value) => gcd(acc, value))
@@ -368,9 +368,9 @@ export const NUMBER_FORMULAS: Formula[] = [
     label: 'Quadratic',
     hint: 'Roots of ax² + bx + c = 0.',
     fields: [
-      { id: 'a', label: 'a', sample: '1' },
-      { id: 'b', label: 'b', sample: '-3' },
-      { id: 'c', label: 'c', sample: '2' },
+      { id: 'a', label: 'a', sample: '1', signed: true },
+      { id: 'b', label: 'b', sample: '-3', signed: true },
+      { id: 'c', label: 'c', sample: '2', signed: true },
     ],
     run: (raw) => roots(readNumber(raw.a, 'a'), readNumber(raw.b, 'b'), readNumber(raw.c, 'c')),
   },
@@ -407,7 +407,7 @@ export const NUMBER_FORMULAS: Formula[] = [
     label: 'Fractions',
     hint: 'Proper, improper, or mixed numbers such as 1 1/2.',
     fields: [
-      { id: 'a', label: 'First', sample: '1/2' },
+      { id: 'a', label: 'First', sample: '1/2', text: true },
       {
         id: 'op',
         label: 'Operation',
@@ -419,7 +419,7 @@ export const NUMBER_FORMULAS: Formula[] = [
           { value: 'div', label: 'Divide' },
         ],
       },
-      { id: 'b', label: 'Second', sample: '1/3' },
+      { id: 'b', label: 'Second', sample: '1/3', text: true },
     ],
     run: (raw) => {
       const value = applyFraction(raw.op ?? 'add', parseFraction(raw.a ?? ''), parseFraction(raw.b ?? ''))
@@ -457,7 +457,7 @@ export const NUMBER_FORMULAS: Formula[] = [
     hint: 'Any percentile of a list. Inclusive matches Excel PERCENTILE.INC; exclusive matches PERCENTILE.EXC.',
     fields: [
       { id: 'data', label: 'Numbers', area: true, sample: '12 15 17 20 22 25 28 31 35 40 48 90' },
-      { id: 'ps', label: 'Percentiles', sample: '10 25 50 75 90 95 99' },
+      { id: 'ps', label: 'Percentiles', sample: '10 25 50 75 90 95 99', text: true },
       METHOD_FIELD,
     ],
     run: (raw) => {
@@ -570,10 +570,10 @@ export const NUMBER_FORMULAS: Formula[] = [
     label: 'Distance and slope',
     hint: 'Straight-line distance, midpoint, and slope between two points.',
     fields: [
-      { id: 'x1', label: 'x₁', sample: '0' },
-      { id: 'y1', label: 'y₁', sample: '0' },
-      { id: 'x2', label: 'x₂', sample: '3' },
-      { id: 'y2', label: 'y₂', sample: '4' },
+      { id: 'x1', label: 'x₁', sample: '0', signed: true },
+      { id: 'y1', label: 'y₁', sample: '0', signed: true },
+      { id: 'x2', label: 'x₂', sample: '3', signed: true },
+      { id: 'y2', label: 'y₂', sample: '4', signed: true },
     ],
     run: (raw) => {
       const x1 = readNumber(raw.x1, 'x₁')
@@ -594,9 +594,9 @@ export const NUMBER_FORMULAS: Formula[] = [
     label: 'Linear equation',
     hint: 'Solve ax + b = c for x.',
     fields: [
-      { id: 'a', label: 'a', sample: '2' },
-      { id: 'b', label: 'b', sample: '3' },
-      { id: 'c', label: 'c', sample: '11' },
+      { id: 'a', label: 'a', sample: '2', signed: true },
+      { id: 'b', label: 'b', sample: '3', signed: true },
+      { id: 'c', label: 'c', sample: '11', signed: true },
     ],
     run: (raw) => {
       const a = readNumber(raw.a, 'a')

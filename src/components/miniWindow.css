@@ -1,0 +1,83 @@
+.mini-window {
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-3);
+  overflow: auto;
+}
+
+.mini-window .panel {
+  border: 0;
+  box-shadow: none;
+}
+
+.mini-window-slot {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 0;
+}
+
+.mini-window-slot > .btn-ghost {
+  justify-self: end;
+}
+
+.mini-window-away {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: center;
+  padding: var(--space-5) var(--space-4);
+  text-align: center;
+}
+
+.mini-window-away p {
+  margin: 0;
+}
+
+/* The window fits its contents, not a page. */
+.mini-window .timer-face,
+.mini-window .tmd-stage {
+  margin-top: 0;
+}
+
+.mini-window .tmd-full-btn {
+  display: none;
+}
+
+.mini-window .note-title {
+  margin-bottom: var(--space-3);
+  font-weight: 600;
+}
+
+.mini-window .note-body {
+  display: block;
+  width: 100%;
+  min-height: calc(100vh - 5.5rem);
+}
+
+/* All the keys down to "=" show at once. */
+.mini-window .calc {
+  gap: 0.45rem;
+  padding: 0;
+  background: none;
+}
+
+.mini-window .calc-display {
+  gap: 0;
+  padding: 0.4rem 0.8rem;
+}
+
+.mini-window .calc-keys {
+  gap: 0.45rem;
+}
+
+.mini-window .calc-keys .calc-grid {
+  gap: 0.35rem;
+}
+
+.mini-window .calc-keys .calc-key {
+  min-height: 2.75rem;
+}
+
+.mini-window .calc-keys .calc-grid-sci .calc-key {
+  min-height: 2.1rem;
+}

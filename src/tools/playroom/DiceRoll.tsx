@@ -1,143 +1,170 @@
 import { useEffect, useRef, useState } from 'react'
-import { rollNotation } from '../../lib/playroom'
-import { stageStyle } from './shared'
+import { Dices, Lock } from 'lucide-react'
+import { Segmented } from '../../components/Segmented'
+import { buzz, sfx } from '../games/engine'
 import { ModeShell } from './shell'
 
-const DIE_VERTS: [number, number, number][] = [
-  [-1, -1, -1],
-  [1, -1, -1],
-  [1, 1, -1],
-  [-1, 1, -1],
-  [-1, -1, 1],
-  [1, -1, 1],
-  [1, 1, 1],
-  [-1, 1, 1],
-]
-
-const DIE_FACES = [
-  [0, 1, 2, 3],
-  [4, 7, 6, 5],
-  [0, 4, 5, 1],
-  [3, 2, 6, 7],
-  [0, 3, 7, 4],
-  [1, 5, 6, 2],
-]
-
-function drawDie(ctx: CanvasRenderingContext2D, width: number, height: number, angle: number, value: string) {
-  const ay = angle
-  const ax = angle * 0.65
-  const cosY = Math.cos(ay)
-  const sinY = Math.sin(ay)
-  const cosX = Math.cos(ax)
-  const sinX = Math.sin(ax)
-  const projected = DIE_VERTS.map(([x, y, z]) => {
-    const x1 = x * cosY - z * sinY
-    const z1 = x * sinY + z * cosY
-    const y2 = y * cosX - z1 * sinX
-    const z2 = y * sinX + z1 * cosX
-    const perspective = 2.8 / (4 - z2)
-    return { x: width / 2 + x1 * 78 * perspective, y: height / 2 + y2 * 78 * perspective, z: z2 }
-  })
-  const order = DIE_FACES.map((ids) => ({
-    ids,
-    depth: ids.reduce((sum, id) => sum + projected[id].z, 0) / ids.length,
-  })).sort((a, b) => a.depth - b.depth)
-
-  ctx.clearRect(0, 0, width, height)
-  ctx.fillStyle = '#111827'
-  ctx.fillRect(0, 0, width, height)
-  for (const face of order) {
-    ctx.beginPath()
-    face.ids.forEach((id, vertex) => {
-      const point = projected[id]
-      if (vertex === 0) ctx.moveTo(point.x, point.y)
-      else ctx.lineTo(point.x, point.y)
-    })
-    ctx.closePath()
-    const light = Math.round(168 + face.depth * 36)
-    ctx.fillStyle = `rgb(${light}, ${light + 6}, ${Math.min(255, light + 22)})`
-    ctx.fill()
-    ctx.lineWidth = 2
-    ctx.strokeStyle = '#0f172a'
-    ctx.stroke()
-  }
-  const front = order[order.length - 1]
-  if (!front) return
-  const cx = front.ids.reduce((sum, id) => sum + projected[id].x, 0) / front.ids.length
-  const cy = front.ids.reduce((sum, id) => sum + projected[id].y, 0) / front.ids.length
-  ctx.fillStyle = '#111827'
-  ctx.font = '700 32px ui-sans-serif, system-ui, sans-serif'
-  ctx.textAlign = 'center'
-  ctx.textBaseline = 'middle'
-  ctx.fillText(value, cx, cy)
+/** Cube rotation that brings each face to the front. */
+const FACE_TURN: Record<number, [number, number]> = {
+  1: [0, 0],
+  2: [-90, 0],
+  3: [0, -90],
+  4: [0, 90],
+  5: [90, 0],
+  6: [0, 180],
 }
 
-export function DiceRoll() {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [seed, setSeed] = useState(1)
-  const [face, setFace] = useState<number | null>(null)
-  const [spinning, setSpinning] = useState(false)
+/** Pip cells on a 3×3 grid, numbered 0–8 left to right, top to bottom. */
+const PIPS: Record<number, number[]> = {
+  1: [4],
+  2: [2, 6],
+  3: [2, 4, 6],
+  4: [0, 2, 6, 8],
+  5: [0, 2, 4, 6, 8],
+  6: [0, 2, 3, 5, 6, 8],
+}
 
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    let alive = true
-    let frame = 0
-    const started = performance.now()
-    const tick = (now: number) => {
-      if (!alive) return
-      const t = spinning ? Math.min(1, (now - started) / 900) : 1
-      const angle = spinning ? t * Math.PI * 6 : 0.9
-      const tumbling = String(1 + (Math.floor(t * 18) % 6))
-      const shown = spinning && t < 1 ? tumbling : face === null ? '·' : String(face)
-      drawDie(ctx, canvas.width, canvas.height, angle, shown)
-      if (spinning && t < 1) frame = window.requestAnimationFrame(tick)
-      else if (spinning) setSpinning(false)
-    }
-    frame = window.requestAnimationFrame(tick)
-    return () => {
-      alive = false
-      window.cancelAnimationFrame(frame)
-    }
-  }, [spinning, face])
+const FACES: { value: number; side: string }[] = [
+  { value: 1, side: 'front' },
+  { value: 6, side: 'back' },
+  { value: 2, side: 'top' },
+  { value: 5, side: 'bottom' },
+  { value: 3, side: 'right' },
+  { value: 4, side: 'left' },
+]
+
+type Die = { value: number; spins: number; tilt: number; held: boolean }
+type Count = '1' | '2' | '3' | '4' | '5' | '6'
+
+const roll6 = () => 1 + Math.floor(Math.random() * 6)
+const fresh = (n: number): Die[] =>
+  Array.from({ length: n }, () => ({ value: roll6(), spins: 0, tilt: 0, held: false }))
+
+export function DiceRoll() {
+  const [count, setCount] = useState<Count>('2')
+  const [dice, setDice] = useState<Die[]>(() => fresh(2))
+  const [rolling, setRolling] = useState(false)
+  const [rolled, setRolled] = useState(false)
+  const [history, setHistory] = useState<number[]>([])
+  const timer = useRef(0)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  const total = dice.reduce((sum, die) => sum + die.value, 0)
+  const free = dice.filter((die) => !die.held).length
+
+  const roll = () => {
+    if (rolling || !free) return
+    sfx('drop')
+    buzz(20)
+    setRolling(true)
+    const next = dice.map((die) =>
+      die.held
+        ? die
+        : {
+            ...die,
+            value: roll6(),
+            spins: die.spins + 2 + Math.floor(Math.random() * 2),
+            tilt: Math.random() * 30 - 15,
+          },
+    )
+    setDice(next)
+    timer.current = window.setTimeout(() => {
+      setRolling(false)
+      setRolled(true)
+      setHistory((list) => [next.reduce((sum, die) => sum + die.value, 0), ...list].slice(0, 10))
+      sfx('bounce')
+    }, 950)
+  }
 
   return (
     <ModeShell
+      title="Dice"
       controls={
         <>
-          <p className="hint">
-            A cube drawn on the canvas. Its faces tumble, then it settles on a 1d6 roll. This is not a physics engine.
-          </p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              const next = seed + 1
-              setSeed(next)
-              setFace(rollNotation('1d6', next).total)
-              setSpinning(true)
+          <Segmented
+            label="Dice"
+            value={count}
+            onChange={(next) => {
+              setCount(next)
+              setDice(fresh(Number(next)))
+              setRolled(false)
             }}
-          >
-            Roll the cube
-          </button>
+            options={(['1', '2', '3', '4', '5', '6'] as const).map((value) => ({ value, label: value }))}
+          />
+          <p className="hint">
+            Tap a die to hold it, so the next roll leaves it alone. Space rolls too, when the stage has focus.
+          </p>
+          {history.length ? (
+            <div className="field">
+              <span>Recent totals</span>
+              <ul className="room-tags">
+                {history.map((value, index) => (
+                  <li key={index}>{value}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </>
       }
       result={
-        <>
-          <h2>3D physics dice</h2>
-          <canvas
-            ref={canvasRef}
-            width={360}
-            height={240}
-            style={stageStyle}
-            aria-label={face === null ? 'Drawn cube die' : `Drawn cube showing ${face}`}
-          />
-          <p className="lede" aria-live="polite">
-            {face === null ? 'Roll to see a face.' : `Rolled ${face}`}
-          </p>
-        </>
+        <div
+          className="room-center"
+          tabIndex={0}
+          onKeyDown={(event) => {
+            if (event.key === ' ' && event.target === event.currentTarget) {
+              event.preventDefault()
+              roll()
+            }
+          }}
+        >
+          <div className="cube-tray" data-rolling={rolling || undefined}>
+            {dice.map((die, index) => {
+              const [x, y] = FACE_TURN[die.value]
+              const turn = die.spins * 360
+              return (
+                <button
+                  key={index}
+                  type="button"
+                  className="cube-slot"
+                  data-held={die.held || undefined}
+                  aria-pressed={die.held}
+                  aria-label={`Die ${index + 1} shows ${die.value}${die.held ? ', held' : ''}`}
+                  disabled={rolling}
+                  onClick={() => {
+                    sfx('select')
+                    setDice((list) => list.map((item, i) => (i === index ? { ...item, held: !item.held } : item)))
+                  }}
+                >
+                  <span
+                    className="cube"
+                    style={{
+                      transform: `rotateZ(${rolling ? die.tilt : 0}deg) rotateX(${x + turn}deg) rotateY(${y + turn}deg)`,
+                    }}
+                  >
+                    {FACES.map((face) => (
+                      <span key={face.side} className="cube-face" data-side={face.side}>
+                        {Array.from({ length: 9 }, (_, cell) => (
+                          <i key={cell} data-on={PIPS[face.value].includes(cell) || undefined} />
+                        ))}
+                      </span>
+                    ))}
+                  </span>
+                  {die.held ? <Lock className="cube-lock" size={14} aria-hidden="true" /> : null}
+                </button>
+              )
+            })}
+          </div>
+          {rolled || rolling ? (
+            <p className="room-big roll-total" aria-live="polite">
+              {rolling ? '…' : total}
+            </p>
+          ) : (
+            <p className="room-note">Roll when you’re ready.</p>
+          )}
+          <button type="button" className="btn btn-primary btn-lg" onClick={roll} disabled={rolling || !free}>
+            <Dices size={18} aria-hidden="true" /> {free < dice.length ? `Roll ${free}` : 'Roll'}
+          </button>
+        </div>
       }
     />
   )

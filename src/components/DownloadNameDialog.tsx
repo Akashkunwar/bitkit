@@ -1,17 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
-import { bindDownloadNamePrompt, type DownloadNameRequest } from '../lib/downloadName'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Share2 } from 'lucide-react'
+import { bindDownloadNamePrompt, resolveDownloadName, type DownloadNameRequest } from '../lib/downloadName'
+import { useI18n } from '../lib/i18n'
+import { canShare, shareOut } from '../lib/share'
+import { useTouch } from '../lib/useMedia'
+import { ErrorText } from './ErrorText'
+import { useViewportFit } from './useViewportFit'
 
 export function DownloadNameDialog() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const touch = useTouch()
   const [request, setRequest] = useState<DownloadNameRequest | null>(null)
   const [name, setName] = useState('')
+  const [problem, setProblem] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
   const dialogRef = useRef<HTMLFormElement>(null)
   const restoreRef = useRef<Element | null>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
+  useViewportFit(backdropRef, !!request)
 
   useEffect(
     () =>
       bindDownloadNamePrompt((next) => {
         setRequest(next)
+        setProblem(false)
         if (next) setName(next.suggested)
       }),
     [],
@@ -57,10 +70,28 @@ export function DownloadNameDialog() {
     }
   }, [request])
 
+  // On a phone the same file can go straight to another app.
+  const file = useMemo(
+    () =>
+      touch && request?.blob
+        ? new File([request.blob], resolveDownloadName(name, request.suggested), { type: request.blob.type })
+        : null,
+    [touch, request, name],
+  )
+  const shares = useMemo(() => !!file && canShare({ files: [file] }), [file])
+
   if (!request) return null
 
+  const share = async () => {
+    if (!file) return
+    setProblem(false)
+    const result = await shareOut({ files: [file] })
+    if (result === 'shared') request.resolve(null)
+    else setProblem(result !== 'cancelled')
+  }
+
   return (
-    <div className="sheet-backdrop no-print" onClick={() => request.resolve(null)}>
+    <div ref={backdropRef} className="sheet-backdrop no-print" onClick={() => request.resolve(null)}>
       <form
         ref={dialogRef}
         className="sheet name-sheet"
@@ -73,9 +104,9 @@ export function DownloadNameDialog() {
           request.resolve(name)
         }}
       >
-        <h2 id="download-name-title">Name this file</h2>
+        <h2 id="download-name-title">{L('Name this file', 'फ़ाइल का नाम रखें')}</h2>
         <label className="field">
-          <span>File name</span>
+          <span>{L('File name', 'फ़ाइल का नाम')}</span>
           <input
             ref={inputRef}
             className="text-input"
@@ -85,13 +116,27 @@ export function DownloadNameDialog() {
             onChange={(event) => setName(event.target.value)}
           />
         </label>
-        <p className="hint">The download uses this name. The file type stays the same.</p>
+        <p className="hint">
+          {L(
+            'The download uses this name. The file type stays the same.',
+            'डाउनलोड इसी नाम से होगा। फ़ाइल का प्रकार वही रहेगा।',
+          )}
+        </p>
+        <ErrorText>
+          {problem ? L('Could not share it. Download it instead.', 'शेयर नहीं हो सका। इसे डाउनलोड करें।') : null}
+        </ErrorText>
         <div className="row">
           <button type="submit" className="btn btn-primary">
-            Download
+            {L('Download', 'डाउनलोड करें')}
           </button>
+          {shares ? (
+            <button type="button" className="btn" onClick={() => void share()}>
+              <Share2 size={16} aria-hidden="true" />
+              {L('Share', 'शेयर करें')}
+            </button>
+          ) : null}
           <button type="button" className="btn" onClick={() => request.resolve(null)}>
-            Cancel
+            {L('Cancel', 'रद्द करें')}
           </button>
         </div>
       </form>

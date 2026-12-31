@@ -9,7 +9,7 @@
  */
 
 export type DeviceId =
-  'phone' | 'phone-notch' | 'tablet' | 'laptop' | 'monitor' | 'browser' | 'window-mac' | 'window-win'
+  'none' | 'phone' | 'phone-notch' | 'tablet' | 'laptop' | 'monitor' | 'browser' | 'window-mac' | 'window-win'
 
 export type Finish = 'black' | 'silver' | 'blue'
 
@@ -22,6 +22,7 @@ export const DEVICES: { id: DeviceId; label: string; group: 'Device' | 'Window';
   { id: 'tablet', label: 'Tablet', group: 'Device', rotates: true },
   { id: 'laptop', label: 'Laptop', group: 'Device', rotates: false },
   { id: 'monitor', label: 'Monitor', group: 'Device', rotates: false },
+  { id: 'none', label: 'No frame, just the picture', group: 'Window', rotates: false },
   { id: 'browser', label: 'Browser', group: 'Window', rotates: false },
   { id: 'window-mac', label: 'Window, traffic lights', group: 'Window', rotates: false },
   { id: 'window-win', label: 'Window, min/max/close', group: 'Window', rotates: false },
@@ -53,7 +54,7 @@ export type DeviceGeometry = {
 }
 
 export function isWindow(id: DeviceId): boolean {
-  return id === 'browser' || id === 'window-mac' || id === 'window-win'
+  return id === 'none' || id === 'browser' || id === 'window-mac' || id === 'window-win'
 }
 
 /**
@@ -72,7 +73,7 @@ export const BROWSER_TOOLBAR = 46
 
 export function deviceGeometry(
   id: DeviceId,
-  options: { landscape?: boolean; content?: { w: number; h: number } | null } = {},
+  options: { landscape?: boolean; content?: { w: number; h: number } | null; radius?: number } = {},
 ): DeviceGeometry {
   const landscape = !!options.landscape && (DEVICES.find((d) => d.id === id)?.rotates ?? false)
 
@@ -159,8 +160,8 @@ export function deviceGeometry(
   }
 
   const content = windowContentSize(options.content ?? null)
-  const bar = id === 'browser' ? BROWSER_TABS + BROWSER_TOOLBAR : id === 'window-mac' ? 38 : 34
-  const radius = id === 'window-win' ? 8 : 12
+  const bar = { browser: BROWSER_TABS + BROWSER_TOOLBAR, 'window-mac': 38, 'window-win': 34, none: 0 }[id]
+  const radius = Math.max(0, options.radius ?? (id === 'window-win' ? 8 : 12))
   return {
     id,
     width: content.w,
@@ -189,33 +190,11 @@ export function fitRect(sw: number, sh: number, bw: number, bh: number, mode: Fi
   return { x: ((bw - w) * (1 + cx)) / 2 || 0, y: ((bh - h) * (1 + cy)) / 2 || 0, w, h }
 }
 
-export type MockupLayout = {
-  width: number
-  height: number
-  /** Centre of the device on the canvas. */
-  cx: number
-  cy: number
-  /** Tilt in radians. */
-  angle: number
-}
-
-/**
- * Canvas size for a device with `padding` base pixels on every side, grown to
- * hold the device's rotated bounding box when it is tilted.
- */
-export function layoutMockup(geometry: { width: number; height: number }, padding: number, tiltDeg = 0): MockupLayout {
-  const angle = (tiltDeg * Math.PI) / 180
-  const cos = Math.abs(Math.cos(angle))
-  const sin = Math.abs(Math.sin(angle))
-  const bw = geometry.width * cos + geometry.height * sin
-  const bh = geometry.width * sin + geometry.height * cos
-  const pad = Math.max(0, padding)
-  const width = Math.ceil(bw + pad * 2)
-  const height = Math.ceil(bh + pad * 2)
-  return { width, height, cx: width / 2, cy: height / 2, angle }
-}
-
-/** Export scale, capped so neither side passes `maxSide` pixels. */
-export function exportScale(layout: { width: number; height: number }, wanted: number, maxSide = 8000): number {
-  return Math.max(0.1, Math.min(wanted, maxSide / Math.max(layout.width, layout.height)))
+/** How deep each device is, in base pixels. Windows are flat. */
+export const DEPTHS: Partial<Record<DeviceId, number>> = {
+  phone: 40,
+  'phone-notch': 38,
+  tablet: 32,
+  laptop: 14,
+  monitor: 30,
 }

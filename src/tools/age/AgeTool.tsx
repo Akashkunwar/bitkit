@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react'
 import { DateField } from '../../components/DateField'
 import { ToolLayout } from '../../components/ToolLayout'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
 import { useCopied } from '../../lib/useCopied'
 import { formatLong, nextAnniversary, parseDate, span, toInput, WEEKDAY_NAMES } from '../../lib/dates'
+import { showNumber } from '../../lib/numberStyle'
 
 export default function AgeTool() {
   const today = toInput(new Date())
@@ -20,7 +22,7 @@ export default function AgeTool() {
 
   const summary = result
     ? `${result.span.parts.years} years, ${result.span.parts.months} months, ${result.span.parts.days} days ` +
-      `(${result.span.totalDays.toLocaleString()} days) between ${from} and ${to}`
+      `(${showNumber(result.span.totalDays)} days) between ${from} and ${to}`
     : ''
 
   return (
@@ -28,56 +30,61 @@ export default function AgeTool() {
       title="Age & date difference"
       lede="Exact years, months, and days between two dates — plus every other way to say it."
     >
-      <div className="split">
-        <div className="field">
-          <span id="age-from">From — birthday or start</span>
-          <DateField labelId="age-from" value={from} onChange={setFrom} />
+      <div>
+        <div className="grid-2">
+          <div className="field">
+            <span id="age-from">From — birthday or start</span>
+            <DateField labelId="age-from" value={from} onChange={setFrom} />
+          </div>
+          <div className="field">
+            <span id="age-to">To</span>
+            <DateField labelId="age-to" value={to} onChange={setTo} />
+          </div>
         </div>
-        <div className="field">
-          <span id="age-to">To</span>
-          <DateField labelId="age-to" value={to} onChange={setTo} />
+        <div className="row">
+          <button type="button" className="btn" disabled={to === today} onClick={() => setTo(today)}>
+            To today
+          </button>
+          <button
+            type="button"
+            className="btn"
+            onClick={() => {
+              setFrom(to)
+              setTo(from)
+            }}
+          >
+            Swap dates
+          </button>
         </div>
-      </div>
-
-      <div className="row" style={{ flexWrap: 'wrap' }}>
-        <button type="button" className="btn" onClick={() => setTo(today)}>
-          To today
-        </button>
-        <button
-          type="button"
-          className="btn"
-          onClick={() => {
-            setFrom(to)
-            setTo(from)
-          }}
-        >
-          Swap
-        </button>
       </div>
 
       {!result ? (
-        <p className="status-bad">Pick two valid dates.</p>
+        <ErrorText>Pick two valid dates.</ErrorText>
       ) : (
-        <>
-          <div className="big-answer">
+        <div className="age-result">
+          <div className="big-answer" style={{ margin: 0 }}>
             <strong>{result.span.parts.years}</strong> <span>years</span> <strong>{result.span.parts.months}</strong>{' '}
             <span>months</span> <strong>{result.span.parts.days}</strong> <span>days</span>
           </div>
 
-          <div className="pill-row">
-            <span className="pill">{result.span.totalDays.toLocaleString()} days</span>
-            <span className="pill">{result.span.totalWeeks.toLocaleString()} weeks</span>
-            <span className="pill">{result.span.totalMonths.toLocaleString()} months</span>
-            <span className="pill">{result.span.totalHours.toLocaleString()} hours</span>
-            <span className="pill">{result.span.totalMinutes.toLocaleString()} minutes</span>
+          <div className="stat-grid age-totals">
+            {[
+              ['Days', result.span.totalDays],
+              ['Weeks', result.span.totalWeeks],
+              ['Months', result.span.totalMonths],
+              ['Hours', result.span.totalHours],
+              ['Minutes', result.span.totalMinutes],
+              ['Weekdays', result.span.weekdays],
+              ['Weekend days', result.span.weekendDays],
+            ].map(([label, value]) => (
+              <div key={label} className="stat">
+                <span className="stat-label">{label}</span>
+                <span className="stat-value">{showNumber(Number(value))}</span>
+              </div>
+            ))}
           </div>
 
-          <div className="pill-row">
-            <span className="pill">{result.span.weekdays.toLocaleString()} weekdays</span>
-            <span className="pill">{result.span.weekendDays.toLocaleString()} weekend days</span>
-          </div>
-
-          <div className="panel" style={{ marginTop: '1rem' }}>
+          <div className="panel">
             <p className="field-label">Details</p>
             <ul className="plain-list">
               <li>
@@ -96,12 +103,12 @@ export default function AgeTool() {
             </ul>
           </div>
 
-          <div className="row" style={{ marginTop: '0.9rem' }}>
+          <div className="row">
             <button type="button" className="btn btn-primary" onClick={() => void copy(summary, 'sum')}>
               {copied === 'sum' ? 'Copied' : 'Copy summary'}
             </button>
           </div>
-        </>
+        </div>
       )}
 
       <SendTo from="age" text={summary} />

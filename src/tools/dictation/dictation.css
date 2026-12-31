@@ -1,0 +1,97 @@
+.dictation-mic-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.dictation-mic {
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  width: 10rem;
+  height: 10rem;
+  max-width: 100%;
+  padding: var(--space-3);
+  border: 1px solid var(--accent-strong);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font: inherit;
+  font-weight: 650;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+
+.dictation-mic:hover:not(:disabled) {
+  background: var(--accent-strong);
+}
+
+.dictation-mic:focus-visible {
+  outline: var(--focus);
+  outline-offset: 4px;
+}
+
+.dictation-mic:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+/* A ring as well as a new icon and word, so that "on" does not hang on colour alone. */
+.dictation-mic[data-on] {
+  box-shadow: 0 0 0 8px var(--accent-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dictation-mic[data-on] {
+    animation: dictation-ring 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes dictation-ring {
+  50% {
+    box-shadow: 0 0 0 14px var(--accent-soft);
+  }
+}
+
+.dictation-state {
+  min-height: 1.6em;
+  text-align: center;
+}
+
+.dictation-text {
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+.dictation-interim {
+  min-height: 3.2em;
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
+.dictation-actions {
+  flex-wrap: wrap;
+}
+
+@media (max-height: 480px) {
+  .dictation-mic {
+    width: 7.5rem;
+    height: 7.5rem;
+  }
+}
+
+/* The words are what grows here, so they get the wide side wherever .split has two columns. */
+@media (min-width: 961px) {
+  @container tool (min-width: 50.01rem) {
+    .dictation-split {
+      grid-template-columns: minmax(19rem, 24rem) minmax(0, 1fr);
+    }
+  }
+}

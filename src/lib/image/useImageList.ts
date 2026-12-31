@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { decodeImage } from './compress'
 import { moveItem, type Rotation } from '../pageLayout'
+import { useRemoval } from '../useRemoval'
 
 export type ImageItem = {
   id: string
@@ -95,7 +96,8 @@ export async function orientedThumb(
  *
  * Decoding happens once per file into a small base canvas; turning an image
  * only re-draws that thumbnail. Object URLs are revoked as they are replaced
- * and when the component unmounts.
+ * and when the component unmounts. Removing and clearing can be undone, so what
+ * belongs to a removed picture is freed only when the undo message is gone.
  */
 export function useImageList() {
   const [items, setItems] = useState<ImageItem[]>([])
@@ -106,6 +108,7 @@ export function useImageList() {
   // Latest thumbnail request per item, so a slow render never overwrites a newer one.
   const versions = useRef(new Map<string, number>())
   const liveIds = useRef(new Set<string>())
+  const takeOut = useRemoval()
 
   useEffect(() => {
     const owned = urls.current
@@ -137,6 +140,24 @@ export function useImageList() {
     setItems((list) => list.map((entry) => (entry.id === item.id ? { ...entry, thumbUrl: url } : entry)))
   }, [])
 
+  const load = useCallback(
+    (item: ImageItem) => {
+      void makeBase(item.file)
+        .then(({ canvas, width, height }) => {
+          if (!liveIds.current.has(item.id)) return
+          bases.current.set(item.id, canvas)
+          setItems((list) => list.map((entry) => (entry.id === item.id ? { ...entry, width, height } : entry)))
+          return refreshThumb(item)
+        })
+        .catch((err: unknown) => {
+          if (!liveIds.current.has(item.id)) return
+          const message = err instanceof Error ? err.message : 'Could not read this image.'
+          setItems((list) => list.map((entry) => (entry.id === item.id ? { ...entry, error: message } : entry)))
+        })
+    },
+    [refreshThumb],
+  )
+
   const add = useCallback(
     (files: File[]) => {
       const images = files.filter((file) => file.type.startsWith('image/') || /\.(heic|heif|avif)$/i.test(file.name))
@@ -155,23 +176,10 @@ export function useImageList() {
       }))
       for (const item of fresh) liveIds.current.add(item.id)
       setItems((list) => [...list, ...fresh])
-      for (const item of fresh) {
-        void makeBase(item.file)
-          .then(({ canvas, width, height }) => {
-            if (!liveIds.current.has(item.id)) return
-            bases.current.set(item.id, canvas)
-            setItems((list) => list.map((entry) => (entry.id === item.id ? { ...entry, width, height } : entry)))
-            return refreshThumb(item)
-          })
-          .catch((err: unknown) => {
-            if (!liveIds.current.has(item.id)) return
-            const message = err instanceof Error ? err.message : 'Could not read this image.'
-            setItems((list) => list.map((entry) => (entry.id === item.id ? { ...entry, error: message } : entry)))
-          })
-      }
+      for (const item of fresh) load(item)
       return fresh.length
     },
-    [refreshThumb],
+    [load],
   )
 
   const update = useCallback(
@@ -184,6 +192,27 @@ export function useImageList() {
       void refreshThumb(changed)
     },
     [refreshThumb],
+  )
+
+  /** Puts another picture in the same place, such as a straightened copy. */
+  const replace = useCallback(
+    (id: string, file: File) => {
+      const current = itemsRef.current.find((entry) => entry.id === id)
+      if (!current) return
+      const next: ImageItem = {
+        ...current,
+        file,
+        name: file.name || current.name,
+        size: file.size,
+        rotation: 0,
+        flipX: false,
+        flipY: false,
+        error: undefined,
+      }
+      setItems((list) => list.map((entry) => (entry.id === id ? next : entry)))
+      load(next)
+    },
+    [load],
   )
 
   const rotate = useCallback(
@@ -209,27 +238,58 @@ export function useImageList() {
     [update],
   )
 
-  const remove = useCallback((id: string) => {
-    liveIds.current.delete(id)
-    const url = urls.current.get(id)
-    if (url) URL.revokeObjectURL(url)
-    urls.current.delete(id)
-    bases.current.delete(id)
-    versions.current.delete(id)
-    setItems((list) => list.filter((entry) => entry.id !== id))
+  const free = useCallback((gone: readonly ImageItem[]) => {
+    for (const { id } of gone) {
+      liveIds.current.delete(id)
+      const url = urls.current.get(id)
+      if (url) URL.revokeObjectURL(url)
+      urls.current.delete(id)
+      bases.current.delete(id)
+      versions.current.delete(id)
+    }
   }, [])
 
-  const clear = useCallback(() => {
-    liveIds.current.clear()
-    for (const url of urls.current.values()) URL.revokeObjectURL(url)
-    urls.current.clear()
-    bases.current.clear()
-    setItems([])
-  }, [])
+  /** `restore` puts back what the tool itself keeps about these pictures. */
+  const drop = useCallback(
+    (gone: ImageItem[], options: { name?: string; restore?: () => void }) => {
+      const before = itemsRef.current
+      const ids = new Set(gone.map((entry) => entry.id))
+      takeOut(
+        before,
+        setItems,
+        before.filter((entry) => !ids.has(entry.id)),
+        {
+          name: options.name,
+          restore: () => {
+            options.restore?.()
+            // One that was removed while it was still being read comes back without its preview.
+            for (const entry of gone) if (!entry.thumbUrl && !entry.error) load(entry)
+          },
+          expire: () => free(gone),
+        },
+      )
+    },
+    [free, load, takeOut],
+  )
+
+  const remove = useCallback(
+    (id: string, restore?: () => void) => {
+      const item = itemsRef.current.find((entry) => entry.id === id)
+      if (item) drop([item], { name: item.name, restore })
+    },
+    [drop],
+  )
+
+  const clear = useCallback(
+    (restore?: () => void) => {
+      if (itemsRef.current.length) drop(itemsRef.current, { restore })
+    },
+    [drop],
+  )
 
   const move = useCallback((from: number, to: number) => setItems((list) => moveItem(list, from, to)), [])
   const sort = useCallback((mode: SortMode) => setItems((list) => sortImages(list, mode)), [])
   const reverse = useCallback(() => setItems((list) => [...list].reverse()), [])
 
-  return { items, add, remove, clear, move, sort, reverse, rotate, rotateAll, flipAll, update }
+  return { items, add, remove, clear, move, sort, reverse, rotate, rotateAll, flipAll, update, replace }
 }

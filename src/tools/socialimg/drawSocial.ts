@@ -1,35 +1,7 @@
-import { drawSoftBlur, fontStack, paintFill, type Fill, type FontStackId } from '../../lib/canvasPaint'
+import { drawSoftBlur, fontStack, paintFill } from '../../lib/canvasPaint'
 import { coverCrop, type Guide, type SocialSize } from '../../lib/socialSizes'
-import { cornerBox, fitText, layoutTemplate, lineX, type Align, type Box, type TemplateId } from '../../lib/socialImage'
-
-export type TextStyle = {
-  text: string
-  /** Size in hundredths of the shorter side of the text area. */
-  size: number
-  weight: number
-  color: string
-  lineHeight: number
-  align: 'auto' | Align
-}
-
-export type SocialDesign = {
-  template: TemplateId
-  font: FontStackId
-  background: Fill
-  bgMode: 'fill' | 'image'
-  blur: number
-  darken: number
-  focusX: number
-  focusY: number
-  accent: string
-  heading: TextStyle
-  sub: TextStyle
-  label: TextStyle
-  labelPlace: 'above' | 'below'
-  logoCorner: 'tl' | 'tr' | 'bl' | 'br'
-  /** Logo width as a fraction of the shorter canvas side. */
-  logoSize: number
-}
+import type { SocialDesign, TextStyle } from '../../lib/socialDesign'
+import { cornerBox, fitText, layoutTemplate, lineX, type Align, type Box } from '../../lib/socialImage'
 
 export type Picture = { source: CanvasImageSource; width: number; height: number } | null
 
@@ -41,6 +13,27 @@ export function textArea(size: SocialSize): Box {
   const tightest = safe.sort((a, b) => a.w * a.h - b.w * b.h)[0]
   if (!tightest) return { x: 0, y: 0, w: size.width, h: size.height }
   return { x: tightest.x, y: tightest.y, w: tightest.w, h: tightest.h }
+}
+
+/**
+ * A hundredth of the text area's shorter side. On a very wide banner that side
+ * alone would make the small text unreadable.
+ */
+const unitOf = (area: Box) => Math.max(Math.min(area.w, area.h), 0.4 * Math.max(area.w, area.h)) / 100
+
+/** The logo stands in a corner of the text area, as the corner of a story or a profile photo is covered or cut off. */
+export function logoBox(
+  size: SocialSize,
+  { logoCorner, logoSize }: Pick<SocialDesign, 'logoCorner' | 'logoSize'>,
+  logo: { width: number; height: number },
+): Box {
+  const area = textArea(size)
+  const margin = Math.min(area.w, area.h) * 0.05
+  const wide = unitOf(area) * 100 * logoSize
+  // A tall logo gets narrower, so that it never leaves the area.
+  const scale = Math.min(wide / logo.width, (area.h - margin * 2) / logo.height, (area.w - margin * 2) / logo.width)
+  const box = cornerBox(logoCorner, area.w, area.h, logo.width * scale, logo.height * scale, margin)
+  return { ...box, x: box.x + area.x, y: box.y + area.y }
 }
 
 function drawCover(
@@ -115,7 +108,7 @@ export function drawSocial(
     ctx.fillStyle = hexAlpha(design.accent, 0.92)
     ctx.fillRect(0, b.y, W, H - b.y)
   }
-  const unit = Math.min(area.w, area.h) / 100
+  const unit = unitOf(area)
   const family = fontStack(design.font)
   if (local.quoteMark) {
     const q = local.quoteMark
@@ -186,10 +179,7 @@ export function drawSocial(
   }
 
   if (logo) {
-    const minSide = Math.min(W, H)
-    const lw = minSide * design.logoSize
-    const lh = (lw * logo.height) / logo.width
-    const box = cornerBox(design.logoCorner, W, H, lw, lh, minSide * 0.05)
+    const box = logoBox(size, design, logo)
     ctx.imageSmoothingQuality = 'high'
     ctx.drawImage(logo.source, box.x, box.y, box.w, box.h)
   }
@@ -197,31 +187,78 @@ export function drawSocial(
   return { headingSize: heading.size, overflow }
 }
 
+const GUIDE_COLOURS: Record<Guide['role'], [line: string, inside: string]> = {
+  covered: ['rgba(239, 68, 68, 0.95)', 'rgba(239, 68, 68, 0.22)'],
+  safe: ['rgba(34, 211, 238, 0.95)', 'rgba(34, 211, 238, 0.06)'],
+  crop: ['rgba(250, 204, 21, 0.95)', 'rgba(250, 204, 21, 0)'],
+}
+
+type Corner = { x: number; y: number }
+
+/**
+ * Where the name of each guide goes, so that none covers another: at its top, or
+ * at its foot for a crop, and otherwise above the guide or further down in it.
+ */
+export function namePlaces(
+  guides: Guide[],
+  widths: number[],
+  high: number,
+  pad: number,
+  edge: { width: number; height: number },
+): Corner[] {
+  const taken: (Corner & { w: number })[] = []
+  const step = high + pad
+  return guides.map((g, i) => {
+    const x = Math.max(pad, Math.min(Math.max(0, g.x) + pad, edge.width - widths[i] - pad))
+    // Two guides can begin at the same place, so the crop writes its name at its foot.
+    const first = g.role === 'crop' ? g.y + g.h - high - pad * 1.5 : Math.max(0, g.y) + pad
+    const outside = [1, 2, 3].map((n) => g.y - n * step)
+    const inside = [1, 2, 3].map((n) => first + (g.role === 'crop' ? -n : n) * step)
+    const free = (y: number) =>
+      y >= 0 &&
+      y + high <= edge.height &&
+      taken.every((one) => Math.abs(one.y - y) >= step || one.x + one.w + pad <= x || x + widths[i] + pad <= one.x)
+    const y = [first, ...outside, ...inside].find(free) ?? first
+    taken.push({ x, y, w: widths[i] })
+    return { x, y }
+  })
+}
+
 /** Preview-only guides: never part of an export. */
-export function drawGuides(ctx: CanvasRenderingContext2D, guides: Guide[], scale: number): void {
+export function drawGuides(ctx: CanvasRenderingContext2D, guides: Guide[], scale: number, language: string): void {
+  // `scale` is how large the picture stands on the page, so the names stay readable on a phone.
   ctx.save()
   ctx.lineWidth = Math.max(1, 2 / scale)
   ctx.setLineDash([12 / scale, 8 / scale])
-  ctx.font = `600 ${Math.round(14 / scale)}px system-ui, sans-serif`
+  ctx.font = `600 ${11 / scale}px system-ui, sans-serif`
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
+  const nameOf = (g: Guide) => (language === 'hi' ? (g.hi ?? g.label) : g.label)
+  const widths = guides.map((g) => ctx.measureText(nameOf(g)).width)
+  const pad = 5 / scale
+  const high = 13 / scale
+  const zoom = ctx.getTransform().a
+  const places = namePlaces(guides, widths, high, pad, {
+    width: ctx.canvas.width / zoom,
+    height: ctx.canvas.height / zoom,
+  })
   for (const g of guides) {
-    const covered = g.role === 'covered'
-    ctx.strokeStyle = covered ? 'rgba(239, 68, 68, 0.95)' : 'rgba(34, 211, 238, 0.95)'
-    ctx.fillStyle = covered ? 'rgba(239, 68, 68, 0.22)' : 'rgba(34, 211, 238, 0.06)'
+    const [line, inside] = GUIDE_COLOURS[g.role]
+    ctx.strokeStyle = line
+    ctx.fillStyle = inside
     ctx.beginPath()
     if (g.kind === 'circle') ctx.ellipse(g.x + g.w / 2, g.y + g.h / 2, g.w / 2, g.h / 2, 0, 0, Math.PI * 2)
     else ctx.rect(g.x, g.y, g.w, g.h)
     ctx.fill()
     ctx.stroke()
-    const pad = 6 / scale
-    const tw = ctx.measureText(g.label).width
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'
-    const lx = Math.max(0, g.x) + pad
-    const ly = Math.max(0, g.y) + pad
-    ctx.fillRect(lx - pad / 2, ly - pad / 2, tw + pad, 14 / scale + pad)
-    ctx.fillStyle = '#ffffff'
-    ctx.fillText(g.label, lx, ly)
   }
+  // The names come last, so no guide is drawn over them.
+  guides.forEach((g, i) => {
+    const { x, y } = places[i]
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)'
+    ctx.fillRect(x - pad / 2, y - pad / 2, widths[i] + pad, high + pad)
+    ctx.fillStyle = '#ffffff'
+    ctx.fillText(nameOf(g), x, y)
+  })
   ctx.restore()
 }

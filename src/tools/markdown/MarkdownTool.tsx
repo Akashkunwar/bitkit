@@ -13,11 +13,15 @@ import {
 } from 'lucide-react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
+import { PaperPreview } from '../../components/PaperPreview'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
 import { downloadNamed, triggerDownload } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
+import { useI18n } from '../../lib/i18n'
 import { useHandoff } from '../../lib/useHandoff'
-import { useToolSettings } from '../../lib/prefs'
+import { oneOf, useToolSettings, type SettingRules } from '../../lib/prefs'
+import { useSavedMode } from '../../lib/useQueryMode'
 import { getPref, setPref } from '../../lib/db'
 import { markdownHtmlToPdf } from '../../lib/pdf'
 import { nonLatinWarning } from '../../lib/docPdf'
@@ -25,6 +29,8 @@ import { blobToDataUrl } from '../../lib/domRaster'
 import { decoratePages, pagesToPdf, renderHtmlPages } from '../../lib/docRender'
 import { DOC_THEMES, PAPER_PX, docThemeCss, mmToPx, type DocThemeId, type Paper } from '../../lib/docThemes'
 import { buildDocument, printPageCss, standaloneHtml, wordStats } from '../../lib/markdownDoc'
+import { useShareLink } from '../../lib/shareLink'
+import { showNumber } from '../../lib/numberStyle'
 
 const SAMPLE = `# Project brief
 
@@ -65,7 +71,8 @@ Put \`\\pagebreak\` on its own line to start a new page. Drop an image onto the 
 
 const DRAFT_KEY = 'markdown-draft'
 
-type View = 'split' | 'write' | 'preview'
+const VIEWS = ['split', 'write', 'preview'] as const
+type View = (typeof VIEWS)[number]
 type Engine = 'exact' | 'text'
 
 const DEFAULTS = {
@@ -82,10 +89,18 @@ const DEFAULTS = {
   engine: 'exact' as Engine,
 }
 
+const RULES: SettingRules<typeof DEFAULTS> = {
+  view: [...VIEWS],
+  theme: DOC_THEMES.map((theme) => theme.id),
+  paper: Object.keys(PAPER_PX) as Paper[],
+  marginMm: { min: 0, max: 50 },
+  engine: oneOf<Engine>({ exact: 1, text: 1 }),
+}
+
 function safeName(title: string): string {
   return (
     title
-      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/[^\p{L}\p{M}\p{N}]+/gu, '-')
       .replace(/^-|-$/g, '')
       .slice(0, 80) || 'document'
   )
@@ -109,8 +124,11 @@ function usePreviewZoom(paperWidth: number) {
 }
 
 export default function MarkdownTool() {
-  const { settings, update } = useToolSettings('markdown', DEFAULTS)
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const { settings, update, preview } = useToolSettings('markdown', DEFAULTS, RULES)
   const [source, setSource] = useState(SAMPLE)
+  useShareLink({ source: [source, setSource], settings: [settings, preview] })
   const [images, setImages] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -171,7 +189,7 @@ export default function MarkdownTool() {
     footer: settings.footer,
     pageNumbers: settings.pageNumbers,
   }
-  const textWarning = settings.engine === 'text' ? nonLatinWarning(source) : null
+  const textWarning = settings.engine === 'text' ? nonLatinWarning(source, language) : null
 
   const insertAtCursor = (text: string) => {
     const el = editorRef.current
@@ -286,7 +304,7 @@ export default function MarkdownTool() {
     triggerDownload(new Blob([source], { type: 'text/markdown;charset=utf-8' }), `${safeName(doc.title)}.md`)
   }
 
-  const view = settings.view
+  const [view, setView] = useSavedMode(VIEWS, DEFAULTS.view, settings.view, (next) => update({ view: next }))
 
   return (
     <ToolLayout
@@ -301,7 +319,7 @@ export default function MarkdownTool() {
           label="View"
           hideLabel
           value={view}
-          onChange={(next) => update({ view: next })}
+          onChange={setView}
           options={[
             {
               value: 'write',
@@ -445,7 +463,10 @@ export default function MarkdownTool() {
                 {
                   value: 'text',
                   label: 'Text (small)',
-                  title: 'Selectable text in basic PDF fonts; Latin scripts only',
+                  title: L(
+                    'Plain layout with selectable text; smallest for Latin scripts',
+                    'सादी बनावट, चुनने लायक टेक्स्ट; अंग्रेज़ी जैसी लिपियों में सबसे छोटी फ़ाइल',
+                  ),
                 },
               ]}
             />
@@ -453,22 +474,19 @@ export default function MarkdownTool() {
           <p className="hint">
             <strong>Download PDF</strong> matches the preview exactly, emoji and all.{' '}
             <strong>Print → Save as PDF</strong> gives the same styling with selectable, searchable text. The{' '}
-            <em>Text</em> engine makes the smallest file but only knows basic Latin fonts.
+            <em>Text</em> engine gives a plain layout with selectable text. Its files are smallest for English and other
+            Latin scripts, and larger for Hindi and others.
           </p>
         </details>
         {textWarning ? <p className="banner warn">{textWarning}</p> : null}
-        {error ? (
-          <p className="status-bad" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <ErrorText>{error}</ErrorText> : null}
       </section>
 
       <div className="md-workbench" data-view={view}>
         <section className="panel md-editor no-print" aria-label="Markdown editor">
           <div className="md-pane-head">
             <span className="muted">
-              {stats.words.toLocaleString()} words · {stats.minutes} min read
+              {showNumber(stats.words)} words · {stats.minutes} min read
             </span>
             <div className="row">
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => fileRef.current?.click()}>
@@ -540,13 +558,14 @@ export default function MarkdownTool() {
 
         {/* Always rendered: in Write view it is hidden on screen but still what prints. */}
         <section className="panel md-preview-pane print-root" aria-label="Preview" ref={previewRef}>
-          <div className="md-paper-wrap" style={{ zoom }}>
-            <article
-              className="doc-page md-paper"
-              style={{ width: paper.width, minHeight: paper.height, padding: `${mmToPx(settings.marginMm)}px` }}
-              dangerouslySetInnerHTML={{ __html: doc.html }}
-            />
-          </div>
+          <PaperPreview
+            title={L('Page preview', 'पेज का प्रीव्यू')}
+            html={doc.html}
+            theme={settings.theme}
+            paper={settings.paper}
+            marginMm={settings.marginMm}
+            zoom={zoom}
+          />
         </section>
       </div>
 

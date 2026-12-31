@@ -1,376 +1,458 @@
-export type ExifTag = { label: string; value: string; group: string }
+import { heifKind, readHeifMetadata, readJxlMetadata, type BoxedMetadata } from './exifBoxes'
+import {
+  isExifSegment,
+  sniffPicture,
+  stripLossless,
+  stripPng,
+  walkJpeg,
+  walkPng,
+  walkWebp,
+  XMP_HEADER,
+} from './exifStrip'
+import {
+  ascii,
+  dmsToDecimal,
+  findTiff,
+  gpsFromClip,
+  gpsFromXmp,
+  join,
+  latin1,
+  parseTiff,
+  textOf,
+  viewOf,
+  type ExifTag,
+  type GpsFix,
+  type GpsState,
+} from './exifTiff'
+import { stripHeif, stripJxl } from './heifStrip'
+import { readCredentials, type Credentials } from './photoCredentials'
+import {
+  addNotes,
+  aiPart,
+  keptNotes,
+  notesFromIptc,
+  notesFromXmp,
+  photoshopBlock,
+  IPTC_BLOCK,
+  type AiPart,
+  type Keep,
+  type PhotoNotes,
+} from './photoNotes'
 
-export type GpsFix = { lat: number; lon: number }
+export { stripJpeg, stripPng, stripWebp } from './exifStrip'
+export type { ExifTag, GpsFix, GpsState } from './exifTiff'
+export type { Keep, PhotoNotes } from './photoNotes'
 
 export type MetadataResult = {
   format: string
+  /** False when BitKit has no reader for this format, so nothing can be said about its tags. */
+  readable: boolean
   tags: ExifTag[]
+  /** Metadata entries found, not counting facts about the file such as its size. */
+  tagCount: number
   gps: GpsFix | null
-  stripKind: 'jpeg' | 'png' | 'reencode'
+  gpsState: GpsState
+  /** Bytes stored after the picture ends, such as a motion clip or a second photo. */
+  extraBytes: number
+  stripKind: 'lossless' | 'reencode'
+  /** Names, captions and rights, from IPTC, XMP and EXIF together. */
+  notes: PhotoNotes
+  /** What the signed history says, when there is one that can be read. */
+  credentials: Credentials | null
+  /** Set when the file itself says that AI made the picture, or part of it. */
+  ai: AiPart
 }
 
-const JPEG_TAGS: Record<number, string> = {
-  0x010f: 'Make',
-  0x0110: 'Model',
-  0x0112: 'Orientation',
-  0x0131: 'Software',
-  0x0132: 'DateTime',
-  0x013b: 'Artist',
-  0x8298: 'Copyright',
-  0x8769: 'ExifIFD',
-  0x8825: 'GPSIFD',
-  0x829a: 'ExposureTime',
-  0x829d: 'FNumber',
-  0x8827: 'ISO',
-  0x9003: 'DateTimeOriginal',
-  0x9004: 'DateTimeDigitized',
-  0x920a: 'FocalLength',
-  0xa002: 'PixelXDimension',
-  0xa003: 'PixelYDimension',
-  0xa433: 'LensMake',
-  0xa434: 'LensModel',
-}
+const placeText = (gps: GpsFix) => `${gps.lat.toFixed(5)}, ${gps.lon.toFixed(5)}`
 
-const GPS_TAGS: Record<number, string> = {
-  0x0001: 'GPSLatitudeRef',
-  0x0002: 'GPSLatitude',
-  0x0003: 'GPSLongitudeRef',
-  0x0004: 'GPSLongitude',
-  0x0006: 'GPSAltitude',
-}
+/** Zeros, line ends, spaces and fill bytes that programs leave at the end of a file. */
+const PADDING = new Set([0x00, 0x0a, 0x0d, 0x20, 0xff])
 
-function viewOf(bytes: Uint8Array): DataView {
-  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-}
+/** The line of settings that image generators add after the prompt. */
+const GENERATOR_SETTINGS = /\bSteps: \d+, Sampler: /
 
-function ascii(bytes: Uint8Array, start: number, len: number): string {
-  return new TextDecoder('latin1')
-    .decode(bytes.subarray(start, start + len))
-    .replaceAll('\0', '')
-    .trim()
-}
+/** Gathers tags from the several places one file can keep them. */
+class Findings {
+  tags: ExifTag[] = []
+  count = 0
+  gps: GpsFix | null = null
+  gpsState: GpsState = 'none'
+  extraBytes = 0
+  notes: PhotoNotes = {}
+  private signed: Uint8Array[] = []
 
-function readValue(
-  bytes: Uint8Array,
-  le: boolean,
-  tiff: number,
-  type: number,
-  count: number,
-  inline: number,
-): string | number | number[] | null {
-  const size =
-    type === 1 || type === 2 || type === 7
-      ? 1
-      : type === 3
-        ? 2
-        : type === 4 || type === 9
-          ? 4
-          : type === 5 || type === 10
-            ? 8
-            : 0
-  if (!size) return null
-  const total = size * count
-  const offset = tiff + inline
-  const dv = viewOf(bytes)
+  add(label: string, value: string, group: string) {
+    this.tags.push({ label, value, group })
+    this.count += 1
+  }
 
-  if (type === 2) {
-    if (total <= 4) {
-      const tmp = new Uint8Array(4)
-      new DataView(tmp.buffer).setUint32(0, inline, le)
-      return ascii(tmp, 0, count)
+  /** A location found anywhere wins, and doubt anywhere rules out "none". */
+  place(gps: GpsFix | null, state: GpsState) {
+    if (gps && !this.gps) this.gps = gps
+    if (this.gps) this.gpsState = 'found'
+    else if (state !== 'none') this.gpsState = 'unknown'
+  }
+
+  exif(block: Uint8Array) {
+    const parsed = parseTiff(block, findTiff(block))
+    if (!parsed) {
+      this.add('EXIF', 'Present, but damaged', 'Document')
+      this.place(null, 'unknown')
+      return
     }
-    if (offset + count > bytes.length) return null
-    return ascii(bytes, offset, count)
-  }
-
-  if (type === 5 || type === 10) {
-    if (total <= 4) return null
-    const nums: number[] = []
-    for (let i = 0; i < count; i += 1) {
-      const p = offset + i * 8
-      if (p + 8 > bytes.length) break
-      const num = type === 10 ? dv.getInt32(p, le) : dv.getUint32(p, le)
-      const den = type === 10 ? dv.getInt32(p + 4, le) : dv.getUint32(p + 4, le)
-      nums.push(den ? num / den : 0)
+    this.tags.push(...parsed.tags)
+    this.count += parsed.count
+    this.place(parsed.gps, parsed.gpsState)
+    addNotes(this.notes, { creator: parsed.artist, rights: parsed.copyright, caption: parsed.description })
+    if (GENERATOR_SETTINGS.test(parsed.comment)) addNotes(this.notes, { prompt: parsed.comment })
+    if (parsed.photoshop) this.iptc(parsed.photoshop)
+    if (parsed.iptc) addNotes(this.notes, notesFromIptc(parsed.iptc))
+    if (parsed.xmp) {
+      addNotes(this.notes, notesFromXmp(parsed.xmp))
+      this.xmpPlace(parsed.xmp)
     }
-    return nums.length === 1 ? nums[0] : nums
   }
 
-  if (total <= 4) {
-    if (type === 3) {
-      const vals = []
-      for (let i = 0; i < count; i += 1) vals.push((inline >>> (16 * i)) & 0xffff)
-      return count === 1 ? vals[0] : vals
+  xmp(text: string) {
+    this.add('XMP', 'Present', 'Document')
+    addNotes(this.notes, notesFromXmp(text))
+    this.xmpPlace(text)
+  }
+
+  /** Photoshop's own blocks, one of which holds the IPTC fields. */
+  iptc(blocks: Uint8Array) {
+    const fields = photoshopBlock(blocks, IPTC_BLOCK)
+    if (fields) addNotes(this.notes, notesFromIptc(fields))
+  }
+
+  /** A signed history of the picture, which may list the camera's own tags again. */
+  credentials(bytes: Uint8Array) {
+    this.add('Content Credentials', 'Present', 'Document')
+    this.signed.push(bytes)
+    this.xmpPlace(latin1(bytes), 'Content Credentials location')
+  }
+
+  private xmpPlace(text: string, label = 'XMP location') {
+    const { gps, gpsState } = gpsFromXmp(text)
+    if (gps) this.tags.push({ label, value: placeText(gps), group: 'GPS' })
+    this.place(gps, gpsState)
+  }
+
+  /** Data after the picture is opaque: a location can be found in it, but never ruled out. */
+  extra(bytes: Uint8Array) {
+    if (bytes.every((b) => PADDING.has(b))) return
+    this.extraBytes += bytes.length
+    this.tags.push({ label: 'Extra data after the picture', value: `${bytes.length} bytes`, group: 'Hidden' })
+    const gps = gpsInExtra(bytes)
+    if (gps) this.tags.push({ label: 'Location in the extra data', value: placeText(gps), group: 'Hidden' })
+    this.place(gps, 'unknown')
+  }
+
+  async done(
+    format: string,
+    size: number,
+    stripKind: MetadataResult['stripKind'],
+    facts: ExifTag[] = [],
+  ): Promise<MetadataResult> {
+    const credentials = this.signed.length ? await readCredentials(this.signed.at(-1)!) : null
+    const made = credentials?.origins.find((origin) => aiPart({ origin }))
+    if (made && !aiPart(this.notes)) this.notes.origin = made
+    return {
+      format,
+      readable: true,
+      tags: [{ label: 'File size', value: `${size} bytes`, group: 'File' }, ...facts, ...this.tags],
+      tagCount: this.count,
+      gps: this.gps,
+      gpsState: this.gpsState,
+      extraBytes: this.extraBytes,
+      stripKind,
+      notes: this.notes,
+      credentials,
+      ai: aiPart(this.notes),
     }
-    if (type === 1 || type === 7) return inline & 0xff
-    return inline >>> 0
   }
-
-  const readAt = (pos: number): number => {
-    if (type === 3) return dv.getUint16(pos, le)
-    if (type === 4) return dv.getUint32(pos, le)
-    if (type === 9) return dv.getInt32(pos, le)
-    return dv.getUint8(pos)
-  }
-  const vals: number[] = []
-  for (let i = 0; i < count; i += 1) vals.push(readAt(offset + i * size))
-  return count === 1 ? vals[0] : vals
 }
 
-type IfdMap = Record<string, string | number | number[]>
+const XMP_EXTENSION = 'http://ns.adobe.com/xmp/extension/\0'
 
-function readIfd(bytes: Uint8Array, le: boolean, tiff: number, offset: number, names: Record<number, string>): IfdMap {
-  const dv = viewOf(bytes)
-  const start = tiff + offset
-  if (start + 2 > bytes.length) return {}
-  const count = dv.getUint16(start, le)
-  const out: IfdMap = {}
-  for (let i = 0; i < count; i += 1) {
-    const p = start + 2 + i * 12
-    if (p + 12 > bytes.length) break
-    const tag = dv.getUint16(p, le)
-    const type = dv.getUint16(p + 2, le)
-    const n = dv.getUint32(p + 4, le)
-    const inline = dv.getUint32(p + 8, le)
-    const name = names[tag]
-    if (!name) continue
-    const value = readValue(bytes, le, tiff, type, n, inline)
-    if (value != null) out[name] = value
+function readJpegSegments(bytes: Uint8Array, found: Findings): number {
+  const { segments, end } = walkJpeg(bytes)
+  const extension: Uint8Array[] = []
+  const credentials: Uint8Array[] = []
+  for (const seg of segments) {
+    const payload = bytes.subarray(seg.payload, seg.end)
+    const starts = (text: string) => latin1(payload, 0, text.length) === text
+    if (isExifSegment(bytes, seg)) found.exif(payload.subarray(4))
+    else if (seg.marker === 0xe1 && starts(XMP_HEADER)) found.xmp(textOf(payload.subarray(XMP_HEADER.length)))
+    // Each piece carries a 32-byte id, a length and an offset before its text.
+    else if (seg.marker === 0xe1 && starts(XMP_EXTENSION)) extension.push(payload.subarray(XMP_EXTENSION.length + 40))
+    else if (seg.marker === 0xed) {
+      found.add('IPTC', 'Present', 'Document')
+      found.iptc(payload)
+    }
+    // Each piece repeats an 8-byte header, and all but the first repeat the box header too.
+    else if (seg.marker === 0xeb && starts('JP')) credentials.push(payload.subarray(credentials.length ? 16 : 8))
+    else if (seg.marker === 0xfe) found.add('Comment', textOf(payload).replaceAll('\0', '').trim(), 'Document')
   }
+  if (extension.length) found.xmp(textOf(join(extension)))
+  if (credentials.length) found.credentials(join(credentials))
+  return end
+}
+
+function gpsInExtra(bytes: Uint8Array): GpsFix | null {
+  let i = bytes.indexOf(0xff)
+  while (i !== -1) {
+    if (bytes[i + 1] === 0xd8 && bytes[i + 2] === 0xff) {
+      const inner = new Findings()
+      const end = readJpegSegments(bytes.subarray(i), inner)
+      if (inner.gps) return inner.gps
+      i = bytes.indexOf(0xff, i + Math.max(end, 2))
+    } else i = bytes.indexOf(0xff, i + 1)
+  }
+  return gpsFromClip(bytes)
+}
+
+/** Where image generators write what they were told to draw. */
+const PROMPT_KEYWORDS = /^(parameters|prompt|dream|sd-metadata|invokeai_metadata)$/i
+/** The keywords the PNG standard sets aside for the usual facts. */
+const PNG_NOTES: Record<string, keyof PhotoNotes> = {
+  Title: 'title',
+  Author: 'creator',
+  Description: 'caption',
+  Copyright: 'rights',
+}
+
+const MAX_PNG_TEXT = 16 * 1024 * 1024
+
+async function inflate(data: Uint8Array): Promise<Uint8Array | null> {
+  try {
+    const stream = new Blob([data.slice().buffer as ArrayBuffer])
+      .stream()
+      .pipeThrough(new DecompressionStream('deflate'))
+    const reader = stream.getReader()
+    const parts: Uint8Array[] = []
+    let size = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) return join(parts)
+      size += value.length
+      if (size > MAX_PNG_TEXT) {
+        await reader.cancel()
+        return null
+      }
+      parts.push(value)
+    }
+  } catch {
+    return null
+  }
+}
+
+/** Splits a PNG text chunk into its keyword and its text, unpacking it when needed. */
+async function readPngText(type: string, data: Uint8Array): Promise<{ keyword: string; text: Uint8Array | null }> {
+  const cut = data.indexOf(0)
+  const keyword = latin1(data, 0, cut < 0 ? data.length : cut)
+  if (cut < 0) return { keyword, text: new Uint8Array() }
+  if (type === 'tEXt') return { keyword, text: data.subarray(cut + 1) }
+  if (type === 'zTXt') return { keyword, text: await inflate(data.subarray(cut + 2)) }
+  const packed = data[cut + 1] === 1
+  const language = data.indexOf(0, cut + 3)
+  const translated = language < 0 ? -1 : data.indexOf(0, language + 1)
+  if (translated < 0) return { keyword, text: null }
+  const body = data.subarray(translated + 1)
+  return { keyword, text: packed ? await inflate(body) : body }
+}
+
+/** ImageMagick stores a photo's EXIF in PNG text as "Raw profile type exif", in hex. */
+function rawProfile(text: string): Uint8Array | null {
+  const match = /^\s*\S+\s+\d+\s+([0-9a-f\s]+)$/i.exec(text)
+  const hex = match?.[1].replace(/\s+/g, '')
+  if (!hex || hex.length % 2) return null
+  const out = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < out.length; i += 1) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
   return out
 }
 
-function formatValue(value: string | number | number[]): string {
-  if (typeof value === 'string') return value
-  if (typeof value === 'number') {
-    if (Number.isInteger(value)) return String(value)
-    return value.toPrecision(6).replace(/\.?0+$/, '')
-  }
-  return value.map((n) => formatValue(n)).join(', ')
-}
-
-function dmsToDecimal(dms: number[], ref: string): number | null {
-  if (dms.length < 3) return null
-  const sign = ref === 'S' || ref === 'W' ? -1 : 1
-  return sign * (dms[0] + dms[1] / 60 + dms[2] / 3600)
-}
-
-function parseTiff(bytes: Uint8Array, tiff: number): { tags: ExifTag[]; gps: GpsFix | null } {
-  const dv = viewOf(bytes)
-  if (tiff + 8 > bytes.length) return { tags: [], gps: null }
-  const mag = ascii(bytes, tiff, 2)
-  const le = mag === 'II'
-  if (mag !== 'II' && mag !== 'MM') return { tags: [], gps: null }
-  const ifd0 = dv.getUint32(tiff + 4, le)
-  const main = readIfd(bytes, le, tiff, ifd0, JPEG_TAGS)
-  const tags: ExifTag[] = []
-  const push = (group: string, map: IfdMap, skip: string[]) => {
-    for (const [label, value] of Object.entries(map)) {
-      if (skip.includes(label)) continue
-      tags.push({ label, value: formatValue(value), group })
+async function readPng(bytes: Uint8Array): Promise<MetadataResult> {
+  const found = new Findings()
+  const facts: ExifTag[] = []
+  const { chunks, end } = walkPng(bytes)
+  for (const { type, data } of chunks) {
+    if (type === 'IHDR' && data.length >= 8) {
+      const dv = viewOf(data)
+      facts.push({ label: 'Width', value: String(dv.getUint32(0)), group: 'Image' })
+      facts.push({ label: 'Height', value: String(dv.getUint32(4)), group: 'Image' })
+    } else if (type === 'pHYs' && data.length >= 8) {
+      const dv = viewOf(data)
+      facts.push({ label: 'Pixels per unit', value: `${dv.getUint32(0)} × ${dv.getUint32(4)}`, group: 'Image' })
+    } else if (type === 'eXIf') found.exif(data)
+    else if (type === 'tIME') found.add('Last modified', 'Present', 'Document')
+    else if (type === 'caBX') found.credentials(data)
+    else if (type === 'tEXt' || type === 'zTXt' || type === 'iTXt') {
+      const { keyword, text } = await readPngText(type, data)
+      const profile = /^Raw profile type (exif|app1|xmp)$/i.exec(keyword)
+      if (!text) {
+        found.add(keyword || type, 'Present, but damaged', 'Text')
+        if (profile || /xmp/i.test(keyword)) found.place(null, 'unknown')
+      } else if (keyword === 'XML:com.adobe.xmp') found.xmp(textOf(text))
+      else if (profile) {
+        const raw = rawProfile(latin1(text))
+        if (raw && findTiff(raw) >= 0) found.exif(raw)
+        else if (raw) found.xmp(textOf(raw))
+        else {
+          found.add(keyword, 'Present, but damaged', 'Document')
+          found.place(null, 'unknown')
+        }
+      } else {
+        const words = textOf(text).replaceAll('\0', '').trim()
+        found.add(keyword || type, words.slice(0, 200), 'Text')
+        if (PROMPT_KEYWORDS.test(keyword)) addNotes(found.notes, { prompt: words })
+        else if (Object.hasOwn(PNG_NOTES, keyword)) addNotes(found.notes, { [PNG_NOTES[keyword]]: words })
+      }
     }
   }
-  push('Image', main, ['ExifIFD', 'GPSIFD'])
-
-  let gps: GpsFix | null = null
-  const exifOff = main.ExifIFD
-  if (typeof exifOff === 'number') {
-    const exif = readIfd(bytes, le, tiff, exifOff, JPEG_TAGS)
-    push('Camera', exif, ['ExifIFD', 'GPSIFD'])
-  }
-  const gpsOff = main.GPSIFD
-  if (typeof gpsOff === 'number') {
-    const g = readIfd(bytes, le, tiff, gpsOff, GPS_TAGS)
-    push('GPS', g, [])
-    const lat = Array.isArray(g.GPSLatitude) ? g.GPSLatitude : null
-    const lon = Array.isArray(g.GPSLongitude) ? g.GPSLongitude : null
-    const latRef = typeof g.GPSLatitudeRef === 'string' ? g.GPSLatitudeRef : 'N'
-    const lonRef = typeof g.GPSLongitudeRef === 'string' ? g.GPSLongitudeRef : 'E'
-    if (lat && lon) {
-      const la = dmsToDecimal(lat, latRef)
-      const lo = dmsToDecimal(lon, lonRef)
-      if (la != null && lo != null) gps = { lat: la, lon: lo }
-    }
-  }
-  return { tags, gps }
+  if (end < bytes.length) found.extra(bytes.subarray(end))
+  return found.done('PNG', bytes.length, 'lossless', facts)
 }
 
-function parseJpeg(bytes: Uint8Array): MetadataResult | null {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
-  let i = 2
-  const tags: ExifTag[] = []
-  let gps: GpsFix | null = null
-  while (i + 4 < bytes.length) {
-    if (bytes[i] !== 0xff) break
-    const marker = bytes[i + 1]
-    if (marker === 0xda) break
-    const len = (bytes[i + 2] << 8) | bytes[i + 3]
-    const payload = bytes.subarray(i + 4, i + 2 + len)
-    if (marker === 0xe1 && ascii(payload, 0, 4) === 'Exif') {
-      const parsed = parseTiff(payload, 6)
-      tags.push(...parsed.tags)
-      gps = parsed.gps
-    } else if (marker === 0xe1 && ascii(payload, 0, 15).startsWith('http://ns.adobe')) {
-      tags.push({ label: 'XMP', value: 'Present', group: 'Document' })
-    } else if (marker === 0xed) {
-      tags.push({ label: 'IPTC', value: 'Present', group: 'Document' })
-    } else if (marker === 0xfe) {
-      tags.push({ label: 'Comment', value: ascii(payload, 0, payload.length), group: 'Document' })
-    }
-    i += 2 + len
+function readWebp(bytes: Uint8Array): Promise<MetadataResult> {
+  const found = new Findings()
+  const { chunks, end } = walkWebp(bytes)
+  for (const { type, data } of chunks) {
+    if (type === 'EXIF') found.exif(data)
+    else if (type === 'XMP ') found.xmp(textOf(data))
+    else if (type === 'C2PA') found.credentials(data)
   }
-  tags.unshift({ label: 'File size', value: `${bytes.length} bytes`, group: 'File' })
-  return { format: 'JPEG', tags, gps, stripKind: 'jpeg' }
+  if (end < bytes.length) found.extra(bytes.subarray(end))
+  return found.done('WebP', bytes.length, 'lossless')
 }
 
-function parsePng(bytes: Uint8Array): MetadataResult | null {
-  const sig = [137, 80, 78, 71, 13, 10, 26, 10]
-  if (sig.some((b, i) => bytes[i] !== b)) return null
-  const tags: ExifTag[] = []
-  let gps: GpsFix | null = null
-  let i = 8
-  const dv = viewOf(bytes)
-  while (i + 12 <= bytes.length) {
-    const len = dv.getUint32(i)
-    const type = ascii(bytes, i + 4, 4)
-    const data = bytes.subarray(i + 8, i + 8 + len)
-    if (type === 'IHDR') {
-      tags.push({ label: 'Width', value: String(dv.getUint32(i + 8)), group: 'Image' })
-      tags.push({ label: 'Height', value: String(dv.getUint32(i + 12)), group: 'Image' })
-    } else if (type === 'tEXt' || type === 'iTXt' || type === 'zTXt') {
-      const text = ascii(data, 0, Math.min(data.length, 200))
-      tags.push({ label: type, value: text.replace('\0', ' = '), group: 'Text' })
-    } else if (type === 'eXIf') {
-      const parsed = parseTiff(data, 0)
-      tags.push(...parsed.tags)
-      gps = parsed.gps
-    } else if (type === 'pHYs') {
-      const x = dv.getUint32(i + 8)
-      const y = dv.getUint32(i + 12)
-      tags.push({ label: 'Pixels per unit', value: `${x} × ${y}`, group: 'Image' })
-    } else if (type === 'tIME') {
-      tags.push({ label: 'Last modified', value: 'Present', group: 'Document' })
-    }
-    i += 12 + len
-  }
-  tags.unshift({ label: 'File size', value: `${bytes.length} bytes`, group: 'File' })
-  return { format: 'PNG', tags, gps, stripKind: 'png' }
+function readBoxed(format: string, bytes: Uint8Array, boxed: BoxedMetadata): Promise<MetadataResult> {
+  const found = new Findings()
+  for (const block of boxed.exif) found.exif(block)
+  for (const xmp of boxed.xmp) found.xmp(textOf(xmp))
+  if (boxed.unreadable) found.place(null, 'unknown')
+  for (const block of boxed.credentials) found.credentials(block)
+  if (boxed.extra) found.extra(boxed.extra)
+  const lossless = (format === 'JPEG XL' ? stripJxl : stripHeif)(bytes)
+  return found.done(format, bytes.length, lossless ? 'lossless' : 'reencode')
 }
 
-function parseWebp(bytes: Uint8Array): MetadataResult | null {
-  if (ascii(bytes, 0, 4) !== 'RIFF' || ascii(bytes, 8, 4) !== 'WEBP') return null
-  const tags: ExifTag[] = [{ label: 'File size', value: `${bytes.length} bytes`, group: 'File' }]
-  let gps: GpsFix | null = null
-  let i = 12
-  const dv = viewOf(bytes)
-  while (i + 8 <= bytes.length) {
-    const type = ascii(bytes, i, 4)
-    const size = dv.getUint32(i + 4, true)
-    const data = bytes.subarray(i + 8, i + 8 + size)
-    if (type === 'EXIF') {
-      const parsed = parseTiff(data, 0)
-      tags.push(...parsed.tags)
-      gps = parsed.gps
-    } else if (type === 'XMP ') {
-      tags.push({ label: 'XMP', value: 'Present', group: 'Document' })
-    }
-    i += 8 + size + (size % 2)
-  }
-  return { format: 'WebP', tags, gps, stripKind: 'reencode' }
+function isTiff(bytes: Uint8Array): boolean {
+  const head = ascii(bytes, 0, 2)
+  if (head !== 'II' && head !== 'MM') return false
+  return viewOf(bytes).getUint16(2, head === 'II') === 42
+}
+
+/** A short name for a format there is no reader for. */
+function formatName(file: Blob): string {
+  const fromType = file.type.replace(/^image\/(x-|vnd\.)?/, '').replace('svg+xml', 'svg')
+  const fromName = file instanceof File ? (/\.([a-z0-9]{1,5})$/i.exec(file.name)?.[1] ?? '') : ''
+  return (fromType || fromName).toUpperCase() || 'Unknown'
 }
 
 export async function readMetadata(file: Blob): Promise<MetadataResult> {
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const jpeg = parseJpeg(bytes)
-  if (jpeg) return jpeg
-  const png = parsePng(bytes)
-  if (png) return png
-  const webp = parseWebp(bytes)
-  if (webp) return webp
+  const kind = sniffPicture(bytes)
+  if (kind === 'image/png') return readPng(bytes)
+  if (kind === 'image/webp') return readWebp(bytes)
+  if (kind === 'image/jpeg') {
+    const found = new Findings()
+    const end = readJpegSegments(bytes, found)
+    if (end < bytes.length) found.extra(bytes.subarray(end))
+    return found.done('JPEG', bytes.length, 'lossless')
+  }
+  const heif = heifKind(bytes)
+  if (heif) return readBoxed(heif, bytes, readHeifMetadata(bytes))
+  const jxl = readJxlMetadata(bytes)
+  if (jxl) return readBoxed('JPEG XL', bytes, jxl)
+  if (bytes.length > 8 && isTiff(bytes)) {
+    const found = new Findings()
+    found.exif(bytes)
+    return found.done('TIFF', bytes.length, 'reencode')
+  }
   return {
-    format: file.type || 'Unknown',
+    format: formatName(file),
+    readable: false,
     tags: [{ label: 'File size', value: `${bytes.length} bytes`, group: 'File' }],
+    tagCount: 0,
     gps: null,
+    gpsState: 'unknown',
+    extraBytes: 0,
     stripKind: 'reencode',
+    notes: {},
+    credentials: null,
+    ai: null,
   }
 }
 
-function concatBytes(parts: Uint8Array[]): Uint8Array {
-  const total = parts.reduce((n, p) => n + p.length, 0)
-  const out = new Uint8Array(total)
-  let o = 0
-  for (const p of parts) {
-    out.set(p, o)
-    o += p.length
+/** 'signedPlace' is a location inside a signed history that was asked to stay. */
+export type StripFailure = 'undecodable' | 'leftover' | 'signedPlace'
+
+/** Carries a reason the page can put into the visitor's language. */
+export class StripError extends Error {
+  readonly reason: StripFailure
+
+  constructor(reason: StripFailure) {
+    super(
+      reason === 'undecodable'
+        ? 'BitKit could not open this picture, so it could not make a clean copy.'
+        : reason === 'signedPlace'
+          ? 'The Content Credentials hold a location, so they cannot stay in a clean copy.'
+          : 'Some hidden data could not be removed, so no copy was made.',
+    )
+    this.name = 'StripError'
+    this.reason = reason
   }
-  return out
 }
 
-export function stripJpeg(bytes: Uint8Array): Uint8Array {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) throw new Error('Not a JPEG.')
-  const parts: Uint8Array[] = [bytes.subarray(0, 2)]
-  let i = 2
-  while (i + 1 < bytes.length) {
-    if (bytes[i] !== 0xff) {
-      parts.push(bytes.subarray(i))
-      break
-    }
-    const marker = bytes[i + 1]
-    if (marker === 0xda) {
-      parts.push(bytes.subarray(i))
-      break
-    }
-    if (marker === 0xd9) {
-      parts.push(bytes.subarray(i, i + 2))
-      break
-    }
-    if (marker === 0x00 || marker === 0xff) {
-      parts.push(bytes.subarray(i, i + 2))
-      i += 2
-      continue
-    }
-    const len = (bytes[i + 2] << 8) | bytes[i + 3]
-    const skip = marker === 0xe1 || marker === 0xed || marker === 0xfe
-    if (!skip) parts.push(bytes.subarray(i, i + 2 + len))
-    i += 2 + len
-  }
-  return concatBytes(parts)
+export type StripResult = {
+  blob: Blob
+  method: 'lossless' | 'reencode'
+  /** The photo needs its rotation tag to open upright, so that one tag is still there. */
+  keptRotation: boolean
+  /** The notes that are still in the copy, because they were asked for. */
+  kept: PhotoNotes
+  /** The signed history is still there. */
+  keptCredentials: boolean
 }
 
-export function stripPng(bytes: Uint8Array): Uint8Array {
-  const drop = new Set(['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME'])
-  const chunks: Uint8Array[] = [bytes.subarray(0, 8)]
-  const dv = viewOf(bytes)
-  let i = 8
-  while (i + 12 <= bytes.length) {
-    const len = dv.getUint32(i)
-    const type = ascii(bytes, i + 4, 4)
-    const chunk = bytes.subarray(i, i + 12 + len)
-    if (!drop.has(type)) chunks.push(chunk)
-    i += 12 + len
-  }
-  return concatBytes(chunks)
-}
+const TYPES: Record<string, string> = { HEIC: 'image/heic', AVIF: 'image/avif', 'JPEG XL': 'image/jxl' }
 
-export async function stripMetadata(file: Blob): Promise<{ blob: Blob; method: 'lossless' | 'reencode' }> {
+/** A copy without metadata, apart from what `keep` names. The location always goes. */
+export async function stripMetadata(file: Blob, keep: Keep = {}): Promise<StripResult> {
   const bytes = new Uint8Array(await file.arrayBuffer())
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
-    return {
-      blob: new Blob([stripJpeg(bytes).slice().buffer as ArrayBuffer], { type: 'image/jpeg' }),
-      method: 'lossless',
-    }
+  const wanted = Object.values(keep).some(Boolean)
+  const kept = wanted ? keptNotes((await readMetadata(file)).notes, keep) : undefined
+  let clean: { bytes: Uint8Array; mime: string } | null = stripLossless(bytes, kept)
+  if (!clean) {
+    const boxed = heifKind(bytes)
+    const same = boxed ? stripHeif(bytes, kept) : stripJxl(bytes, kept)
+    if (same) clean = { bytes: same, mime: TYPES[boxed ?? 'JPEG XL'] }
   }
-  const sig = [137, 80, 78, 71, 13, 10, 26, 10]
-  if (sig.every((b, i) => bytes[i] === b)) {
-    return {
-      blob: new Blob([stripPng(bytes).slice().buffer as ArrayBuffer], { type: 'image/png' }),
-      method: 'lossless',
+  const asBlob = (data: Uint8Array, type: string) => new Blob([data.slice().buffer as ArrayBuffer], { type })
+  let blob: Blob
+  if (clean) blob = asBlob(clean.bytes, clean.mime)
+  else {
+    const { compressImage } = await import('./image/compress')
+    try {
+      blob = (await compressImage(file, { mime: 'image/png' })).blob
+    } catch {
+      throw new StripError('undecodable')
     }
+    if (kept) blob = asBlob(stripPng(new Uint8Array(await blob.arrayBuffer()), kept), 'image/png')
   }
-  const { compressImage } = await import('./image/compress')
-  const mime = file.type === 'image/webp' ? 'image/webp' : file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png'
-  const result = await compressImage(file, { mime })
-  return { blob: result.blob, method: 'reencode' }
+  // Read the copy back: a copy that still holds a location must never be called clean.
+  const after = await readMetadata(blob)
+  if (after.gpsState !== 'none' || after.extraBytes) {
+    throw new StripError(kept?.credentials && after.credentials ? 'signedPlace' : 'leftover')
+  }
+  return {
+    blob,
+    method: clean ? 'lossless' : 'reencode',
+    keptRotation: after.tags.some((tag) => tag.label === 'Orientation'),
+    kept: after.notes,
+    keptCredentials: !!after.credentials,
+  }
 }
 
 /** Convert GPS DMS arrays to decimal degrees. Exported for tests. */

@@ -68,3 +68,88 @@ export function spawnTile(grid: number[][], value: number, index: number): numbe
   const spot = open[index % open.length]
   return grid.map((row, y) => row.map((cell, x) => (x === spot.x && y === spot.y ? value : cell)))
 }
+
+/**
+ * Tiles with identities, so a view can animate each one sliding and merging.
+ * `kind` marks what happened on the last move: 'new' spawned, 'merged' the
+ * sum of two tiles, 'gone' a tile that slid into a merge and should fade out.
+ */
+export type Tile = { id: number; value: number; row: number; col: number; kind?: 'new' | 'merged' | 'gone' }
+
+export function tilesToGrid(tiles: Tile[], size = 4): number[][] {
+  const grid = Array.from({ length: size }, () => Array<number>(size).fill(0))
+  for (const tile of tiles) if (tile.kind !== 'gone') grid[tile.row][tile.col] = tile.value
+  return grid
+}
+
+export function gridToTiles(grid: number[][], startId = 1): Tile[] {
+  const tiles: Tile[] = []
+  let id = startId
+  grid.forEach((row, r) => row.forEach((value, c) => value && tiles.push({ id: id++, value, row: r, col: c })))
+  return tiles
+}
+
+/** Slide tiles toward `dir`. Equal tiles that meet merge once per move, as in `moveGrid`. */
+export function slideTiles(
+  tiles: Tile[],
+  dir: Dir,
+  startId: number,
+  size = 4,
+): { tiles: Tile[]; score: number; moved: boolean; nextId: number; best: number } {
+  const live = tiles.filter((tile) => tile.kind !== 'gone')
+  const horizontal = dir === 'left' || dir === 'right'
+  const forward = dir === 'left' || dir === 'up'
+  const out: Tile[] = []
+  let id = startId
+  let score = 0
+  let moved = false
+  let best = 0
+  for (let line = 0; line < size; line += 1) {
+    const row = live
+      .filter((tile) => (horizontal ? tile.row === line : tile.col === line))
+      .sort((a, b) => (horizontal ? a.col - b.col : a.row - b.row) * (forward ? 1 : -1))
+    let pos = -1
+    let last: { tile: Tile; mergeable: boolean } | null = null
+    for (const tile of row) {
+      const at = (p: number) => {
+        const slot = forward ? p : size - 1 - p
+        return horizontal ? { row: line, col: slot } : { row: slot, col: line }
+      }
+      if (last && last.mergeable && last.tile.value === tile.value) {
+        const spot = at(pos)
+        last.tile.kind = 'gone'
+        out.push({ ...tile, ...spot, kind: 'gone' })
+        const value = tile.value * 2
+        out.push({ id: id++, value, ...spot, kind: 'merged' })
+        score += value
+        best = Math.max(best, value)
+        last.mergeable = false
+        moved = true
+        continue
+      }
+      pos += 1
+      const spot = at(pos)
+      if (spot.row !== tile.row || spot.col !== tile.col) moved = true
+      const placed: Tile = { id: tile.id, value: tile.value, ...spot }
+      out.push(placed)
+      last = { tile: placed, mergeable: true }
+    }
+  }
+  return { tiles: out, score, moved, nextId: id, best }
+}
+
+/** Drop a 2 (or, one time in ten, a 4) on a random empty cell. */
+export function spawnTileAt(
+  tiles: Tile[],
+  rand: () => number,
+  id: number,
+  size = 4,
+): { tiles: Tile[]; spawned: boolean } {
+  const grid = tilesToGrid(tiles, size)
+  const open: { row: number; col: number }[] = []
+  grid.forEach((row, r) => row.forEach((cell, c) => cell === 0 && open.push({ row: r, col: c })))
+  if (!open.length) return { tiles, spawned: false }
+  const spot = open[Math.floor(rand() * open.length)]
+  const value = rand() < 0.9 ? 2 : 4
+  return { tiles: [...tiles, { id, value, ...spot, kind: 'new' }], spawned: true }
+}

@@ -181,6 +181,9 @@
   overflow: hidden;
 }
 
+.tpf-sheet pre > span {
+  display: block;
+}
 .tpf-sheet-meta {
   position: absolute;
   color: #6b7280;
@@ -668,5 +671,335 @@
   .pin-dl div {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
+  }
+}
+
+/* ---------- Watermark & page numbers (stp-) ---------- */
+
+.stp-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin-bottom: var(--space-4);
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.stp-inline {
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.stp-inline input[type='color'] {
+  width: 2.4rem;
+  height: 2rem;
+  padding: 0.15rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  cursor: pointer;
+}
+
+.stp-preview {
+  display: block;
+  width: 100%;
+  max-width: 11rem;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+.stp-remove {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: end;
+  margin-top: var(--space-4);
+}
+
+.stp-remove .field {
+  margin-bottom: 0;
+}
+
+/* ---------- PDF merge & split (pgs-) ---------- */
+
+.pgs-list {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.pgs-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0.45rem 0.5rem 0.45rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+}
+
+.pgs-index {
+  min-width: 1.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pgs-name {
+  overflow: hidden;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pgs-meta {
+  font-size: 0.82rem;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.pgs-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.pgs-thumb {
+  margin: var(--space-3) 0 0;
+}
+
+.pgs-thumb img {
+  display: block;
+  width: 100%;
+  max-width: 13rem;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+.pgs-thumb figcaption {
+  margin-top: var(--space-2);
+}
+
+.pgs-crop {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0 var(--space-2);
+}
+
+@media (max-width: 560px) {
+  .pgs-item {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .pgs-actions {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .pgs-crop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- PDF compare (cmp-) ---------- */
+
+.cmp-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--space-4);
+}
+
+.cmp-slot {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.cmp-slot .field-label {
+  margin: 0;
+}
+
+.cmp-name {
+  overflow: hidden;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmp-summary {
+  margin: 0;
+  font-weight: 600;
+}
+
+@media (max-width: 720px) {
+  .cmp-bar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- PDF form fill (frm-) ---------- */
+
+.frm-meta {
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.frm-meta strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.frm-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  align-items: start;
+  gap: 0 var(--space-4);
+}
+
+.frm-label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.frm-type {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.frm-flatten {
+  margin-bottom: var(--space-3);
+}
+
+.frm-note {
+  margin-top: var(--space-3);
+}
+
+/* ---------- PDF to Word & text (ptx-) ---------- */
+
+.ptx-checks {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.2rem 0 var(--space-4);
+}
+
+.ptx-meta {
+  margin: var(--space-4) 0 var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.ptx-html,
+.frm-flatten {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.ptx-html {
+  margin: var(--space-3) 0;
+  font-size: 0.88rem;
+}
+
+.code-area.ptx-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- PDF shrink (shr-) ---------- */
+
+.shr-file {
+  margin: 0 0 var(--space-3);
+}
+
+.shr-check {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  margin: var(--space-3) 0 var(--space-4);
+}
+
+.frm-fields .field > .row {
+  min-height: var(--control-h);
+}
+
+/* ---------- Document & data tools: segmented controls that fit ----------
+   Wrap a <Segmented> in .doc-seg when its options do not fit one row on a
+   phone. Options become an even grid (never a ragged last row of one pill),
+   and long labels wrap inside their cell. Tune per use with --seg-min. */
+
+.doc-seg .segmented {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--seg-min, 6.5rem)), 1fr));
+  justify-self: stretch;
+  width: 100%;
+}
+
+.doc-seg .segmented-option {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.2;
+  padding: 0.35rem 0.5rem;
+}
+
+.doc-seg-sm {
+  --seg-min: 5rem;
+}
+
+/* Page thumbnails in PDF to images and Word to image: two per row on a
+   phone, and the cards only toggle, so a swipe over them must scroll. */
+.doc-thumbs .thumb-card {
+  touch-action: manipulation;
+}
+
+@media (max-width: 560px) {
+  .doc-thumbs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+  }
+}
+
+/* PDF inspector: the six headline numbers sit two-up even inside a phone panel. */
+.pin-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, calc(50% - var(--space-3))), 1fr));
+}
+
+/* PDF viewer toolbar on a phone: pages and Present on the first row, zoom and
+   rotate on the second, the search field across the third. */
+@media (max-width: 600px) {
+  .pvw-present-btn {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .pvw-bar > .pvw-group:nth-of-type(2),
+  .pvw-bar > button[aria-label^='Rotate'] {
+    order: 2;
+  }
+
+  .pvw-search {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .pvw-bar .btn-sm,
+  .pvw-search input {
+    min-width: 40px;
+    min-height: 40px;
   }
 }

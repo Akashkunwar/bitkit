@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
+import { useI18n } from '../../lib/i18n'
 import { Download, Pipette } from 'lucide-react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { CopyImageButton } from '../../components/CopyImageButton'
 import { triggerDownload } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
 import { useHandoff } from '../../lib/useHandoff'
@@ -35,11 +38,14 @@ import {
   type Mode,
   type Screen,
 } from '../../lib/colorKey'
+import { useQueryMode } from '../../lib/useQueryMode'
 
 const PREVIEW_MAX = 1200
 
 type Source = { pixels: Pixels; scale: number; capped: boolean; fullWidth: number; fullHeight: number; name: string }
 type Zoom = 'fit' | '2' | '4'
+
+const MODE_IDS: Mode[] = ['white', 'solid', 'chroma', 'ink']
 
 const MODE_DEFAULTS: Record<Mode, { tolerance: number; softness: number; defringe: boolean }> = {
   white: { tolerance: 4, softness: 8, defringe: true },
@@ -56,20 +62,23 @@ function pickAt(pixels: Pixels, x: number, y: number): Rgb {
 }
 
 export default function ColorKeyTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [source, setSource] = useState<Source | null>(null)
   const [file, setFile] = useState<File | null>(null)
-  const [mode, setModeState] = useState<Mode>('white')
+  const [mode, setModeState] = useQueryMode(MODE_IDS, 'white')
   const [key, setKey] = useState<Rgb>({ r: 255, g: 255, b: 255 })
   const [screen, setScreen] = useState<Screen>('green')
-  const [tolerance, setTolerance] = useState(MODE_DEFAULTS.white.tolerance)
-  const [softness, setSoftness] = useState(MODE_DEFAULTS.white.softness)
+  // The address can open any of the four jobs, each with settings of its own.
+  const [tolerance, setTolerance] = useState(MODE_DEFAULTS[mode].tolerance)
+  const [softness, setSoftness] = useState(MODE_DEFAULTS[mode].softness)
   const [erode, setErode] = useState(0)
   const [feather, setFeather] = useState(0)
-  const [defringe, setDefringe] = useState(true)
+  const [defringe, setDefringe] = useState(MODE_DEFAULTS[mode].defringe)
   const [spill, setSpill] = useState(60)
   const [inkColor, setInkColor] = useState<InkColor>('keep')
   const [inkCustom, setInkCustom] = useState('#7a1f1f')
-  const [autoCrop, setAutoCrop] = useState(false)
+  const [autoCrop, setAutoCrop] = useState(mode === 'ink')
   const [cropPad, setCropPad] = useState(12)
   const [zoom, setZoom] = useState<Zoom>('fit')
   const [showOriginal, setShowOriginal] = useState(false)
@@ -82,7 +91,7 @@ export default function ColorKeyTool() {
   const take = (next: File | undefined) => {
     if (!next) return
     if (!next.type.startsWith('image/') && !/\.(heic|heif|avif)$/i.test(next.name)) {
-      setError('That file is not an image.')
+      setError(L('That file is not a picture.', 'यह फ़ाइल तस्वीर नहीं है।'))
       return
     }
     setFile(next)
@@ -111,7 +120,7 @@ export default function ColorKeyTool() {
         setKey(borderColor(pixels))
       })
       .catch((err: unknown) => {
-        if (live) setError(err instanceof Error ? err.message : 'Could not read this image.')
+        if (live) setError(err instanceof Error ? err.message : String(err))
       })
     return () => {
       live = false
@@ -171,7 +180,7 @@ export default function ColorKeyTool() {
         pixelsToCanvas(keyed, canvas)
         setOutput(null)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Could not key this image.')
+        setError(err instanceof Error ? err.message : String(err))
       }
     }, 70)
     return () => window.clearTimeout(timer)
@@ -199,26 +208,33 @@ export default function ColorKeyTool() {
   }
   const hasEyeDropper = typeof window !== 'undefined' && 'EyeDropper' in window
 
+  const keyFull = async (picture: File) => {
+    const decoded = await decodeToCanvas(picture)
+    await nextFrame()
+    let keyed = applyKey(canvasPixels(decoded.canvas), options, 1)
+    if (autoCrop) {
+      const box = alphaBounds(keyed)
+      if (!box)
+        throw new Error(
+          L('Nothing is left of the picture. Remove less of the colour.', 'तस्वीर में कुछ नहीं बचा। रंग कम हटाएँ।'),
+        )
+      keyed = cropPixels(keyed, padRect(box, cropPad, keyed.width, keyed.height))
+    }
+    await nextFrame()
+    return pixelsToBlob(keyed, 'image/png')
+  }
+
   const exportPng = async () => {
     if (!file) return
     setBusy(true)
     setError(null)
     try {
-      const decoded = await decodeToCanvas(file)
-      await nextFrame()
-      let keyed = applyKey(canvasPixels(decoded.canvas), options, 1)
-      if (autoCrop) {
-        const box = alphaBounds(keyed)
-        if (!box) throw new Error('Nothing is left after keying. Lower the tolerance.')
-        keyed = cropPixels(keyed, padRect(box, cropPad, keyed.width, keyed.height))
-      }
-      await nextFrame()
-      const blob = await pixelsToBlob(keyed, 'image/png')
+      const blob = await keyFull(file)
       const out = new File([blob], keyedName(file.name), { type: 'image/png' })
       setOutput(out)
       triggerDownload(out, out.name)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not export the PNG.')
+      setError(err instanceof Error ? err.message : L('Could not save the PNG.', 'PNG सेव नहीं हुई।'))
     } finally {
       setBusy(false)
     }
@@ -229,16 +245,19 @@ export default function ColorKeyTool() {
   const zoomWidth = source && zoom !== 'fit' ? source.pixels.width * Number(zoom) : undefined
 
   return (
-    <ToolLayout title="Color key" lede="Remove a white or solid background, a green screen, or lift a signature.">
-      <p className="hint">
-        Works on flat colours: white or plain backgrounds, a green or blue screen, a scanned signature. For photos with
-        busy backgrounds, use <Link to="/cutout">Background cutout</Link>.
-      </p>
+    <ToolLayout
+      title="Remove white or green background"
+      lede="Take out a white or plain colour, a green screen, or lift a signature off paper."
+    >
       {!source ? (
         <DropZone
+          sample={mode === 'chroma' ? 'green-screen' : mode === 'ink' ? 'receipt' : 'photo'}
           accept="image/*"
-          label="Drop a logo, product shot, screen capture, or signature scan."
-          hint="Keyed in this tab and saved as a transparent PNG."
+          label={L(
+            'Drop a logo, product shot, screen capture, or signature scan.',
+            'लोगो, प्रोडक्ट की फ़ोटो, स्क्रीनशॉट या हस्ताक्षर का स्कैन यहाँ छोड़ें।',
+          )}
+          hint={L('Saved as a transparent PNG.', 'पारदर्शी PNG में सेव होती है।')}
           onFiles={(files) => take(files[0])}
         />
       ) : (
@@ -253,12 +272,12 @@ export default function ColorKeyTool() {
               </div>
               <div className="toolbar-group">
                 <Segmented
-                  label="Zoom"
+                  label={L('Zoom', 'ज़ूम')}
                   hideLabel
                   value={zoom}
                   onChange={setZoom}
                   options={[
-                    { value: 'fit', label: 'Fit' },
+                    { value: 'fit', label: L('Fit', 'पूरी') },
                     { value: '2', label: '2×' },
                     { value: '4', label: '4×' },
                   ]}
@@ -269,7 +288,11 @@ export default function ColorKeyTool() {
               <canvas
                 ref={canvasRef}
                 role="img"
-                aria-label={showOriginal ? 'Original image' : 'Keyed result on a checkerboard'}
+                aria-label={
+                  showOriginal
+                    ? L('The photo as it was', 'असली तस्वीर')
+                    : L('The picture without its background', 'पृष्ठभूमि हटी हुई तस्वीर')
+                }
                 className={canPick && !autoCrop ? 'ck-pickable' : undefined}
                 style={zoomWidth ? { width: zoomWidth, maxWidth: 'none' } : undefined}
                 onClick={pick}
@@ -278,24 +301,33 @@ export default function ColorKeyTool() {
             <div className="row ck-meta">
               <label className="row">
                 <input type="checkbox" checked={showOriginal} onChange={(e) => setShowOriginal(e.target.checked)} />
-                Show original
+                {L('Show original', 'असली दिखाएँ')}
               </label>
-              {!showOriginal ? <span className="muted">{Math.round(cleared * 100)}% made transparent</span> : null}
+              {!showOriginal ? (
+                <span className="muted">
+                  {Math.round(cleared * 100)}% {L('made transparent', 'पारदर्शी हुआ')}
+                </span>
+              ) : null}
             </div>
             {canPick ? (
               <p className="hint">
                 {autoCrop
-                  ? 'Turn off auto-crop to click the preview and pick a colour.'
-                  : 'Click the preview to pick the colour to remove.'}
+                  ? L(
+                      'Turn off “Crop to what is left” to pick a colour.',
+                      'रंग चुनने के लिए “बचे हिस्से तक क्रॉप करें” बंद करें।',
+                    )
+                  : L('Press the colour to remove in the picture.', 'तस्वीर में वह रंग दबाएँ जिसे हटाना है।')}
               </p>
             ) : null}
-            {source.capped ? <p className="hint">{CAPPED_HINT}</p> : null}
+            {source.capped ? (
+              <p className="hint">{L(CAPPED_HINT, 'यह तस्वीर इस ब्राउज़र की सीमा से बड़ी थी, इसलिए छोटी की गई है।')}</p>
+            ) : null}
             <div className="ck-more">
               <DropZone
                 compact
                 accept="image/*"
-                label="Use another image"
-                buttonLabel="Choose"
+                label={L('Use another image', 'दूसरी तस्वीर लें')}
+                buttonLabel={L('Choose', 'चुनें')}
                 onFiles={(f) => take(f[0])}
               />
             </div>
@@ -303,12 +335,14 @@ export default function ColorKeyTool() {
 
           <aside className="panel">
             <label className="field">
-              <span>Remove</span>
+              <span>{L('What to remove', 'क्या हटाना है')}</span>
               <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
-                <option value="white">White background</option>
-                <option value="solid">Solid colour</option>
-                <option value="chroma">Green or blue screen</option>
-                <option value="ink">Signature or ink on paper</option>
+                <option value="white">{L('White background', 'सफ़ेद पृष्ठभूमि')}</option>
+                <option value="solid">{L('One colour', 'एक रंग')}</option>
+                <option value="chroma">{L('Green or blue screen', 'हरी या नीली स्क्रीन')}</option>
+                <option value="ink">
+                  {L('Paper, and keep the signature or ink', 'काग़ज़ (हस्ताक्षर या स्याही बचाएँ)')}
+                </option>
               </select>
             </label>
 
@@ -319,10 +353,13 @@ export default function ColorKeyTool() {
                   <strong>{rgbToHex(key)}</strong>
                   <p className="hint">
                     {mode === 'white'
-                      ? 'Taken from the border of the image.'
+                      ? L('Taken from the edge of the picture.', 'तस्वीर के किनारे से लिया गया।')
                       : mode === 'chroma'
-                        ? 'Taken from the border. Click the screen in the preview to repick.'
-                        : 'Click the preview, or set it here.'}
+                        ? L(
+                            'Taken from the edge. Press the screen in the picture to pick again.',
+                            'किनारे से लिया गया। फिर चुनने के लिए तस्वीर में स्क्रीन दबाएँ।',
+                          )
+                        : L('Press the picture, or set it here.', 'तस्वीर में दबाएँ, या यहाँ चुनें।')}
                   </p>
                 </div>
               </div>
@@ -330,13 +367,13 @@ export default function ColorKeyTool() {
             {mode === 'solid' ? (
               <div className="row ck-key-row">
                 <label className="field">
-                  <span>Key colour</span>
+                  <span>{L('Colour to remove', 'हटाने का रंग')}</span>
                   <input type="color" value={rgbToHex(key)} onChange={(e) => setKey(parseHex(e.target.value) ?? key)} />
                 </label>
                 {hasEyeDropper ? (
                   <button type="button" className="btn btn-sm" onClick={() => void pickWithEyedropper()}>
                     <Pipette size={15} aria-hidden="true" />
-                    Eyedropper
+                    {L('Pick from the screen', 'स्क्रीन से चुनें')}
                   </button>
                 ) : null}
               </div>
@@ -344,7 +381,7 @@ export default function ColorKeyTool() {
             {mode === 'chroma' ? (
               <>
                 <Segmented
-                  label="Screen"
+                  label={L('Screen', 'स्क्रीन')}
                   value={screen}
                   onChange={(next) => {
                     setScreen(next)
@@ -352,12 +389,12 @@ export default function ColorKeyTool() {
                   }}
                   block
                   options={[
-                    { value: 'green', label: 'Green' },
-                    { value: 'blue', label: 'Blue' },
+                    { value: 'green', label: L('Green', 'हरी') },
+                    { value: 'blue', label: L('Blue', 'नीली') },
                   ]}
                 />
                 <NumberSlider
-                  label="Spill suppression"
+                  label={L('Remove the green or blue glow', 'बचे हुए हरे या नीले रंग को घटाएँ')}
                   value={spill}
                   min={0}
                   max={100}
@@ -369,46 +406,93 @@ export default function ColorKeyTool() {
 
             {colorMode ? (
               <>
-                <NumberSlider label="Tolerance" value={tolerance} min={0} max={60} step={0.5} onChange={setTolerance} />
-                <NumberSlider label="Softness" value={softness} min={0} max={40} step={0.5} onChange={setSoftness} />
+                <NumberSlider
+                  label={L('How much to remove', 'कितने मिलते-जुलते रंग हटें')}
+                  value={tolerance}
+                  min={0}
+                  max={60}
+                  step={0.5}
+                  onChange={setTolerance}
+                />
+                <NumberSlider
+                  label={L('Soft edges', 'नरम किनारे')}
+                  value={softness}
+                  min={0}
+                  max={40}
+                  step={0.5}
+                  onChange={setSoftness}
+                />
               </>
             ) : (
               <>
-                <NumberSlider label="Ink threshold" value={tolerance} min={20} max={250} onChange={setTolerance} />
-                <NumberSlider label="Edge softness" value={softness} min={1} max={120} onChange={setSoftness} />
+                <NumberSlider
+                  label={L('Keep fainter ink', 'हल्की स्याही भी रखें')}
+                  value={tolerance}
+                  min={20}
+                  max={250}
+                  onChange={setTolerance}
+                />
+                <NumberSlider
+                  label={L('Soft edges', 'नरम किनारे')}
+                  value={softness}
+                  min={1}
+                  max={120}
+                  onChange={setSoftness}
+                />
                 <Segmented
-                  label="Ink colour"
+                  label={L('Ink colour', 'स्याही का रंग')}
                   value={inkColor}
                   onChange={setInkColor}
                   block
                   options={[
-                    { value: 'keep', label: 'Keep' },
-                    { value: 'black', label: 'Black' },
-                    { value: 'blue', label: 'Blue' },
-                    { value: 'custom', label: 'Custom' },
+                    { value: 'keep', label: L('Keep', 'जैसी है') },
+                    { value: 'black', label: L('Black', 'काली') },
+                    { value: 'blue', label: L('Blue', 'नीली') },
+                    { value: 'custom', label: L('Custom', 'अपनी') },
                   ]}
                 />
                 {inkColor === 'custom' ? (
                   <label className="field">
-                    <span>Custom ink</span>
+                    <span>{L('Your ink colour', 'आपकी स्याही का रंग')}</span>
                     <input type="color" value={inkCustom} onChange={(e) => setInkCustom(e.target.value)} />
                   </label>
                 ) : null}
               </>
             )}
 
-            <NumberSlider label="Erode edge" value={erode} min={0} max={3} suffix="px" onChange={setErode} />
-            <NumberSlider label="Feather" value={feather} min={0} max={4} suffix="px" onChange={setFeather} />
+            <NumberSlider
+              label={L('Trim the edge', 'किनारा छाँटें')}
+              value={erode}
+              min={0}
+              max={3}
+              suffix="px"
+              onChange={setErode}
+            />
+            <NumberSlider
+              label={L('Blur the edge', 'किनारा धुँधला करें')}
+              value={feather}
+              min={0}
+              max={4}
+              suffix="px"
+              onChange={setFeather}
+            />
             <label className="row ck-check">
               <input type="checkbox" checked={defringe} onChange={(e) => setDefringe(e.target.checked)} />
-              Defringe (remove the key colour from soft edges)
+              {L('Clean the old colour off soft edges', 'नरम किनारों से पुराना रंग साफ़ करें')}
             </label>
             <label className="row ck-check">
               <input type="checkbox" checked={autoCrop} onChange={(e) => setAutoCrop(e.target.checked)} />
-              Auto-crop to what is left
+              {L('Crop to what is left', 'बचे हिस्से तक क्रॉप करें')}
             </label>
             {autoCrop ? (
-              <NumberSlider label="Crop padding" value={cropPad} min={0} max={80} suffix="px" onChange={setCropPad} />
+              <NumberSlider
+                label={L('Space around it', 'चारों ओर की जगह')}
+                value={cropPad}
+                min={0}
+                max={80}
+                suffix="px"
+                onChange={setCropPad}
+              />
             ) : null}
 
             <button
@@ -418,27 +502,30 @@ export default function ColorKeyTool() {
               onClick={() => void exportPng()}
             >
               <Download size={16} aria-hidden="true" />
-              {busy ? 'Keying full size…' : 'Download transparent PNG'}
+              {busy
+                ? L('Making the full picture…', 'पूरी तस्वीर बन रही है…')
+                : L('Download transparent PNG', 'पारदर्शी PNG डाउनलोड करें')}
             </button>
-            {error ? (
-              <p className="status-bad" role="alert">
-                {error}
-              </p>
-            ) : null}
+            <CopyImageButton className="btn btn-block" disabled={busy} image={file ? () => keyFull(file) : null} />
+            {error ? <ErrorText>{error}</ErrorText> : null}
             {output ? (
               <p className="hint">
                 {output.name} · {formatBytes(output.size)}
               </p>
             ) : null}
-            <SendTo from="colorkey" files={output ? [output] : file ? [file] : []} />
+            <SendTo from="colorkey" share={!!output} files={output ? [output] : file ? [file] : []} />
           </aside>
         </div>
       )}
-      {!source && error ? (
-        <p className="status-bad" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {!source && error ? <ErrorText>{error}</ErrorText> : null}
+      <p className="hint">
+        {L(
+          'Works on flat colours: white or plain backgrounds, a green or blue screen, a scanned signature. For photos with busy backgrounds, use ',
+          'यह एक जैसे रंग पर काम करता है: सफ़ेद या सादी पृष्ठभूमि, हरी या नीली स्क्रीन, स्कैन किए हस्ताक्षर। भरी-भरी पृष्ठभूमि वाली फ़ोटो के लिए यह खोलें: ',
+        )}
+        <Link to="/cutout">{L('Remove background', 'पृष्ठभूमि हटाएँ')}</Link>
+        {L('.', '')}
+      </p>
     </ToolLayout>
   )
 }

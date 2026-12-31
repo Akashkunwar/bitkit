@@ -100,7 +100,7 @@
 }
 
 .pal-contrast {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
@@ -152,6 +152,35 @@
 }
 
 /* ---------- SVG optimizer ---------- */
+
+.svo-check {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.svo-check input {
+  flex: none;
+  margin-top: 0.1rem;
+}
+
+.stat-grid.svo-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.svo-stats .stat {
+  padding-inline: 0.7rem;
+}
+
+.svo-stats .stat-value {
+  font-size: 1.1rem;
+  white-space: nowrap;
+}
+
+.code-area.svo-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
 
 .svo-compare {
   display: grid;
@@ -261,7 +290,7 @@
 }
 
 .fv-size {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -314,7 +343,7 @@
 
 .fv-glyph-code {
   font-family: var(--font-mono);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   color: var(--muted);
 }
 
@@ -436,4 +465,209 @@
   display: grid;
   gap: var(--space-1);
   max-width: 16rem;
+}
+
+/* ---------- Ink colors ---------- */
+
+.ink-hex-row {
+  display: flex;
+  gap: var(--space-2);
+  align-items: stretch;
+}
+
+.ink-picker {
+  flex: none;
+  width: var(--control-h);
+  height: var(--control-h);
+  padding: 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  cursor: pointer;
+}
+
+.ink-swatch {
+  height: 4.5rem;
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.ink-values {
+  display: grid;
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.ink-value {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.35rem 0.35rem 0.35rem 0.85rem;
+}
+
+.ink-value + .ink-value {
+  border-top: 1px solid var(--line);
+}
+
+.ink-value code {
+  overflow-wrap: anywhere;
+  background: none;
+  padding: 0;
+  font-size: 0.88rem;
+}
+
+.ink-channels {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+/* Shadows need a light canvas to read in every theme; the preview is content, not chrome. */
+.css-stage[data-kind='shadow'],
+.css-stage[data-kind='native'],
+.css-stage[data-kind='radius'] {
+  min-height: 360px;
+  background: #f4f2ee;
+}
+
+.css-stage[data-kind='shadow'] .css-card,
+.css-stage[data-kind='native'] .css-card,
+.css-stage[data-kind='radius'] .css-card {
+  background: #ffffff;
+  border-color: rgb(0 0 0 / 0.06);
+}
+
+.css-stage[data-kind='radius'] .css-card {
+  background: #1f6f50;
+  border: 0;
+}
+
+.css-check-row {
+  margin-bottom: var(--space-4);
+}
+
+.css-output {
+  margin-top: var(--space-2);
+}
+
+/* ---------- SVG shapes ---------- */
+
+.shapes-code textarea {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+/* ---------- Font pairs ---------- */
+
+.pairs-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.pairs-option {
+  display: grid;
+  gap: 0.2rem;
+  justify-items: start;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms;
+}
+
+.pairs-option:hover {
+  border-color: color-mix(in srgb, var(--ink) 22%, var(--line-strong));
+}
+
+.pairs-option[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pairs-sample {
+  font-size: 1.5rem;
+  line-height: 1.1;
+}
+
+.pairs-name {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pairs-preview h2 {
+  margin: 0 0 var(--space-3);
+  font-size: clamp(1.9rem, 3.2vw, 2.6rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.pairs-preview p {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.pairs-stacks {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.3rem 0.8rem;
+  margin: var(--space-5) 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+  font-size: 0.8rem;
+}
+
+.pairs-stacks dt {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.pairs-stacks dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Craft patterns ---------- */
+
+.craft-body > .stack > .stack:has(> .preview-frame) {
+  order: -1;
+}
+
+.craft-body .stack > .btn {
+  justify-self: start;
+}
+
+.craft-coords {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .craft-coords {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.craft-coords > pre {
+  margin: 0;
+}
+
+/* Two colour swatches stay side by side even on a phone. */
+.grid-2.ph-colors {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 0;
 }

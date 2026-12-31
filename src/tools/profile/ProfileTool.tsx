@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
+import { ErrorText } from '../../components/ErrorText'
+import { JobProgress } from '../../components/JobProgress'
+import { announce } from '../../lib/announce'
+import { useI18n } from '../../lib/i18n'
 import { downloadNamed } from '../../lib/download'
 import { formatQuantity } from '../../lib/formula'
 import { useHandoff } from '../../lib/useHandoff'
@@ -15,6 +19,8 @@ import {
   type ColumnProfile,
   type Profile,
 } from '../../lib/profile'
+import { useDraft } from '../../lib/drafts'
+import { showNumber } from '../../lib/numberStyle'
 
 const SAMPLE = `order_id,customer,email,amount,paid,placed_on,city
 1001,Asha Shah,asha@example.com,1250.00,yes,2024-03-04,Mumbai
@@ -32,8 +38,13 @@ type Source = { name: string; table: Table; bytes: number | null }
 
 const pct = (value: number) => `${value.toFixed(value < 10 && value > 0 ? 1 : 0)}%`
 
+const SAMPLE_NAME = 'sample.csv'
+
 export default function ProfileTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [text, setText] = useState(SAMPLE)
+  useDraft('profile', text, setText)
   const [source, setSource] = useState<Source | null>(null)
   const [sheets, setSheets] = useState<{ name: string; table: Table }[] | null>(null)
   const [sheet, setSheet] = useState('')
@@ -68,6 +79,15 @@ export default function ProfileTool() {
     setProgress(null)
   }, [])
 
+  // After the progress bar has gone, or its last step would be heard instead.
+  useEffect(() => {
+    if (!profile || !source || source.name === SAMPLE_NAME) return
+    const rows = source.table.rows.length
+    announce(L(`Profiled ${rows} rows.`, `${rows} पंक्तियों की जाँच पूरी हुई।`))
+    // Said once for each table, not again in another language.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile])
+
   const fromText = useCallback(
     async (raw: string, name: string, bytes: number | null) => {
       setProgress(0)
@@ -80,7 +100,7 @@ export default function ProfileTool() {
   )
 
   useEffect(() => {
-    void fromText(SAMPLE, 'sample.csv', null)
+    void fromText(SAMPLE, SAMPLE_NAME, null)
     return () => {
       run.current += 1
     }
@@ -91,6 +111,8 @@ export default function ProfileTool() {
       setText(payload.text)
       setSheets(null)
       void fromText(payload.text, 'pasted.csv', null)
+    } else if (payload.files?.length) {
+      void load(payload.files)
     }
   })
 
@@ -178,36 +200,20 @@ export default function ProfileTool() {
         </label>
       ) : null}
 
-      {error ? (
-        <p className="status-bad" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
 
-      {progress != null ? (
-        <div className="prf-progress" aria-live="polite">
-          <p className="hint">Profiling… {Math.round(progress * 100)}%</p>
-          <div
-            className="progress"
-            role="progressbar"
-            aria-label="Profiling progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress * 100)}
-          >
-            <span style={{ width: `${progress * 100}%` }} />
-          </div>
-        </div>
+      {progress != null && source && source.name !== SAMPLE_NAME ? (
+        <JobProgress label={L('Profiling the table', 'टेबल की जाँच चल रही है')} value={progress} />
       ) : null}
 
       {profile && source ? (
         <>
           <h2 className="prf-heading">{source.name}</h2>
           <div className="stat-grid">
-            <Stat label="Rows" value={profile.rows.toLocaleString('en-US')} />
-            <Stat label="Columns" value={profile.columns.toLocaleString('en-US')} />
-            <Stat label="Duplicate rows" value={profile.duplicateRows.toLocaleString('en-US')} />
-            <Stat label="Empty rows" value={profile.emptyRows.toLocaleString('en-US')} />
+            <Stat label="Rows" value={showNumber(profile.rows)} />
+            <Stat label="Columns" value={showNumber(profile.columns)} />
+            <Stat label="Duplicate rows" value={showNumber(profile.duplicateRows)} />
+            <Stat label="Empty rows" value={showNumber(profile.emptyRows)} />
             <Stat label={source.bytes == null ? 'Size (approx.)' : 'File size'} value={formatBytes(size)} />
           </div>
           <div className="row prf-actions">
@@ -245,9 +251,9 @@ function Stat({ label, value }: { label: string; value: string }) {
 function ColumnCard({ col, rows }: { col: ColumnProfile; rows: number }) {
   const n = col.numeric
   const lines: [string, string][] = [
-    ['Filled', col.nonEmpty.toLocaleString('en-US')],
-    ['Missing', `${col.missing.toLocaleString('en-US')} (${pct(col.missingPct)})`],
-    ['Unique', `${col.unique.toLocaleString('en-US')}${col.uniqueCapped ? '+' : ''}`],
+    ['Filled', showNumber(col.nonEmpty)],
+    ['Missing', `${showNumber(col.missing)} (${pct(col.missingPct)})`],
+    ['Unique', `${showNumber(col.unique)}${col.uniqueCapped ? '+' : ''}`],
   ]
   if (n) {
     lines.push(
@@ -257,7 +263,7 @@ function ColumnCard({ col, rows }: { col: ColumnProfile; rows: number }) {
       ['Median', formatQuantity(n.median)],
       ['Std dev', n.stdev == null ? '—' : formatQuantity(n.stdev)],
       ['Q1 / Q3', `${formatQuantity(n.q1)} / ${formatQuantity(n.q3)}`],
-      ['Outliers', n.outliers.toLocaleString('en-US')],
+      ['Outliers', showNumber(n.outliers)],
     )
   }
   if (col.dates) lines.push(['From', col.dates.min], ['To', col.dates.max])
@@ -294,7 +300,7 @@ function ColumnCard({ col, rows }: { col: ColumnProfile; rows: number }) {
         <p className="hint prf-note">
           {Object.entries(col.kinds)
             .sort((a, b) => b[1] - a[1])
-            .map(([kind, count]) => `${kind} ${count.toLocaleString('en-US')}`)
+            .map(([kind, count]) => `${kind} ${showNumber(count)}`)
             .join(' · ')}
         </p>
       ) : null}
@@ -308,7 +314,7 @@ function ColumnCard({ col, rows }: { col: ColumnProfile; rows: number }) {
                 <span className="prf-top-value" title={item.value}>
                   {item.value}
                 </span>
-                <span className="prf-top-count">{item.count.toLocaleString('en-US')}</span>
+                <span className="prf-top-count">{showNumber(item.count)}</span>
               </li>
             ))}
           </ol>

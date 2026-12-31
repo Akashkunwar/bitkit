@@ -1,0 +1,128 @@
+.qr-designs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr));
+  gap: 0.45rem;
+}
+
+.qr-design {
+  display: grid;
+  gap: 0.35rem;
+  justify-items: center;
+  align-content: start;
+  padding: 0.5rem 0.25rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+
+.qr-design[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.qr-design img {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 4px;
+}
+
+.qr-switch {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 0.75rem;
+}
+
+.qr-payload {
+  text-align: center;
+}
+
+.qr-facts {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.75rem 0;
+}
+
+.qr-facts > div {
+  display: grid;
+  grid-template-columns: minmax(6rem, auto) 1fr;
+  gap: 0.75rem;
+}
+
+.qr-facts dt {
+  color: var(--muted);
+}
+
+.qr-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.qr-many-options {
+  margin-top: 1rem;
+}
+
+.qr-many {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
+  gap: 0.75rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qr-many li {
+  display: grid;
+  gap: 0.35rem;
+  align-content: start;
+  min-width: 0;
+}
+
+.qr-many img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.qr-many img[data-clear] {
+  background: var(--bg-mute);
+}
+
+.qr-many span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.qr-print {
+  margin-block: 0.85rem;
+}
+
+.qr-save {
+  margin-bottom: 0.85rem;
+}
+
+/* Four short choices stay on one line, also on a small phone. */
+.qr-level .segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.qr-level .segmented > * {
+  padding-inline: 0.25rem;
+}
+
+.qr-print details[open] > summary {
+  margin-bottom: 0.6rem;
+}

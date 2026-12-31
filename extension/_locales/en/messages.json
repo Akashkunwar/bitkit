@@ -1,0 +1,138 @@
+{
+  "name": {
+    "message": "Send to BitKit"
+  },
+  "description": {
+    "message": "Send text, a picture, a link or a PDF from a page to BitKit, and find any of its tools."
+  },
+  "actionTitle": {
+    "message": "BitKit: find a tool"
+  },
+  "menuText": {
+    "message": "Send this text to BitKit"
+  },
+  "menuImage": {
+    "message": "Send this picture to BitKit"
+  },
+  "menuPdf": {
+    "message": "Open this PDF in BitKit"
+  },
+  "menuQrLink": {
+    "message": "Make a QR code of this link"
+  },
+  "menuQrPage": {
+    "message": "Make a QR code of this page"
+  },
+  "searchLabel": {
+    "message": "Find a tool"
+  },
+  "searchHint": {
+    "message": "Merge PDF, compress image…"
+  },
+  "searchNone": {
+    "message": "No tool matches. Try another word."
+  },
+  "openBitkit": {
+    "message": "Open BitKit"
+  },
+  "popupTip": {
+    "message": "Right-click text, a picture or a link on any page to send it to BitKit."
+  },
+  "askTitleImage": {
+    "message": "May the extension read this picture?"
+  },
+  "askTitlePdf": {
+    "message": "May the extension read this PDF?"
+  },
+  "askText": {
+    "message": "The file is kept on another site. Your browser needs your OK before the extension can fetch it from there:"
+  },
+  "askOnlyThis": {
+    "message": "The extension reads this one file and nothing else on that site."
+  },
+  "askKeep": {
+    "message": "Do not ask again for this site"
+  },
+  "askAllow": {
+    "message": "Allow and continue"
+  },
+  "askClose": {
+    "message": "Close"
+  },
+  "askRefused": {
+    "message": "Nothing was fetched. You can also save the file yourself and drop it into BitKit."
+  },
+  "askWorking": {
+    "message": "Fetching the file…"
+  },
+  "failTitleImage": {
+    "message": "That picture could not be fetched"
+  },
+  "failTitlePdf": {
+    "message": "That PDF could not be fetched"
+  },
+  "failText": {
+    "message": "The site did not give it to the extension. Save the file from the page, then drop it into BitKit."
+  },
+  "failLarge": {
+    "message": "It is over 200 MB, which is too large to pass on. Save it, then drop it into BitKit."
+  },
+  "failNotPdf": {
+    "message": "That address did not give a PDF. You may need to sign in to the site and open it there first."
+  },
+  "failNotImage": {
+    "message": "That address did not give a picture. Save the picture from the page, then drop it into BitKit."
+  },
+  "optionsTitle": {
+    "message": "Settings"
+  },
+  "optionsText": {
+    "message": "Change this only if you run your own copy of BitKit at another address."
+  },
+  "optionsAddress": {
+    "message": "BitKit address"
+  },
+  "optionsSave": {
+    "message": "Save"
+  },
+  "optionsReset": {
+    "message": "Use the usual address"
+  },
+  "optionsSaved": {
+    "message": "Saved."
+  },
+  "optionsBad": {
+    "message": "Enter a full address, such as https://bitkit.pages.dev."
+  },
+  "optionsRefused": {
+    "message": "Not saved. Without your OK the extension cannot hand anything to that address."
+  },
+  "optionsNote": {
+    "message": "The address is kept on this computer. The extension has no account, no server and no tracking."
+  },
+  "optionsSites": {
+    "message": "Sites it may read"
+  },
+  "optionsSitesText": {
+    "message": "You allowed these when sending a file from them. Press one to take the permission back."
+  },
+  "omniboxNone": {
+    "message": "No tool matches. Press Enter to open BitKit."
+  },
+  "omniboxOpen": {
+    "message": "Open $TOOL$ in BitKit",
+    "placeholders": {
+      "tool": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsForget": {
+    "message": "Stop reading $TOOL$",
+    "placeholders": {
+      "tool": {
+        "content": "$1"
+      }
+    }
+  }
+}

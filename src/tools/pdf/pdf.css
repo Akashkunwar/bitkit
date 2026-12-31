@@ -1,0 +1,854 @@
+.pdf-text-wrap {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  justify-items: start;
+  gap: 0.35rem;
+  /* Beside the button lies the page, not the box. */
+  pointer-events: none;
+}
+
+.pdf-text-wrap > * {
+  pointer-events: auto;
+}
+
+/* What is typed starts where the finished text will, also in scripts that run from the right. */
+.pdf-text-input {
+  --pdf-text-smallest: 0px;
+  margin-left: calc(-0.25rem - 1px);
+  text-align: left;
+  /* It lies on a page, and pages are white in every theme. */
+  background: rgb(255 255 255 / 0.9);
+}
+
+.pdf-text-input::placeholder {
+  color: #5d6462;
+}
+
+.pdf-text-input[data-light] {
+  background: rgb(38 44 43 / 0.9);
+}
+
+.pdf-text-input[data-light]::placeholder {
+  color: #c3cac8;
+}
+
+.pdf-file-name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  margin: 0 0 var(--space-3);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.pdf-file-name .muted {
+  font-weight: 400;
+}
+
+/* ---------- layout ---------- */
+
+/* The tool settings change height all the time. Without this the browser would scroll the page to make up for it. */
+.pdf-workspace-wrap {
+  overflow-anchor: none;
+}
+
+.pdf-workspace {
+  grid-template-columns: 9.5rem minmax(0, 1fr) 17rem;
+}
+
+.pdf-unlock {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.pdf-unlock p {
+  margin: 0;
+}
+
+.pdf-unlock .field {
+  width: min(100%, 20rem);
+}
+
+/* ---------- page strip ---------- */
+
+.pdf-thumb-page {
+  position: relative;
+  display: block;
+  max-width: 100%;
+  background: #fff;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.pdf-thumb-page canvas,
+.pdf-thumb-page svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.pdf-thumb-count {
+  display: inline-block;
+  min-width: 1.2rem;
+  margin-left: 0.3rem;
+  padding: 0 0.3rem;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.pdf-page-actions {
+  margin-top: var(--space-3);
+  gap: 0.25rem;
+}
+
+.pdf-page-actions [data-hot='true'] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--bg));
+}
+
+.pdf-thumb {
+  -webkit-touch-callout: none;
+}
+
+.pdf-place {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.pdf-place select {
+  width: auto;
+  min-width: 4rem;
+}
+
+.pdf-add-pages {
+  width: 100%;
+  margin-top: var(--space-2);
+}
+
+.pdf-drag-hint {
+  margin: var(--space-2) 0 0;
+}
+
+.pdf-carried {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  width: 74px;
+  /* Above the finger, or it would hide the page. */
+  margin: -96px 0 0 -37px;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 0.75rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.pdf-carried canvas {
+  display: block;
+  width: 100%;
+  max-height: 84px;
+  object-fit: contain;
+  background: #fff;
+}
+
+.pdf-carried[data-bin] {
+  opacity: 0.6;
+}
+
+/* ---------- the page ---------- */
+
+/* The page stays in sight next to a long list of settings. */
+.pdf-stage-wrap {
+  position: sticky;
+  top: calc(var(--header-h) + 0.5rem);
+  overflow: visible;
+  min-width: 0;
+}
+
+.pdf-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.75rem;
+  margin-bottom: var(--space-2);
+}
+
+.pdf-bar-group {
+  display: flex;
+  align-items: center;
+}
+
+.pdf-page-number,
+.pdf-zoom {
+  min-width: 3.4rem;
+  padding-inline: 0.2rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pdf-note {
+  position: relative;
+  z-index: 3;
+  height: 0;
+  pointer-events: none;
+}
+
+.pdf-note p {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  width: max-content;
+  max-width: 92%;
+  margin: 0;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 0.85rem;
+  transform: translateX(-50%);
+}
+
+.pdf-view {
+  max-height: max(12rem, calc(100dvh - var(--header-h) - 6.5rem));
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+  /* Fingers scroll the page; two of them zoom it, which the tool does itself. */
+  touch-action: pan-x pan-y;
+}
+
+.pdf-stage {
+  display: block;
+  margin: 0 auto;
+  background: #fff;
+}
+
+.pdf-stage canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-overlay {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pdf-overlay[data-tool='select'],
+.pdf-overlay[data-tool='edit'],
+.pdf-overlay[data-tool='text'],
+.pdf-overlay[data-tool='sign'],
+.pdf-overlay[data-tool='image'],
+.pdf-overlay[data-tool='note'] {
+  touch-action: pan-x pan-y;
+}
+
+.pdf-overlay[data-tool='text'] {
+  cursor: text;
+}
+
+.pdf-overlay[data-tool='note'] {
+  cursor: copy;
+}
+
+.pdf-overlay:is(
+  [data-tool='redact'],
+  [data-tool='underline'],
+  [data-tool='strike'],
+  [data-tool='line'],
+  [data-tool='arrow'],
+  [data-tool='box'],
+  [data-tool='oval'],
+  [data-tool='link']
+) {
+  cursor: crosshair;
+}
+
+.pdf-overlay[data-tool='select'] .ann {
+  cursor: move;
+}
+
+.pdf-overlay .ann:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Marks are drawn on white paper, so these colours do not follow the theme. */
+.pdf-word {
+  fill: rgb(20 110 200 / 0.07);
+  stroke: rgb(20 110 200 / 0.45);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+  cursor: text;
+}
+
+.pdf-word:hover,
+.pdf-word:focus-visible {
+  fill: rgb(20 110 200 / 0.2);
+  stroke: rgb(20 110 200);
+  outline: none;
+}
+
+.pdf-word:focus-visible {
+  stroke-width: 3px;
+}
+
+.pdf-word[data-changed] {
+  stroke: rgb(20 130 70);
+  stroke-width: 2px;
+}
+
+.pdf-word[data-tight] {
+  stroke: rgb(200 90 0);
+}
+
+.pdf-word[data-fixed] {
+  fill: transparent;
+  stroke: rgb(110 110 110 / 0.4);
+  stroke-dasharray: 3 3;
+  cursor: not-allowed;
+}
+
+.pdf-frame {
+  position: absolute;
+  min-width: 2px;
+  min-height: 2px;
+  outline: 1.5px dashed rgb(20 110 200);
+  outline-offset: 3px;
+  cursor: move;
+  touch-action: none;
+}
+
+.pdf-frame[data-bare] {
+  outline-color: transparent;
+}
+
+.pdf-frame:focus-visible {
+  outline: 2.5px solid rgb(20 110 200);
+}
+
+/* A mark can be thinner than a finger. */
+.pdf-frame::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
+}
+
+.pdf-handle {
+  --reach: 26px;
+  position: absolute;
+  width: var(--reach);
+  height: var(--reach);
+  margin: calc(var(--reach) / -2) 0 0 calc(var(--reach) / -2);
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+}
+
+.pdf-handle::before {
+  content: '';
+  position: absolute;
+  inset: calc(50% - 6px);
+  border: 2px solid rgb(20 110 200);
+  border-radius: 2px;
+  background: #fff;
+}
+
+.pdf-handle[data-round]::before {
+  border-radius: 50%;
+}
+
+.pdf-handle:focus-visible {
+  outline: none;
+}
+
+.pdf-handle:focus-visible::before {
+  background: rgb(20 110 200);
+}
+
+.pdf-handle[data-corner='nw'],
+.pdf-handle[data-corner='se'] {
+  cursor: nwse-resize;
+}
+
+.pdf-handle[data-corner='ne'],
+.pdf-handle[data-corner='sw'] {
+  cursor: nesw-resize;
+}
+
+.pdf-text-wrap .pdf-text-input {
+  position: static;
+}
+
+.pdf-text-input {
+  line-height: 1.25;
+  padding: 0 0.25rem;
+  overflow: hidden;
+  resize: none;
+  white-space: pre;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- tools ---------- */
+
+.pdf-tools .segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  width: 100%;
+  gap: 0.2rem;
+}
+
+.pdf-tools .segmented-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  min-height: 3.2rem;
+  padding: 0.3rem 0.1rem;
+  font-size: 0.75rem;
+  line-height: 1.15;
+  white-space: normal;
+}
+
+.pdf-dock-fold {
+  display: none;
+}
+
+.pdf-options {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+.pdf-options > *,
+.pdf-tools .field,
+.pdf-options .field,
+.pdf-sign > *,
+.pdf-find > * {
+  margin: 0;
+  min-width: 0;
+}
+
+.pdf-options input[type='range'] {
+  width: 100%;
+}
+
+.pdf-colour {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.pdf-colour input {
+  width: 3.4rem;
+  height: 2.75rem;
+  padding: 0.15rem;
+}
+
+.pdf-mark-fields,
+.pdf-sign,
+.pdf-find,
+.pdf-find form,
+.pdf-fill {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.pdf-link-goal {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pdf-mark-fields > .field-label {
+  overflow-wrap: anywhere;
+}
+
+.pdf-sign .field + .btn {
+  margin-top: var(--space-2);
+}
+
+.pdf-sign .segmented {
+  grid-template-columns: repeat(3, auto);
+}
+
+.pdf-sign .segmented-option {
+  padding-inline: 0.2rem;
+}
+
+/* The panel is too narrow for three columns. */
+.pdf-options .dropzone-compact {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.pdf-options .dropzone-compact .dropzone-actions {
+  grid-column: 1 / -1;
+}
+
+.pdf-check {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2rem;
+  cursor: pointer;
+}
+
+.pdf-check input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+}
+
+.pdf-check span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pdf-check small {
+  display: block;
+  color: var(--muted);
+}
+
+.pdf-kinds {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.pdf-matches {
+  display: grid;
+  max-height: 18rem;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.pdf-matches li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.2rem 0.2rem 0.2rem 0.6rem;
+}
+
+.pdf-matches li + li {
+  border-top: 1px solid var(--line);
+}
+
+.pdf-matches .pdf-check {
+  flex: 1;
+  min-width: 0;
+}
+
+.pdf-matches .btn-ghost {
+  flex: none;
+  padding-inline: 0.4rem;
+}
+
+.pdf-saved {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pdf-saved li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.pdf-saved-pick {
+  flex: 1;
+  min-width: 0;
+  height: 3.2rem;
+  padding: 0.3rem;
+  border: 2px solid var(--line);
+  border-radius: var(--radius-sm);
+  /* Ink is dark, and the page it goes on is white. */
+  background: #fff;
+  cursor: pointer;
+}
+
+.pdf-saved-pick[aria-pressed='true'] {
+  border-color: var(--accent);
+}
+
+.pdf-saved-pick img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pdf-clear {
+  justify-self: start;
+}
+
+@container (max-width: 860px) {
+  .pdf-workspace {
+    grid-template-columns: minmax(0, 1fr) 15rem;
+  }
+
+  .pdf-thumb-list {
+    overflow-x: auto;
+    padding-bottom: 0.3rem;
+  }
+
+  .pdf-thumb {
+    flex: none;
+  }
+}
+
+/* A phone on its side has no room for the page strip above the page. */
+@media (max-height: 500px) {
+  .pdf-pages {
+    order: 3;
+    /* The page above stays on screen beside the tools. The strip slides over it, not under. */
+    position: relative;
+    z-index: 1;
+  }
+}
+
+/* On a phone the page comes first and the tools stay at the foot of the screen. */
+@container (max-width: 560px) {
+  .pdf-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+  }
+
+  .pdf-stage-wrap {
+    position: static;
+    order: 0;
+    padding: var(--space-2);
+  }
+
+  .pdf-view {
+    max-height: max(16rem, calc(100dvh - 15rem));
+  }
+
+  .pdf-toolbox {
+    order: 1;
+    position: sticky;
+    bottom: calc(var(--pdf-dock-gap, 0px) + var(--bottom-bar, 0px));
+    z-index: 5;
+    padding: var(--space-2);
+    box-shadow: var(--shadow);
+  }
+
+  .pdf-pages {
+    order: 2;
+  }
+
+  .pdf-dock-row {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .pdf-dock-fold {
+    display: inline-flex;
+    flex: none;
+  }
+
+  .pdf-tools {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .pdf-tools .field > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .pdf-tools .segmented {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  /* The last one in sight is cut in half, so it is plain that there are more. */
+  .pdf-tools .segmented-option {
+    flex: 0 0 calc((100% - 0.9rem) / 4.5);
+  }
+
+  /* Two fingers do the same, and one row leaves more of the page in sight. */
+  .pdf-zoom-out {
+    display: none;
+  }
+
+  .pdf-bar {
+    gap: 0.25rem 0;
+  }
+
+  .pdf-page-number {
+    min-width: 2.6rem;
+    padding-inline: 0;
+  }
+
+  /* "199 / 200" has to fit in the same row. */
+  .pdf-page-number,
+  .pdf-zoom {
+    font-size: 0.85rem;
+  }
+
+  .pdf-zoom {
+    min-width: 2.5rem;
+  }
+
+  .pdf-options {
+    max-height: 34dvh;
+    margin-top: var(--space-2);
+    padding: 0 0.2rem 0.2rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .pdf-toolbox[data-open='false'] .pdf-options {
+    display: none;
+  }
+}
+
+@media (max-height: 700px) {
+  @container (max-width: 560px) {
+    .pdf-options {
+      max-height: 27dvh;
+    }
+  }
+}
+
+/* Here the bar takes two rows, so there is room for it again. */
+@container (max-width: 310px) {
+  .pdf-zoom-out {
+    display: inline-flex;
+  }
+}
+
+@container (max-width: 350px) {
+  .pdf-tools .segmented-option {
+    flex-basis: calc((100% - 0.7rem) / 3.5);
+  }
+}
+
+/* A page on a phone is small, and smaller letters than this make iPhones zoom in. */
+@media (pointer: coarse) {
+  .pdf-text-input {
+    --pdf-text-smallest: 16px;
+  }
+
+  .pdf-handle {
+    --reach: 44px;
+  }
+
+  .pdf-check {
+    min-height: 2.75rem;
+  }
+
+  .pdf-frame::before {
+    inset: -10px;
+  }
+}
+
+/* ---------- adding pages ---------- */
+
+.pdf-add {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+}
+
+.pdf-add .dropzone {
+  margin: 0;
+}
+
+.pdf-add .dropzone-compact {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.pdf-add .dropzone-compact .dropzone-actions {
+  grid-column: 1 / -1;
+}
+
+.pdf-add-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pdf-add-list li {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.pdf-add-name {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.pdf-add-name > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pdf-add-name small {
+  display: block;
+  color: var(--muted);
+}
+
+.pdf-add-name img {
+  flex: none;
+  width: 2.4rem;
+  height: 2.4rem;
+  object-fit: contain;
+  background: #fff;
+}
+
+.pdf-add-lock {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.pdf-add-lock .field {
+  width: 100%;
+}

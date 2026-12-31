@@ -1,0 +1,100 @@
+.cmp-result {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.cmp-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3) var(--space-5);
+}
+
+.cmp-tools > .doc-seg {
+  flex: 1 1 16rem;
+  max-width: 26rem;
+}
+
+.cmp-tools .field {
+  margin: 0;
+}
+
+.cmp-tools .cmp-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+
+.cmp-tools .cmp-save {
+  margin-left: auto;
+}
+
+.cmp-empty {
+  display: grid;
+  place-items: center;
+  min-height: 8rem;
+  height: 100%;
+  padding: var(--space-3);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.compare-row figure:has(> .cmp-empty) {
+  display: grid;
+  grid-template-rows: 1fr auto;
+}
+
+.cmp-words {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cmp-words h2 {
+  margin: 0 0 var(--space-2);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.cmp-words p {
+  margin: 0;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.cmp-words :is(ins, del) {
+  margin: 0 0.15em;
+  padding: 0.1em 0.3em;
+  border-radius: 4px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.cmp-words ins {
+  background: color-mix(in srgb, var(--ok) 18%, transparent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.cmp-words del {
+  background: color-mix(in srgb, var(--danger) 16%, transparent);
+  text-decoration: line-through;
+}
+
+@media (max-width: 720px) {
+  .cmp-tools > .doc-seg {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .cmp-tools .cmp-save {
+    width: 100%;
+    margin-left: 0;
+  }
+}

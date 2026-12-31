@@ -1,356 +1,316 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, Download, X } from 'lucide-react'
-import { ToolLayout } from '../../components/ToolLayout'
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { Download, X } from 'lucide-react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { CopyImageButton } from '../../components/CopyImageButton'
 import { DropZone } from '../../components/DropZone'
+import { ErrorText } from '../../components/ErrorText'
+import { SaveBar } from '../../components/SaveBar'
 import { Segmented } from '../../components/Segmented'
-import { FillControl } from '../../components/FillControl'
-import { decodeImage } from '../../lib/image/compress'
-import { copyBlob } from '../../lib/clipboard'
+import { SendMade } from '../../components/SendMade'
+import { ToolLayout } from '../../components/ToolLayout'
+import { canvasRoom } from '../../lib/canvasRoom'
 import { downloadNamed } from '../../lib/download'
+import { useI18n } from '../../lib/i18n'
+import { canvasPixels, encodeCanvas } from '../../lib/imagePixels'
+import { packPng } from '../../lib/image/pngPack'
+import { useOpenPicture } from '../../lib/image/useOpenPicture'
+import { drawMockup, mockupPixels, planMockup, type Look, type MockImage, type Mockup } from '../../lib/mockPaint'
+import { canvasSize } from '../../lib/mockScene'
+import { useToolSettings } from '../../lib/prefs'
+import { pictureBackgrounds } from '../../lib/screenColours'
 import { useHandoff } from '../../lib/useHandoff'
 import { usePasteFiles } from '../../lib/usePasteFiles'
-import { useToolSettings } from '../../lib/prefs'
-import { canCopyImages, canvasToBlob, sourceSize, type Fill } from '../../lib/canvasPaint'
-import { DEVICES, FINISHES, exportScale, isWindow, type DeviceId, type Finish } from '../../lib/deviceMock'
-import { drawMockup, mockLayout, type MockOptions } from './drawDevice'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useRemoval } from '../../lib/useRemoval'
+import { LookFields } from './LookFields'
+import { SceneFields } from './SceneFields'
+import { DEFAULTS, DEVICE_IDS, RULES, type MockSettings, type Slot } from './mockSettings'
+import './devicemock.css'
 
-const DEFAULTS: MockOptions & { scale: number } = {
-  device: 'phone',
-  finish: 'black',
-  landscape: false,
-  theme: 'light',
-  url: 'example.com',
-  tabTitle: 'My page',
-  windowTitle: '',
-  fit: 'cover',
-  posX: 0,
-  posY: -100,
-  zoom: 100,
-  background: { kind: 'gradient', color: '#f3f4f6', stops: ['#6366f1', '#8b5cf6', '#d946ef'], angle: 135 },
-  shadow: 0.5,
-  padding: 80,
-  tilt: 0,
-  scale: 2,
-}
+const isPicture = (file: File) => file.type.startsWith('image/') || /\.(heic|heif|avif)$/i.test(file.name)
 
-type Loaded = { name: string; image: ImageBitmap | HTMLImageElement; width: number; height: number }
+const imageOf = (picture: { canvas: HTMLCanvasElement; width: number; height: number } | null): MockImage =>
+  picture ? { source: picture.canvas, width: picture.width, height: picture.height } : null
 
 export default function DeviceMockTool() {
-  const { settings, update } = useToolSettings('devicemock', DEFAULTS)
-  const [loaded, setLoaded] = useState<Loaded | null>(null)
+  const [params] = useSearchParams()
+  // Screenshot frame, which this tool took in, had cards for quotes and code.
+  const old = params.get('mode')
+  if (old === 'quote') return <Navigate to="/social-image" replace />
+  if (old === 'code') return <Navigate to="/code-to-image" replace />
+  return <MockupTool />
+}
+
+function MockupTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const takeOut = useRemoval()
+  const { settings: saved, update } = useToolSettings<MockSettings>('devicemock', DEFAULTS, RULES)
+  const [device, showDevice] = useQueryMode(DEVICE_IDS, saved.device, 'frame')
+  const settings = useMemo(() => ({ ...saved, device }), [saved, device])
+  const shots = [useOpenPicture(), useOpenPicture(), useOpenPicture()]
+  const wall = useOpenPicture()
+  const [chosen, setChosen] = useState(0)
   const [error, setError] = useState<string | null>(null)
-  const [copied, setCopied] = useState(false)
   const [busy, setBusy] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const spec = DEVICES.find((d) => d.id === settings.device) ?? DEVICES[0]
-  const windowFrame = isWindow(settings.device)
 
-  const take = async (files: File[]) => {
-    const file = files.find((f) => f.type.startsWith('image/'))
-    if (!file) {
-      setError('Drop an image. A screenshot works best.')
-      return
-    }
-    try {
-      const image = await decodeImage(file)
-      const size = sourceSize(image)
-      setLoaded({ name: file.name.replace(/\.[^.]+$/, '') || 'screenshot', image, ...size })
-      setError(null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open that image.')
-    }
+  const { count } = settings
+  const at = Math.min(chosen, count - 1)
+  const slots: Slot[] = [
+    {
+      device,
+      landscape: settings.landscape,
+      fit: settings.fit,
+      posX: settings.posX,
+      posY: settings.posY,
+      zoom: settings.zoom,
+    },
+    ...settings.others,
+  ]
+
+  const setSlot = (patch: Partial<Slot>) => {
+    if (at === 0) {
+      update(patch)
+      if (patch.device) showDevice(patch.device)
+    } else update({ others: settings.others.map((one, i) => (i === at - 1 ? { ...one, ...patch } : one)) })
   }
 
-  useEffect(
-    () => () => {
-      if (loaded && 'close' in loaded.image) loaded.image.close()
-    },
-    [loaded],
-  )
+  /** Several pictures at once fill the devices from the chosen one on. */
+  const take = (files: File[], from = at) => {
+    const pictures = files.filter(isPicture).slice(0, 3)
+    if (pictures.length < 2) {
+      void shots[from].open(files)
+      return
+    }
+    const start = Math.min(from, 3 - pictures.length)
+    if (start + pictures.length > count) update({ count: start + pictures.length })
+    pictures.forEach((file, i) => void shots[start + i].open([file]))
+  }
 
   useHandoff((payload) => {
-    if (payload.files?.length) void take(payload.files)
+    if (payload.files?.length) take(payload.files, 0)
   })
-  usePasteFiles((files) => void take(files))
+  usePasteFiles((files) => take(files))
 
-  const image = useMemo(
-    () => (loaded ? { source: loaded.image as CanvasImageSource, width: loaded.width, height: loaded.height } : null),
-    [loaded],
-  )
+  const [one, two, three] = shots.map((shot) => shot.picture)
+  const images = useMemo(() => [one, two, three].slice(0, count).map(imageOf), [one, two, three, count])
+  const main = one ?? two ?? three
+  const any = images.some(Boolean)
+  const suggested = useMemo(() => (main ? pictureBackgrounds(main.canvas, main.width, main.height) : []), [main])
 
+  const empty = L('Your screenshot', 'आपका स्क्रीनशॉट')
+  const size = canvasSize(settings.size, settings.sideways)
+  const backdropPicture = settings.onPicture ? (settings.ownShot ? main : wall.picture) : null
+  const mockup: Mockup = {
+    looks: slots.slice(0, count).map((slot): Look => ({
+      ...slot,
+      finish: settings.finish,
+      theme: settings.theme,
+      url: settings.url,
+      tabTitle: settings.tabTitle,
+      windowTitle: settings.windowTitle,
+      radius: settings.radius,
+      empty,
+    })),
+    arrangement: settings.arrangement,
+    angle: { turn: settings.turn, lean: settings.lean, tilt: settings.tilt },
+    mirror: settings.mirror,
+    background: settings.background,
+    backdrop: backdropPicture ? { image: imageOf(backdropPicture)!, blur: settings.blur } : null,
+    shadow: settings.shadow,
+    padding: settings.padding,
+    grow: settings.grow / 100,
+    size,
+    heading: settings.heading,
+    headingColour: settings.headingColour,
+  }
+  const plan = planMockup(mockup, images)
+  const pixels = mockupPixels(plan.page, size, settings.scale)
+  const seeThrough = settings.background.kind === 'none' && !backdropPicture && settings.format === 'png'
+
+  // Turning a device is slow on an old phone, so the preview may lag behind the sliders.
+  const shown = useDeferredValue(JSON.stringify([mockup.looks, settings, language]))
   useEffect(() => {
     const canvas = canvasRef.current
     if (!canvas) return
-    const layout = mockLayout(settings, image)
-    const preview = Math.min(1, 1100 / Math.max(layout.width, layout.height))
-    drawMockup(canvas, settings, image, preview)
-  }, [settings, image])
+    const { page } = plan
+    const scale = Math.min(1, 1100 / Math.max(page.width, page.height))
+    drawMockup(canvas, mockup, images, plan, {
+      width: Math.max(1, Math.round(page.width * scale)),
+      height: Math.max(1, Math.round(page.height * scale)),
+      scale,
+    })
+    // `shown` stands for the settings that `mockup` and `plan` are made from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, images, backdropPicture])
 
-  const render = async (): Promise<Blob | null> => {
+  const base = main?.name ?? 'mockup'
+  const type = settings.format === 'png' ? 'image/png' : 'image/jpeg'
+  const fileName = `${base}-${size.exact ? size.id : 'mockup'}.${settings.format === 'png' ? 'png' : 'jpg'}`
+
+  const render = async (as = type): Promise<Blob> => {
     const canvas = document.createElement('canvas')
-    const scale = exportScale(mockLayout(settings, image), settings.scale)
-    drawMockup(canvas, settings, image, scale)
-    return canvasToBlob(canvas, 'image/png')
+    const room = size.exact ? 1 : canvasRoom(pixels.width, pixels.height)
+    drawMockup(
+      canvas,
+      mockup,
+      images,
+      plan,
+      room === 1
+        ? pixels
+        : {
+            width: Math.floor(pixels.width * room),
+            height: Math.floor(pixels.height * room),
+            scale: pixels.scale * room,
+          },
+    )
+    if (as === 'image/jpeg') return encodeCanvas(canvas, 'image/jpeg', 0.93)
+    // The App Store turns down a PNG that has an alpha channel, even an unused one. A browser always writes one.
+    if (size.exact && !seeThrough)
+      return new Blob([packPng(canvasPixels(canvas)).slice().buffer as ArrayBuffer], { type: 'image/png' })
+    return encodeCanvas(canvas, 'image/png')
   }
-
-  const fileName = `${loaded?.name ?? 'mockup'}-${settings.device}@${settings.scale}x.png`
 
   const download = async () => {
     setBusy(true)
+    setError(null)
     try {
+      await new Promise((resolve) => setTimeout(resolve, 0))
       const blob = await render()
-      if (blob) await downloadNamed(blob, fileName)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not make the PNG.')
+      await downloadNamed(blob, fileName)
+    } catch {
+      setError(L('The picture could not be made. Try less detail.', 'तस्वीर नहीं बन सकी। कम बारीकी आज़माएँ।'))
     } finally {
       setBusy(false)
     }
   }
 
-  const copy = async () => {
-    try {
-      const blob = await render()
-      if (!blob) return
-      await copyBlob(blob)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
-    } catch {
-      setError('This browser will not copy images. Download it instead.')
-    }
-  }
+  const buttons = any ? (
+    <>
+      <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={() => void download()}>
+        <Download size={16} aria-hidden="true" />
+        {busy ? L('Drawing…', 'बन रहा है…') : L('Download', 'डाउनलोड करें')}
+      </button>
+      <CopyImageButton className="btn btn-block" image={() => render('image/png')} />
+    </>
+  ) : (
+    <p className="hint">{L('Add a screenshot to download.', 'डाउनलोड के लिए स्क्रीनशॉट जोड़ें।')}</p>
+  )
 
-  const setFill = (background: Fill) => update({ background })
+  const shot = shots[at]
+  const problem = shots.map((item) => item.problem).find(Boolean) ?? wall.problem
 
   return (
-    <ToolLayout title="Device mockups" lede="A screenshot inside a phone, laptop, browser, or desktop window.">
+    <ToolLayout
+      title="Screenshot mockup"
+      lede="A screenshot in a window, a browser, a phone or a laptop, on a background you choose."
+    >
       <div className="split">
         <section className="panel stack">
-          {loaded ? (
-            <div className="toolbar">
+          {count > 1 ? (
+            <Segmented
+              label={L('Change', 'किसे बदलें')}
+              value={String(at)}
+              onChange={(value) => setChosen(Number(value))}
+              options={Array.from({ length: count }, (_, i) => ({
+                value: String(i),
+                label: L(`Device ${i + 1}`, `डिवाइस ${i + 1}`),
+              }))}
+            />
+          ) : null}
+          {shot.picture ? (
+            <div className="mock-shots">
               <strong>
-                {loaded.name}{' '}
+                {shot.picture.name}{' '}
                 <span className="muted">
-                  · {loaded.width} × {loaded.height}
+                  · {shot.picture.fullWidth} × {shot.picture.fullHeight}
                 </span>
               </strong>
-              <button type="button" className="btn btn-sm" onClick={() => setLoaded(null)}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() =>
+                  shot.picture && takeOut(shot.picture, shot.setPicture, null, { name: shot.picture.name })
+                }
+              >
                 <X size={15} aria-hidden="true" />
-                Remove
+                {L('Remove', 'हटाएँ')}
               </button>
             </div>
           ) : (
             <DropZone
+              sample="photo"
               compact
-              accept="image/*"
-              label="Drop a screenshot, or paste it"
-              hint="It is drawn into the frame in this tab."
-              buttonLabel="Choose image"
-              onFiles={(files) => void take(files)}
+              multiple
+              accept="image/*,.heic,.heif"
+              label={L('Drop a screenshot, or paste it', 'स्क्रीनशॉट यहाँ डालें या पेस्ट करें')}
+              hint={
+                shot.opening
+                  ? L('Opening…', 'खुल रही है…')
+                  : L('Up to three go into one scene.', 'एक दृश्य में तीन तक आ सकते हैं।')
+              }
+              buttonLabel={L('Choose image', 'तस्वीर चुनें')}
+              onFiles={(files) => take(files)}
             />
           )}
-          {error ? <p className="status-bad">{error}</p> : null}
+          <ErrorText>{problem ?? error}</ErrorText>
           <div className="preview-frame soc-stage">
-            <canvas ref={canvasRef} role="img" aria-label={`${spec.label} mockup preview`} />
+            <canvas
+              ref={canvasRef}
+              role="img"
+              aria-label={
+                any
+                  ? L('The finished picture with your screenshot', 'आपके स्क्रीनशॉट के साथ तैयार तस्वीर')
+                  : L('An empty mockup', 'खाली मॉकअप')
+              }
+            />
           </div>
-          <p className="hint">Frames are drawn, not photos, and carry no brand names or logos.</p>
+          <p className="hint">
+            {pixels.width} × {pixels.height} px
+          </p>
+          {seeThrough && size.exact ? (
+            <p className="banner warn">
+              {L(
+                'App stores do not take see-through pictures. Pick a background, or save as JPG.',
+                'ऐप स्टोर पारदर्शी तस्वीर नहीं लेते। पृष्ठभूमि चुनें, या JPG में सेव करें।',
+              )}
+            </p>
+          ) : null}
+          <p className="hint">
+            {L('For words instead of a screenshot, use ', 'स्क्रीनशॉट के बजाय शब्दों के लिए ')}
+            <Link to="/social-image">{L('Social image maker', 'सोशल इमेज मेकर')}</Link>
+            {L(' for a quote, or ', ' में उद्धरण बनाएँ, या ')}
+            <Link to="/code-to-image">{L('Code to image', 'कोड से तस्वीर')}</Link>
+            {L(' for code.', ' में कोड।')}
+          </p>
         </section>
         <aside className="panel stack">
-          <h2>Frame</h2>
-          <label className="field">
-            <span>Device</span>
-            <select value={settings.device} onChange={(e) => update({ device: e.target.value as DeviceId })}>
-              <optgroup label="Devices">
-                {DEVICES.filter((d) => d.group === 'Device').map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.label}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label="Windows">
-                {DEVICES.filter((d) => d.group === 'Window').map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.label}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </label>
-          {windowFrame ? (
-            <Segmented
-              label="Theme"
-              value={settings.theme}
-              onChange={(theme) => update({ theme })}
-              block
-              options={[
-                { value: 'light', label: 'Light' },
-                { value: 'dark', label: 'Dark' },
-              ]}
-            />
-          ) : (
-            <Segmented
-              label="Finish"
-              value={settings.finish}
-              onChange={(finish) => update({ finish: finish as Finish })}
-              block
-              options={(Object.keys(FINISHES) as Finish[]).map((f) => ({ value: f, label: FINISHES[f].label }))}
-            />
-          )}
-          {spec.rotates ? (
-            <Segmented
-              label="Orientation"
-              value={settings.landscape ? 'landscape' : 'portrait'}
-              onChange={(v) => update({ landscape: v === 'landscape' })}
-              block
-              options={[
-                { value: 'portrait', label: 'Portrait' },
-                { value: 'landscape', label: 'Landscape' },
-              ]}
-            />
-          ) : null}
-          {settings.device === 'browser' ? (
-            <>
-              <label className="field">
-                <span>Address</span>
-                <input
-                  className="text-input"
-                  value={settings.url}
-                  onChange={(e) => update({ url: e.target.value })}
-                  spellCheck={false}
-                />
-              </label>
-              <label className="field">
-                <span>Tab title</span>
-                <input
-                  className="text-input"
-                  value={settings.tabTitle}
-                  onChange={(e) => update({ tabTitle: e.target.value })}
-                />
-              </label>
-            </>
-          ) : null}
-          {settings.device === 'window-mac' || settings.device === 'window-win' ? (
-            <label className="field">
-              <span>Window title</span>
-              <input
-                className="text-input"
-                value={settings.windowTitle}
-                placeholder="Optional"
-                onChange={(e) => update({ windowTitle: e.target.value })}
-              />
-            </label>
-          ) : null}
-
-          <h2>Screenshot</h2>
-          {windowFrame ? (
-            <p className="hint">Windows take the screenshot’s own shape, so it always fills.</p>
-          ) : (
-            <Segmented
-              label="Fit"
-              value={settings.fit}
-              onChange={(fit) => update({ fit })}
-              block
-              options={[
-                { value: 'cover', label: 'Fill screen' },
-                { value: 'contain', label: 'Show all' },
-              ]}
-            />
-          )}
-          <label className="field">
-            <span>Horizontal position · {settings.posX}</span>
-            <input
-              type="range"
-              min={-100}
-              max={100}
-              value={settings.posX}
-              onChange={(e) => update({ posX: Number(e.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Vertical position · {settings.posY}</span>
-            <input
-              type="range"
-              min={-100}
-              max={100}
-              value={settings.posY}
-              onChange={(e) => update({ posY: Number(e.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Zoom · {settings.zoom}%</span>
-            <input
-              type="range"
-              min={100}
-              max={300}
-              step={5}
-              value={settings.zoom}
-              onChange={(e) => update({ zoom: Number(e.target.value) })}
-            />
-          </label>
-
-          <h2>Output</h2>
-          <FillControl label="Background" value={settings.background} onChange={setFill} />
-          <label className="field">
-            <span>Padding · {settings.padding}px</span>
-            <input
-              type="range"
-              min={0}
-              max={300}
-              step={5}
-              value={settings.padding}
-              onChange={(e) => update({ padding: Number(e.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Shadow · {Math.round(settings.shadow * 100)}%</span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={settings.shadow}
-              onChange={(e) => update({ shadow: Number(e.target.value) })}
-            />
-          </label>
-          <label className="field">
-            <span>Tilt · {settings.tilt}°</span>
-            <input
-              type="range"
-              min={-12}
-              max={12}
-              step={1}
-              value={settings.tilt}
-              onChange={(e) => update({ tilt: Number(e.target.value) })}
-            />
-          </label>
           <Segmented
-            label="Export size"
-            value={String(settings.scale)}
-            onChange={(scale) => update({ scale: Number(scale) })}
+            label={L('Devices in the picture', 'तस्वीर में कितने डिवाइस')}
+            value={String(count)}
+            onChange={(value) => {
+              update({ count: Number(value) })
+              setChosen(Math.min(at, Number(value) - 1))
+            }}
             block
-            options={[
-              { value: '1', label: '1×' },
-              { value: '2', label: '2×' },
-              { value: '3', label: '3×' },
-            ]}
+            options={['1', '2', '3'].map((value) => ({ value, label: value }))}
           />
-          <button
-            type="button"
-            className="btn btn-primary btn-block"
-            disabled={!loaded || busy}
-            onClick={() => void download()}
-          >
-            <Download size={16} aria-hidden="true" />
-            {busy ? 'Drawing…' : 'Download PNG'}
-          </button>
-          {canCopyImages() ? (
-            <button type="button" className="btn btn-block" disabled={!loaded} onClick={() => void copy()}>
-              {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-              {copied ? 'Copied' : 'Copy image'}
-            </button>
-          ) : null}
-          {!loaded ? <p className="hint">Add a screenshot to download.</p> : null}
+          <h2>{count > 1 ? L(`Device ${at + 1}`, `डिवाइस ${at + 1}`) : L('Frame', 'फ़्रेम')}</h2>
+          <LookFields slot={slots[at]} settings={settings} onSlot={setSlot} onChange={update} />
+          <SceneFields
+            settings={settings}
+            onChange={update}
+            hasShot={any}
+            suggested={suggested}
+            wall={wall.picture}
+            onWall={(files) => void wall.open(files)}
+          />
+          <SendMade from="devicemock" name={fileName} type={type} make={any ? () => render() : null} />
+          <SaveBar panel>{buttons}</SaveBar>
         </aside>
       </div>
+      {any ? <SaveBar>{buttons}</SaveBar> : null}
     </ToolLayout>
   )
 }

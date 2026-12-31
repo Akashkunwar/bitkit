@@ -44,11 +44,11 @@ function GitTab() {
   const rows = all.filter((r) => matches(q, r.command, r.does, r.example, r.group))
   const { copied, copy } = useCopied()
   return (
-    <section className="stack">
+    <section className="panel stack dev-panel">
       <Search label="Search commands" value={q} onChange={setQ} />
       <Count shown={rows.length} total={all.length} />
       <div className="table-wrap dv2-tall">
-        <table className="data-table dv2-ref">
+        <table className="data-table dv2-ref dv2-cards">
           <thead>
             <tr>
               <th scope="col">Command</th>
@@ -80,7 +80,7 @@ function GitTab() {
           </tbody>
         </table>
       </div>
-      <p className="hint">Click an example to copy it.</p>
+      <p className="hint">Press an example to copy it.</p>
     </section>
   )
 }
@@ -93,7 +93,7 @@ function HeadersTab() {
     (r) => (side === 'all' || r.side === side || r.side === 'Both') && matches(q, r.name, r.purpose, r.example),
   )
   return (
-    <section className="stack">
+    <section className="panel stack dev-panel">
       <Search label="Search headers" value={q} onChange={setQ} />
       <Segmented
         label="Sent in"
@@ -107,7 +107,7 @@ function HeadersTab() {
       />
       <Count shown={rows.length} total={all.length} />
       <div className="table-wrap dv2-tall">
-        <table className="data-table dv2-ref">
+        <table className="data-table dv2-ref dv2-cards">
           <thead>
             <tr>
               <th scope="col">Header</th>
@@ -145,7 +145,7 @@ function MimeTab() {
   const types = ext.trim() ? mimeForExtension(ext) : []
   const exts = type.trim() ? extensionsForMime(type) : []
   return (
-    <section className="stack">
+    <section className="panel stack dev-panel">
       <div className="grid-2">
         <div className="stack">
           <label className="field">
@@ -215,7 +215,7 @@ function AsciiTab() {
     return matches(t, r.char, r.name, r.hex, `0x${r.hex}`, r.html)
   })
   return (
-    <section className="stack">
+    <section className="panel stack dev-panel">
       <Search label="Search by character, code, or name" value={q} onChange={setQ} />
       <Count shown={rows.length} total={all.length} />
       <div className="table-wrap dv2-tall">
@@ -309,14 +309,14 @@ function UaTab() {
     ['CPU threads', navigator.hardwareConcurrency ? String(navigator.hardwareConcurrency) : 'Not exposed'],
     ['Device memory', nav.deviceMemory ? `About ${nav.deviceMemory} GB` : 'Not exposed'],
     ['Touch points', String(navigator.maxTouchPoints ?? 0)],
-    ['Color scheme', window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'Dark' : 'Light'],
+    ['Colour scheme', window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'Dark' : 'Light'],
     ['Reduced motion', window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'Requested' : 'No preference'],
   ]
   if (brands) details.push(['Client hints brands', brands])
   if (nav.userAgentData?.platform) details.push(['Client hints platform', nav.userAgentData.platform])
 
   return (
-    <section className="stack">
+    <section className="panel stack dev-panel">
       <label className="field">
         <span>User agent string</span>
         <textarea
@@ -378,18 +378,20 @@ export default function ReferenceTool() {
   const [tab, setTab] = useQueryMode<Tab>(TABS, 'git')
   return (
     <ToolLayout title="Dev reference" lede="Git commands, HTTP headers, MIME types, ASCII, and this browser’s details.">
-      <Segmented
-        label="Reference"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'git', label: 'Git commands' },
-          { value: 'headers', label: 'HTTP headers' },
-          { value: 'mime', label: 'MIME types' },
-          { value: 'ascii', label: 'ASCII' },
-          { value: 'ua', label: 'User agent' },
-        ]}
-      />
+      <div className="dev-seg">
+        <Segmented
+          label="Reference"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'git', label: 'Git commands' },
+            { value: 'headers', label: 'HTTP headers' },
+            { value: 'mime', label: 'MIME types' },
+            { value: 'ascii', label: 'ASCII' },
+            { value: 'ua', label: 'User agent' },
+          ]}
+        />
+      </div>
       {tab === 'git' ? <GitTab /> : null}
       {tab === 'headers' ? <HeadersTab /> : null}
       {tab === 'mime' ? <MimeTab /> : null}

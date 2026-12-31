@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { toolCounts, toolPaths } from '../scripts/tool-paths.mjs'
 
 /**
  * Holds BitKit to the standard its own contrast tool enforces.
@@ -11,8 +12,7 @@ import { resolve } from 'node:path'
  * WCAG relative-luminance formula the Contrast checker ships.
  */
 
-const registry = readFileSync(resolve(process.cwd(), 'src/registry.ts'), 'utf8')
-const ROUTES = [...registry.matchAll(/^\s{4}path: '([^']+)',$/gm)].map((m) => m[1])
+const ROUTES = toolPaths()
 
 // A representative slice: one from each category plus the shell-heavy pages.
 const SAMPLE = [
@@ -22,7 +22,7 @@ const SAMPLE = [
   '/table',
   '/health',
   '/emoji',
-  '/counter',
+  '/word-counter',
   '/compress',
   '/json',
   '/gradient',
@@ -113,7 +113,14 @@ async function audit(page: Page): Promise<Issue[]> {
       if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) < 0.4) return
       const size = parseFloat(style.fontSize)
       const large = size >= 24 || (size >= 18.66 && Number(style.fontWeight) >= 700)
-      const background = backgroundOf(el)
+      // Words on a marker stripe: the stripe is a gradient, not a colour.
+      const stripe =
+        style.backgroundImage.startsWith('linear-gradient') && style.backgroundClip !== 'text'
+          ? [...style.backgroundImage.matchAll(/color\(srgb[^)]+\)|rgba?\([^)]+\)/g)]
+              .map((m) => parse(m[0]))
+              .find((stop) => stop[3] >= 1)
+          : undefined
+      const background = stripe ?? backgroundOf(el)
       const colour = parse(style.color)
       // Gradient text is painted by its background and clipped to the glyphs,
       // with a transparent `color`. Measure every gradient stop instead: the
@@ -254,7 +261,7 @@ test('the theme menu is one tab stop and arrows move within it', async ({ page }
 
 test('text size and density apply to the document', async ({ page }) => {
   await page.goto('/settings')
-  await page.getByRole('radio', { name: 'Large', exact: true }).click()
+  await page.getByLabel('Text size').getByRole('radio', { name: 'Large', exact: true }).click()
   await page.getByRole('radio', { name: 'Compact' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-density', 'compact')
   const scaled = await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)
@@ -306,12 +313,19 @@ test('the cheatsheet traps and restores focus', async ({ page }) => {
   await expect(dialog).toBeHidden()
 })
 
-test('every registered route is reachable from the rail or search', async ({ page }) => {
+test('every registered route is reachable from Home through its category', async ({ page }) => {
   await page.goto('/')
-  // Home links every tool when nothing is filtered. Some appear twice (pinned,
-  // recent, new), so count distinct destinations rather than cards.
-  const linked = await page.evaluate(
-    () => new Set([...document.querySelectorAll('.tool-card-link')].map((a) => a.getAttribute('href'))).size,
-  )
-  expect(linked).toBe(ROUTES.length)
+  const categories = page.locator('.home-section[id^="cat-"] h2 a')
+  await expect(categories.last()).toBeAttached()
+  const pages = await categories.evaluateAll((links) => links.map((a) => a.getAttribute('href')!))
+  const linked = new Set<string | null>()
+  for (const path of pages) {
+    await page.goto(path)
+    await expect(page.locator('.category-title h1')).toBeVisible()
+    const cards = await page.locator('.tool-card-link').evaluateAll((links) => links.map((a) => a.getAttribute('href')))
+    for (const href of cards) linked.add(href)
+  }
+  // Pipelines and Settings are BitKit's own pages, in the menu and not in a category.
+  const { tools, games } = toolCounts()
+  expect(linked.size).toBe(tools + games)
 })

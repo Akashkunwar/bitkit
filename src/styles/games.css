@@ -1,0 +1,1293 @@
+/* ==========================================================================
+   Games: the shared frame (HUD, stage, overlays, touch pad) used by every
+   game through src/tools/games/engine/GameShell.tsx, plus board pieces
+   shared by the grid games. The stage is always dark so a game looks the
+   same in every theme; the HUD around it follows the theme.
+   ========================================================================== */
+
+.game-frame {
+  --game-max: 560px;
+  --game-stage: #12140e;
+  --game-stage-2: #1a1d15;
+  --game-stage-line: #2b2f22;
+  --game-ink: #f4f1e4;
+  --game-dim: #a8aa97;
+  --game-lime: #c9f150;
+  /* One touch button. The player picks the size in Game settings. */
+  --pad: 3.4rem;
+  /* Rows around the stage (HUD, settings, help) may be wider than a small
+     board, so the controls never wrap into a tall stack. */
+  --game-row: max(var(--game-max), 36rem);
+  /* Height left for a canvas stage once the sticky top bar, the HUD and the
+     touch pad are on screen. GameShell measures the HUD and pad into
+     --game-hud-h and --game-pad-h. svh rather than dvh: the stage must not
+     resize while a phone's address bar slides in and out. */
+  --game-top: var(--header-h);
+  --game-fit-h: calc(
+    100svh - var(--game-top) - var(--game-hud-h, 3.25rem) - var(--game-pad-h, 0px) - 2 * var(--space-3) - 1rem -
+      env(safe-area-inset-bottom, 0px)
+  );
+  display: grid;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: calc(var(--game-row) + 16rem);
+  outline: none;
+  /* No double-tap zoom anywhere in a game. */
+  touch-action: manipulation;
+}
+
+/* Settings sit above the HUD so the score stays next to the stage. */
+.game-toolbar {
+  order: -1;
+}
+
+.game-play {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.game-hud {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  width: min(100%, var(--game-row));
+}
+
+.game-hud-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.game-stat {
+  display: grid;
+  gap: 1px;
+  min-width: 4.25rem;
+  padding: 0.35rem 0.7rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+}
+
+.game-stat span {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.game-stat strong {
+  font: 750 1.05rem / 1.2 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.game-stat[data-tone='accent'] {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  background: var(--accent-soft);
+}
+
+.game-stat[data-tone='danger'] strong {
+  color: var(--danger);
+}
+
+.game-stat[data-tone='muted'] strong {
+  color: var(--muted);
+}
+
+.game-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.game-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+  width: min(100%, var(--game-row));
+}
+
+.game-toolbar .field {
+  margin: 0;
+}
+
+.game-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.game-stage {
+  position: relative;
+  width: min(100%, var(--game-max));
+  border-radius: var(--radius);
+  isolation: isolate;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.game-stage.is-canvas {
+  /* Fit the viewport height too, so the whole stage and the pad under it are
+     visible together. The ratio is set inline from the logical size. */
+  width: min(100%, var(--game-max), calc(var(--game-fit-h) * var(--game-ratio, 1)));
+  min-width: min(100%, 12rem);
+  user-select: none;
+  -webkit-user-select: none;
+  background: var(--game-stage);
+  box-shadow:
+    0 0 0 1px var(--game-stage-line),
+    var(--shadow);
+  overflow: hidden;
+}
+
+.game-stage.is-canvas > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A stage with a known ratio is a size container, so its overlays can
+   compact themselves when the stage is short (landscape phones). */
+.game-stage[data-fit] {
+  container: game-stage / size;
+}
+
+.game-aside {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  min-width: 8rem;
+}
+
+.game-panel {
+  display: grid;
+  gap: 0.4rem;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.game-panel > span {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* ---------- Overlays ---------- */
+
+.game-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  /* safe: a card taller than the stage scrolls from its top instead of
+     losing its title above the overlay. */
+  place-items: safe center;
+  padding: var(--space-4);
+  background: rgba(10, 11, 8, 0.62);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+  color: var(--game-ink);
+  border-radius: inherit;
+  animation: game-fade 160ms var(--ease);
+  cursor: pointer;
+  overflow: auto;
+}
+
+.game-overlay.is-result {
+  cursor: default;
+}
+
+.game-overlay-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  width: min(100%, 22rem);
+  padding: var(--space-5) var(--space-4);
+  border: 1px solid rgba(244, 241, 228, 0.12);
+  border-radius: var(--radius-lg);
+  background: rgba(22, 24, 18, 0.94);
+  box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.8);
+  text-align: center;
+  cursor: default;
+  animation: game-pop 220ms var(--ease);
+}
+
+.game-overlay-kicker {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--game-dim);
+}
+
+.game-overlay-title {
+  margin: 0;
+  font: 800 clamp(1.35rem, 4vw, 1.8rem) / 1.1 var(--font-display);
+  letter-spacing: -0.02em;
+  color: var(--game-ink);
+}
+
+.game-overlay[data-phase='won'] .game-overlay-title {
+  color: var(--game-lime);
+}
+
+.game-overlay-text {
+  margin: 0;
+  max-width: 19rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #d9d7c9;
+}
+
+.game-overlay-text p {
+  margin: 0;
+}
+
+.game-overlay-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.game-overlay .btn:not(.btn-primary) {
+  background: rgba(244, 241, 228, 0.06);
+  border-color: rgba(244, 241, 228, 0.2);
+  color: var(--game-ink);
+}
+
+.game-overlay .btn:not(.btn-primary):hover {
+  background: rgba(244, 241, 228, 0.12);
+}
+
+/* The call to action is lime in every theme so it reads on the dark stage. */
+.game-overlay .btn-primary,
+.game-cta.btn-primary {
+  background: var(--game-lime);
+  color: #12140e;
+  border-color: transparent;
+}
+
+.game-overlay .btn-primary:hover:not(:disabled) {
+  background: #d7f67f;
+  color: #12140e;
+}
+
+.game-cta {
+  min-width: 10rem;
+  margin-top: 0.25rem;
+}
+
+.game-overlay-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--game-dim);
+}
+
+/* Key lists and "press Space" hints mean nothing on a touch-only device;
+   the intro carries the rules there. */
+@media (hover: none) and (pointer: coarse) {
+  .game-overlay .game-keys,
+  .game-overlay-hint {
+    display: none;
+  }
+}
+
+@container game-stage (max-height: 300px) {
+  .game-overlay {
+    padding: var(--space-2);
+  }
+
+  .game-overlay-card {
+    gap: 0.4rem;
+    padding: var(--space-3);
+  }
+
+  .game-overlay-title {
+    font-size: 1.2rem;
+  }
+
+  .game-overlay-text {
+    font-size: 0.8rem;
+  }
+
+  .game-overlay .game-keys,
+  .game-overlay .game-overlay-hint {
+    display: none;
+  }
+
+  .game-result strong {
+    font-size: 1.2rem;
+  }
+}
+
+/* Very short stages keep the intro, clipped to three small lines: it often
+   holds the one rule a player needs (landing limits, the goal). */
+@container game-stage (max-height: 250px) {
+  .game-overlay-kicker {
+    display: none;
+  }
+
+  .game-overlay-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+    font-size: 0.75rem;
+    line-height: 1.35;
+  }
+
+  .game-overlay-title {
+    font-size: 1.05rem;
+  }
+
+  .game-overlay .btn-lg {
+    min-height: 2.5rem;
+  }
+}
+
+/* Short and narrow, such as an upright game on a phone held sideways: a few
+   lines of intro, so Play is never cut off. The rest is under How to play. */
+@container game-stage (max-height: 390px) and (max-width: 310px) {
+  .game-overlay {
+    padding: 0.4rem;
+  }
+
+  .game-overlay-card {
+    gap: 0.4rem;
+    padding: 0.6rem;
+  }
+
+  .game-overlay-title {
+    font-size: 1.1rem;
+  }
+
+  .game-overlay-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
+    line-clamp: 4;
+    overflow: hidden;
+    font-size: 0.78rem;
+    line-height: 1.35;
+  }
+
+  .game-overlay .btn {
+    width: 100%;
+    min-width: 0;
+    padding-inline: 0.5rem;
+  }
+
+  .game-overlay .game-keys,
+  .game-overlay .game-overlay-hint,
+  .game-overlay-kicker {
+    display: none;
+  }
+}
+
+/* Lower than that, on a small phone held sideways: one line of buttons, and
+   only as much intro as leaves Play in full. */
+@container game-stage (max-height: 215px) {
+  .game-overlay-card {
+    gap: 0.3rem;
+    padding: 0.45rem 0.6rem;
+  }
+
+  .game-overlay-title {
+    font-size: 1rem;
+  }
+
+  .game-overlay-text {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+
+  .game-overlay-row {
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    width: 100%;
+  }
+
+  .game-overlay-row .btn {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    padding-inline: 0.5rem;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+
+  .game-overlay-row .game-how svg {
+    display: none;
+  }
+}
+
+/* The settings are also under the game, and the rules beside it. */
+@container game-stage (max-height: 300px) {
+  .game-overlay .game-set {
+    display: none;
+  }
+}
+
+@container game-stage (max-height: 190px) and (max-width: 200px) {
+  .game-overlay .game-how {
+    display: none;
+  }
+}
+
+.game-overlay kbd {
+  background: rgba(244, 241, 228, 0.08);
+  border-color: rgba(244, 241, 228, 0.22);
+  color: var(--game-ink);
+}
+
+.game-keys {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.15rem 0 0.25rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: #d9d7c9;
+}
+
+.game-keys li {
+  display: grid;
+  grid-template-columns: minmax(5.5rem, auto) 1fr;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: left;
+}
+
+.game-keys kbd {
+  justify-self: end;
+}
+
+.game-result {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  width: 100%;
+  margin: 0.25rem 0;
+}
+
+.game-result div {
+  display: grid;
+  gap: 2px;
+  padding: 0.55rem;
+  border-radius: var(--radius-sm);
+  background: rgba(244, 241, 228, 0.06);
+}
+
+.game-result span {
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--game-dim);
+}
+
+.game-result strong {
+  font: 800 1.5rem / 1.1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--game-ink);
+}
+
+.game-newbest {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.25rem 0.65rem;
+  border-radius: 99px;
+  background: var(--hl);
+  color: var(--hl-ink);
+  font-size: 0.78rem;
+  font-weight: 750;
+  animation: game-pop 360ms var(--ease);
+}
+
+/* ---------- Result banner (board games) ---------- */
+
+.game-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  width: min(100%, var(--game-max));
+  padding: 0.65rem 0.75rem 0.65rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--muted);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  animation: game-pop 220ms var(--ease);
+}
+
+.game-banner[data-phase='won'] {
+  border-left-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 9%, var(--bg-elev));
+}
+
+.game-banner[data-phase='over'] {
+  border-left-color: var(--danger);
+}
+
+.game-banner > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+
+.game-banner strong {
+  font-size: 1rem;
+}
+
+.game-banner span {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.game-banner .game-newbest {
+  color: var(--hl-ink);
+}
+
+/* A small stage still shows the whole result: Copy and Share sit side by side
+   under Play again, and the lowest stages leave the score to the bar above. */
+@container game-stage (max-height: 400px) {
+  .is-result .game-overlay-card {
+    gap: 0.4rem;
+    padding-block: 0.6rem;
+  }
+
+  .is-result .game-result {
+    margin: 0;
+  }
+
+  .is-result .game-result div {
+    gap: 0;
+    padding: 0.3rem 0.4rem;
+  }
+
+  .is-result .game-result strong {
+    font-size: 1.15rem;
+  }
+
+  .is-result .game-overlay-row {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    width: 100%;
+  }
+
+  .is-result .game-cta {
+    margin-top: 0;
+  }
+
+  .is-result .game-share {
+    flex-wrap: nowrap;
+    gap: 0.4rem;
+    width: 100%;
+  }
+
+  .is-result .game-share:has(.game-share-error) {
+    flex-wrap: wrap;
+  }
+
+  .is-result .game-share .btn {
+    flex: 0 1 auto;
+    width: auto;
+    padding-block: 0.2rem;
+    line-height: 1.15;
+    white-space: normal;
+  }
+}
+
+@container game-stage (max-height: 300px) {
+  .is-result .game-result {
+    display: none;
+  }
+}
+
+@container game-stage (max-width: 260px) {
+  .game-overlay.is-result {
+    padding: 0.4rem;
+  }
+
+  .is-result .game-share svg {
+    display: none;
+  }
+}
+
+/* ---------- Help and touch controls ---------- */
+
+.game-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+  width: min(100%, var(--game-row));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.game-help li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.game-footer {
+  width: min(100%, var(--game-max));
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.game-pad-wrap {
+  display: none;
+  width: min(100%, var(--game-max));
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.game-pad-wrap.is-always {
+  display: block;
+}
+
+@media (any-pointer: coarse) {
+  .game-pad-wrap {
+    display: block;
+  }
+
+  .game-help {
+    display: none;
+  }
+}
+
+.game-pad {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+
+.game-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, var(--pad));
+  grid-template-rows: repeat(3, var(--pad));
+  gap: 4px;
+}
+
+.game-dpad .is-up {
+  grid-area: 1 / 2;
+}
+
+.game-dpad .is-left {
+  grid-area: 2 / 1;
+}
+
+.game-dpad .is-right {
+  grid-area: 2 / 3;
+}
+
+.game-dpad .is-down {
+  grid-area: 3 / 2;
+}
+
+.game-dpad.is-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.game-dpad.is-row .game-pad-btn {
+  width: calc(var(--pad) * 1.32);
+}
+
+.game-pad-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.game-pad-btn {
+  display: grid;
+  place-items: center;
+  min-width: var(--pad);
+  height: var(--pad);
+  padding: 0 0.9rem;
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 3px;
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font: 700 0.85rem var(--font-ui);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 60ms,
+    background 60ms;
+}
+
+.game-pad-btn:active {
+  transform: translateY(2px);
+  border-bottom-width: 1px;
+  background: var(--bg-mute);
+}
+
+.game-pad-actions .game-pad-btn {
+  min-width: calc(var(--pad) * 1.35);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line-strong));
+}
+
+/* ---------- Landscape phones ----------
+   Too short for a pad under the stage: the d-pad and the action buttons sit
+   either side of it instead, and the top bar scrolls away (layout.css). */
+
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .game-frame {
+    --game-top: 0px;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .game-play[data-pad]:not([data-pad-hint]) {
+    grid-template-areas: 'play';
+  }
+
+  .game-play[data-pad]:not([data-pad-hint]) > .game-body,
+  .game-play[data-pad]:not([data-pad-hint]) > .game-pad-wrap {
+    grid-area: play;
+  }
+
+  .game-play[data-pad]:not([data-pad-hint]) > .game-body {
+    justify-content: center;
+  }
+
+  .game-play[data-pad]:not([data-pad-hint]) > .game-pad-wrap {
+    align-self: end;
+    width: 100%;
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  .game-play[data-pad]:not([data-pad-hint]) .game-pad {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+  }
+
+  .game-play[data-pad]:not([data-pad-hint]) .game-pad > * {
+    pointer-events: auto;
+  }
+
+  .game-play[data-pad]:not([data-pad-hint]) .game-stage.is-canvas {
+    width: min(
+      100% - 2 * var(--game-pad-side, 0px) - 2 * var(--space-3),
+      var(--game-max),
+      calc((var(--game-fit-h) + var(--game-pad-h, 0px) + var(--space-3)) * var(--game-ratio, 1))
+    );
+  }
+}
+
+/* ---------- Fullscreen ----------
+   Native fullscreen where the browser allows it; data-fullscreen='pseudo' is
+   a fixed full-window frame for browsers without it (iPhone Safari). The
+   stage area is a size container so the stage fills it at its ratio. */
+
+.game-frame[data-fullscreen] {
+  --game-max: 1100px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  padding: max(var(--space-3), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right))
+    max(var(--space-3), env(safe-area-inset-bottom)) max(var(--space-3), env(safe-area-inset-left));
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.game-frame[data-fullscreen='pseudo'] {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  height: 100dvh;
+}
+
+html.game-locked,
+html.game-locked body {
+  overflow: hidden;
+}
+
+.game-frame[data-fullscreen] > .game-hud,
+.game-frame[data-fullscreen] > .game-toolbar,
+.game-frame[data-fullscreen] > .game-banner {
+  flex: none;
+  width: min(100%, 64rem);
+}
+
+.game-frame[data-fullscreen] > .game-help,
+.game-frame[data-fullscreen] > .game-footer {
+  display: none;
+}
+
+/* While a game runs full screen its settings step aside for the stage; they
+   come back on pause and at the end of a run. Boards keep the buttons that
+   belong to play, such as Undo and Hint. */
+.game-frame[data-fullscreen][data-phase='playing'][data-stage='canvas'] > .game-toolbar,
+.game-frame[data-fullscreen][data-phase='playing'] > .game-toolbar > .field,
+.game-frame[data-fullscreen][data-phase='playing'] > .game-toolbar:not(:has(> :not(.field))) {
+  display: none;
+}
+
+.game-frame[data-fullscreen] > .game-play {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.game-frame[data-fullscreen] .game-body {
+  /* Boards size themselves from --game-fit-h, which here is exactly the room
+     left inside this box, whatever the HUD, settings and banner take. */
+  --game-fit-h: 100cqh;
+  min-height: 0;
+  container-type: size;
+  flex-wrap: nowrap;
+  justify-content: center;
+  overflow: auto;
+}
+
+.game-frame[data-fullscreen] .game-stage {
+  margin: auto;
+}
+
+.game-frame[data-fullscreen] .game-stage.is-canvas {
+  width: min(100cqw, 100cqh * var(--game-ratio, 1));
+  min-width: 0;
+}
+
+.game-frame[data-fullscreen] .game-pad-wrap {
+  width: min(100%, 40rem);
+  margin: 0 auto;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .game-frame[data-fullscreen] > .game-play[data-pad]:not([data-pad-hint]) {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .game-frame[data-fullscreen] .game-play[data-pad]:not([data-pad-hint]) > .game-pad-wrap {
+    width: 100%;
+  }
+
+  .game-frame[data-fullscreen] .game-play[data-pad]:not([data-pad-hint]) .game-stage.is-canvas {
+    width: min(100cqw - 2 * var(--game-pad-side, 0px) - 2 * var(--space-3), 100cqh * var(--game-ratio, 1));
+  }
+}
+
+/* ---------- Shared board pieces for grid games ---------- */
+
+.game-board {
+  display: grid;
+  gap: var(--board-gap, 6px);
+  width: 100%;
+  padding: var(--board-pad, 10px);
+  border-radius: var(--radius);
+  background: var(--game-stage);
+  box-shadow:
+    0 0 0 1px var(--game-stage-line),
+    var(--shadow);
+  touch-action: manipulation;
+}
+
+.game-cell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: var(--game-stage-2);
+  color: var(--game-ink);
+  font: 800 clamp(0.9rem, 3vw, 1.4rem) / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  transition:
+    background 120ms,
+    transform 120ms,
+    box-shadow 120ms;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button.game-cell {
+  cursor: pointer;
+}
+
+button.game-cell:hover:not(:disabled) {
+  background: #24281d;
+}
+
+button.game-cell:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+button.game-cell:disabled {
+  cursor: default;
+}
+
+.game-cell:focus-visible {
+  outline: 2px solid var(--game-lime);
+  outline-offset: 1px;
+}
+
+.game-cell[data-hot='true'] {
+  box-shadow: inset 0 0 0 2px var(--game-lime);
+}
+
+.game-cell[data-win='true'] {
+  background: color-mix(in srgb, var(--game-lime) 26%, var(--game-stage-2));
+}
+
+.game-cell[data-last='true']::after {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px rgba(201, 241, 80, 0.55);
+  pointer-events: none;
+}
+
+.game-cell .piece {
+  width: 78%;
+  height: 78%;
+  border-radius: 50%;
+  animation: game-drop 180ms var(--ease);
+}
+
+.game-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.game-status {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(100%, var(--game-max));
+  min-height: 1.6rem;
+  font-weight: 650;
+}
+
+.game-status .dot {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  flex: none;
+}
+
+/* Cards shared by Solitaire, Blackjack, and Higher or Lower. */
+.game-card {
+  position: relative;
+  display: grid;
+  width: var(--card-w, 64px);
+  aspect-ratio: 5 / 7;
+  padding: 0.3rem 0.35rem;
+  border: 1px solid #d8d3c2;
+  border-radius: 8px;
+  background: #fbf8ee;
+  color: #1c1c18;
+  font: 800 calc(var(--card-w, 64px) * 0.24) / 1 var(--font-ui);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  user-select: none;
+}
+
+.game-card[data-red='true'] {
+  color: #c0291f;
+}
+
+.game-card .corner {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 1px;
+  width: max-content;
+  font-size: 0.9em;
+}
+
+.game-card .pip {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 1.6em;
+  pointer-events: none;
+}
+
+.game-card.is-back {
+  border-color: #233f6b;
+  background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.07) 0 6px, transparent 6px 12px), #2b5aa0;
+}
+
+.game-card.is-slot {
+  border: 2px dashed rgba(244, 241, 228, 0.18);
+  background: transparent;
+  box-shadow: none;
+}
+
+.game-card[data-selected='true'] {
+  outline: 3px solid var(--game-lime);
+  outline-offset: 1px;
+}
+
+.game-felt {
+  padding: var(--space-4);
+  border-radius: var(--radius);
+  background: #17361f;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.06),
+    var(--shadow);
+  color: var(--game-ink);
+}
+
+@keyframes game-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes game-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(4px);
+  }
+}
+
+@keyframes game-drop {
+  from {
+    transform: translateY(-40%) scale(0.7);
+    opacity: 0;
+  }
+}
+
+@keyframes game-shake {
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+@keyframes game-flip {
+  from {
+    transform: rotateY(90deg);
+  }
+}
+
+@media (max-width: 560px) {
+  .game-hud {
+    gap: var(--space-2);
+  }
+
+  /* Phones: stats and icon-only buttons share one line, so the stage starts
+     as high as it can. The stats split what is left evenly. */
+  .game-hud {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .game-hud-stats {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .game-hud-actions {
+    gap: 4px;
+  }
+
+  .game-restart-label {
+    display: none;
+  }
+
+  .game-hud .game-restart {
+    width: 2rem;
+    padding: 0;
+  }
+
+  .game-stat span,
+  .game-stat strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* GameShell sets data-wrap when the stats would not fit in full beside
+     the buttons: they take a row of their own and are never truncated. */
+  .game-hud[data-wrap] {
+    flex-wrap: wrap;
+  }
+
+  .game-hud[data-wrap] .game-hud-stats {
+    display: flex;
+    flex-wrap: wrap;
+    flex-basis: 100%;
+  }
+
+  .game-hud[data-wrap] .game-stat {
+    flex: 1 0 auto;
+  }
+
+  .game-stat {
+    min-width: 0;
+    padding: 0.3rem 0.45rem;
+  }
+
+  .game-stat span {
+    font-size: 0.75rem;
+    letter-spacing: 0.03em;
+  }
+
+  .game-stat strong {
+    font-size: 0.95rem;
+  }
+}
+
+@media (max-width: 560px) and (pointer: coarse) {
+  .game-hud .game-restart {
+    width: 2.5rem;
+  }
+}
+
+/* Phones: each setting is one line, label on the left, instead of a label
+   stacked over its buttons. */
+@media (max-width: 640px) {
+  /* A stage made narrower to fit the height stays in the middle. */
+  .game-frame[data-stage='canvas'] .game-body {
+    justify-content: center;
+  }
+
+  .game-toolbar {
+    gap: var(--space-2);
+  }
+
+  .game-toolbar > .field {
+    display: flex;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem 0.75rem;
+  }
+
+  .game-toolbar > .field > span:not(.visually-hidden) {
+    flex: none;
+    min-width: 4.5rem;
+  }
+}
+
+/* Keyboard help is for keyboards; touch phones in landscape hide it too. */
+@media (orientation: landscape) and (max-height: 560px) and (hover: none) {
+  .game-help {
+    display: none;
+  }
+}
+
+/* Narrow phones: a row d-pad and two actions still share one line. */
+@media (max-width: 420px) {
+  .game-dpad.is-row .game-pad-btn {
+    width: calc(var(--pad) * 0.955);
+  }
+
+  .game-pad-actions .game-pad-btn {
+    min-width: calc(var(--pad) * 1.06);
+    padding: 0 0.7rem;
+  }
+}
+
+[data-motion='off'] .game-overlay,
+[data-motion='off'] .game-overlay-card,
+[data-motion='off'] .game-cell .piece {
+  animation: none;
+}
+
+/* ---------- Tic-tac-toe ---------- */
+
+.ttt-board {
+  --board-gap: 8px;
+}
+
+.ttt-board .game-cell svg {
+  width: 62%;
+  height: 62%;
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+
+.ttt-x {
+  stroke: var(--game-lime);
+}
+
+.ttt-x path {
+  stroke-dasharray: 60;
+  animation: ttt-draw 260ms var(--ease) both;
+}
+
+.ttt-o {
+  stroke: #f4f1e4;
+}
+
+.ttt-o circle {
+  stroke-dasharray: 70;
+  animation: ttt-draw 300ms var(--ease) both;
+}
+
+@keyframes ttt-draw {
+  from {
+    stroke-dashoffset: 70;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

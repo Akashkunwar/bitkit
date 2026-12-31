@@ -42,7 +42,10 @@ export function meditationPhases(): { name: string; seconds: number }[] {
  * `4d6kh3` rolls 4d6 and keeps the highest 3. `2d20+3` adds the modifier to the total.
  * `rolls` is the dice that count. `total` is their sum plus any modifier.
  */
-export function rollNotation(notation: string, seed: number): { rolls: number[]; total: number } {
+export function rollNotation(
+  notation: string,
+  seed: number,
+): { rolls: number[]; total: number; dropped: number[]; sides: number; modifier: number } {
   const cleaned = notation.replace(/\s+/g, '')
   const match = cleaned.match(/^(\d*)d(\d+)(?:(kh|kl)(\d+))?([+-]\d+)?$/i)
   if (!match) throw new Error('Use notation like 2d20+3 or 4d6kh3.')
@@ -66,13 +69,15 @@ export function rollNotation(notation: string, seed: number): { rolls: number[];
   const rolled: number[] = []
   for (let i = 0; i < count; i += 1) rolled.push(1 + Math.floor(rand() * sides))
   let kept = rolled
+  let dropped: number[] = []
   if (keepOp && keepRaw !== null) {
     const keepCount = Math.min(rolled.length, keepRaw)
     const sorted = [...rolled].sort((a, b) => a - b)
     kept = keepOp === 'kh' ? sorted.slice(sorted.length - keepCount) : sorted.slice(0, keepCount)
+    dropped = keepOp === 'kh' ? sorted.slice(0, sorted.length - keepCount) : sorted.slice(keepCount)
   }
   const total = kept.reduce((sum, roll) => sum + roll, 0) + modifier
-  return { rolls: kept, total }
+  return { rolls: kept, total, dropped, sides, modifier }
 }
 
 /** Next index in a turn order. Wraps to the start. An empty list stays at 0. */
@@ -82,12 +87,14 @@ export function nextPlayer(names: string[], index: number): number {
   return ((next % names.length) + names.length) % names.length
 }
 
-/** Exactly one imposter when there is at least one name. */
-export function assignRoles(names: string[], seed: number): { name: string; role: 'imposter' | 'crew' }[] {
+/** `count` imposters (one by default), never more than everyone but one player. */
+export function assignRoles(names: string[], seed: number, count = 1): { name: string; role: 'imposter' | 'crew' }[] {
   if (names.length < 1) return []
   const rand = mulberry32(seed)
-  const imposter = Math.floor(rand() * names.length)
-  return names.map((name, index) => ({ name, role: index === imposter ? 'imposter' : 'crew' }))
+  const wanted = Math.max(1, Math.min(Math.floor(count), Math.max(1, names.length - 1)))
+  const picked = new Set<number>()
+  while (picked.size < wanted) picked.add(Math.floor(rand() * names.length))
+  return names.map((name, index) => ({ name, role: picked.has(index) ? 'imposter' : 'crew' }))
 }
 
 /** Prompt at `index`, wrapping around the list. */

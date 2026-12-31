@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PDFDocument, StandardFonts, degrees } from 'pdf-lib'
+import { PDFDocument, StandardFonts, degrees } from '@cantoo/pdf-lib'
 import { PDFDocument as ForkDocument } from '@cantoo/pdf-lib'
 import {
   autoLandscape,
@@ -28,10 +28,10 @@ import {
   expandTabs,
   layoutText,
   paginate,
-  unsupportedChars,
   wrapLine,
   type TextPdfOptions,
 } from '../lib/textPdf'
+import { unsupportedChars } from '../lib/winAnsi'
 import {
   ALL_ALLOWED,
   LockError,
@@ -269,7 +269,7 @@ describe('text to pdf', () => {
     expect(paginate([], 3)).toEqual([[]])
   })
 
-  it('finds characters outside WinAnsi', () => {
+  it('knows which characters the built-in fonts lack', () => {
     expect(unsupportedChars('Café “quoted” — €5')).toEqual([])
     expect(unsupportedChars('नमस्ते 🎉 ok')).toContain('🎉')
     expect(unsupportedChars('नमस्ते')).toContain('न')
@@ -474,7 +474,7 @@ describe('pdf inspector', () => {
     const doc = await PDFDocument.create()
     doc.addPage()
     const js = doc.context.obj({ S: 'JavaScript', JS: 'app.alert(1)' })
-    doc.catalog.set((await import('pdf-lib')).PDFName.of('OpenAction'), doc.context.register(js))
+    doc.catalog.set((await import('@cantoo/pdf-lib')).PDFName.of('OpenAction'), doc.context.register(js))
     const report = await inspectPdfBytes(await doc.save())
     expect(report.safety.openAction).toBe(true)
     expect(report.safety.javascript).toBeGreaterThan(0)

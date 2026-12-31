@@ -1,0 +1,378 @@
+.graph-layout {
+  display: grid;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.graph-column {
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.graph-main,
+.graph-side,
+.graph-out {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.graph-main > *,
+.graph-side > *,
+.graph-out > * {
+  margin: 0;
+  min-width: 0;
+}
+
+.graph-left {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.graph-notes {
+  display: grid;
+  gap: 0.4rem;
+  padding-inline: 0.25rem;
+}
+
+.graph-notes > * {
+  margin: 0;
+}
+
+.graph-notes .status-line:empty {
+  display: none;
+}
+
+.graph-side h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.graph-box {
+  position: relative;
+  height: clamp(16rem, 46vh, 26rem);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.graph-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.graph-canvas:active {
+  cursor: grabbing;
+}
+
+.graph-canvas:focus-visible {
+  outline: var(--focus);
+  outline-offset: -3px;
+}
+
+.graph-buttons {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  display: grid;
+  gap: 0.3rem;
+}
+
+.graph-buttons .icon-btn {
+  background: var(--bg-elev);
+}
+
+.graph-reading {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  max-width: calc(100% - 4.5rem);
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-xs);
+  background: var(--bg-elev);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.graph-actions {
+  align-items: center;
+}
+
+.graph-lines {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+
+.graph-line {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.graph-line .text-input {
+  font-family: var(--font-mono);
+}
+
+.graph-line .text-input[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.graph-lines .hint,
+.graph-lines .status-bad {
+  margin: 0.25rem 0 0;
+}
+
+/* The number is also written on the line in the graph. */
+.graph-eye {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-width: 2.75rem;
+  min-height: 2.25rem;
+  padding: 0 0.35rem;
+  border: 3px solid;
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
+.graph-eye[aria-pressed='false'] {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.graph-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(2.75rem, 1fr));
+  gap: 0.3rem;
+}
+
+.graph-key {
+  min-height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-mute);
+  color: var(--ink);
+  font-size: 0.95rem;
+}
+
+.graph-key:hover {
+  background: var(--bg-sunken);
+}
+
+.graph-sliders {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.graph-sliders h2 {
+  margin: 0;
+}
+
+.graph-slider {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.graph-slider-head,
+.graph-slider-track {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.graph-slider-head label {
+  font-size: 1.05rem;
+  white-space: nowrap;
+}
+
+.graph-slider-head .text-input {
+  max-width: 7rem;
+}
+
+.graph-slider-head .icon-btn {
+  margin-inline-start: auto;
+}
+
+.graph-slider-track .text-input {
+  flex: 0 0 3.6rem;
+  width: 3.6rem;
+  padding-inline: 0.35rem;
+  text-align: center;
+}
+
+.graph-slider-track input[type='range'] {
+  flex: 1 1 4rem;
+  min-width: 0;
+}
+
+.graph-points,
+.graph-table,
+.graph-window {
+  margin-top: var(--space-4);
+}
+
+.graph-points ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.graph-points li button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.15rem 0.75rem;
+  width: 100%;
+  min-height: 2.5rem;
+  align-items: center;
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font-size: 0.88rem;
+  text-align: start;
+}
+
+.graph-points li button:hover {
+  background: var(--bg-mute);
+}
+
+.graph-points strong {
+  font-family: var(--font-mono);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+:is(.graph-table, .graph-window) summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.graph-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-3);
+  align-items: end;
+  margin-top: var(--space-3);
+}
+
+.graph-fields .field {
+  margin: 0;
+}
+
+.graph-scroll {
+  margin-top: var(--space-3);
+  overflow-x: auto;
+}
+
+.graph-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-scroll :is(th, td) {
+  padding: 0.4rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  text-align: end;
+  white-space: nowrap;
+}
+
+.graph-scroll thead th {
+  max-width: 14rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The graph stays in sight on a phone while a slider moves or a line is typed. */
+@media (max-width: 759px) and (min-height: 600px) {
+  .graph-left {
+    display: contents;
+  }
+
+  .graph-main {
+    position: sticky;
+    top: var(--header-h);
+    z-index: 2;
+    padding: 0.5rem;
+  }
+
+  .graph-box {
+    height: clamp(13.5rem, 36vh, 20rem);
+  }
+
+  .graph-column :is(input, button) {
+    scroll-margin-top: calc(var(--header-h) + clamp(13.5rem, 36vh, 20rem) + 2rem);
+  }
+}
+
+@media (min-width: 760px) {
+  .graph-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem);
+  }
+}
+
+@media (min-width: 1000px) and (min-height: 700px) {
+  .graph-box {
+    height: clamp(24rem, 60vh, 44rem);
+  }
+
+  /* The lines can grow long; the graph stays beside them. */
+  .graph-left {
+    position: sticky;
+    top: calc(var(--header-h) + var(--space-3));
+  }
+}
+
+@media (pointer: coarse) {
+  .graph-line .text-input,
+  .graph-slider .text-input,
+  .graph-fields .text-input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .graph-eye,
+  .graph-key,
+  .graph-points li button {
+    min-height: 44px;
+  }
+
+  .graph-keys {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+
+  .graph-slider-track input[type='range'] {
+    min-height: 44px;
+  }
+
+  :is(.graph-table, .graph-window) summary {
+    min-height: 44px;
+    align-content: center;
+  }
+}

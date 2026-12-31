@@ -1,0 +1,354 @@
+.diag-tool {
+  min-width: 0;
+}
+
+.panel .diag-sub {
+  margin: 1.2rem 0 0.35rem;
+  font-size: 1rem;
+}
+
+.diag-warn {
+  margin: 0.7rem 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+/* Fired twice. The thick broken edge says so without relying on the colour. */
+.diag-key[data-double],
+.diag-choice[data-double] {
+  border: 2px dashed var(--warn);
+}
+
+.diag-key[data-double]:not([data-held]) {
+  background: color-mix(in srgb, var(--warn) 16%, var(--bg-elev));
+}
+
+.diag-choice[data-double] span {
+  display: block;
+}
+
+/* ---------- Keys held together ---------- */
+
+.diag-combo-now {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.6rem 0 0.3rem;
+}
+
+.diag-combo-now .diag-key {
+  flex: none;
+  min-width: 2.6rem;
+  padding: 0 0.8rem;
+  font-size: 0.85rem;
+}
+
+.diag-combo-say {
+  min-height: 1.5em;
+  margin: 0 0 0.5rem;
+}
+
+.diag-combo-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.diag-combo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font-size: 0.85rem;
+}
+
+.diag-combo[aria-current] {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.diag-combo[data-result='pass'] {
+  border-color: var(--ok);
+}
+
+.diag-combo[data-result='pass'] svg {
+  color: var(--ok);
+}
+
+.diag-combo[data-result='missing'] {
+  border-color: var(--danger);
+}
+
+.diag-combo[data-result='missing'] svg {
+  color: var(--danger);
+}
+
+/* ---------- Screen tests ---------- */
+
+.diag-tests {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+  gap: 0.6rem;
+}
+
+.diag-test {
+  display: grid;
+  gap: 0.15rem;
+  align-content: start;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  text-align: left;
+}
+
+.diag-test span {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.diag-test:hover {
+  border-color: var(--accent);
+}
+
+.diag-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  overflow: hidden;
+  outline: none;
+}
+
+.diag-picture {
+  position: absolute;
+  inset: 0;
+}
+
+.diag-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.diag-bar {
+  position: absolute;
+  bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  left: 50%;
+  width: min(34rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 1.5rem);
+  overflow: auto;
+  transform: translateX(-50%);
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+
+.diag-bar p {
+  margin: 0;
+}
+
+.diag-bar .field {
+  margin: 0.6rem 0 0;
+}
+
+.diag-levels .segmented-block {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.diag-levels .segmented-option {
+  padding-inline: 0.2rem;
+}
+
+.diag-bar-top {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.diag-bar-top p {
+  flex: 1;
+  min-width: 0;
+}
+
+.diag-bar-count {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.diag-bar .diag-bar-hint {
+  margin-top: 0.4rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.diag-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+/* Fixed black and white: the contrast is what is being tested. */
+.diag-text {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  background: #fff;
+}
+
+.diag-lines {
+  display: block;
+  width: 100%;
+  height: clamp(4rem, 18vh, 10rem);
+}
+
+.diag-text-halves {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.diag-text-halves > div {
+  padding: 1rem;
+  background: #fff;
+  color: #000;
+  overflow: hidden;
+}
+
+.diag-text-halves > div[data-side='dark'] {
+  background: #000;
+  color: #fff;
+}
+
+.diag-text-halves p {
+  margin: 0 0 0.55em;
+  line-height: 1.35;
+}
+
+@media (max-width: 640px) {
+  .diag-text-halves {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+}
+
+/* ---------- Touch grid ---------- */
+
+.diag-touch {
+  background: var(--bg);
+}
+
+.diag-touch-field {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.diag-touch-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+
+.diag-touch-grid span {
+  border: 1px solid var(--line-strong);
+}
+
+.diag-touch-grid span[data-hit] {
+  border-color: transparent;
+  background: var(--accent);
+}
+
+.diag-touch-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(17rem, calc(100% - 2rem));
+  transform: translate(-50%, -50%);
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-pop);
+  text-align: center;
+}
+
+.diag-touch-card p {
+  margin: 0 0 0.6rem;
+}
+
+.diag-touch-card strong {
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Out of sight while a finger is down, so the squares under it can be seen filling. */
+.diag-touch-card[data-touching] {
+  opacity: 0;
+}
+
+.diag-touch-result {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 1.1rem;
+  align-items: start;
+  margin-top: 1rem;
+}
+
+.diag-touch-map {
+  display: grid;
+  width: fit-content;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+}
+
+.diag-touch-map span {
+  width: clamp(4px, 1.6vw, 10px);
+  aspect-ratio: 1;
+  background: color-mix(in srgb, var(--ok) 55%, var(--bg-elev));
+}
+
+.diag-touch-map span[data-missed] {
+  background: var(--danger);
+}
+
+.diag-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+
+@media (pointer: coarse) {
+  .diag-tool input[type='range'] {
+    min-height: 2.75rem;
+  }
+
+  .diag-tool .btn,
+  .diag-tool .segmented-option,
+  .diag-overlay .btn,
+  .diag-overlay .segmented-option {
+    min-height: 2.75rem;
+  }
+
+  .diag-overlay .icon-btn {
+    width: 2.75rem;
+    min-height: 2.75rem;
+  }
+}

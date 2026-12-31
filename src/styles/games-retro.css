@@ -1,0 +1,17 @@
+/* Games: retro group. */
+
+/* Action buttons in two columns, so a three-button pad stays one row beside
+   the d-pad on a 360px phone. A wide button spans both columns. */
+.retro-pad-grid {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: var(--space-2);
+}
+
+.retro-pad-grid > .is-wide {
+  grid-column: 1 / -1;
+}
+
+.retro-pad-grid .game-pad-btn {
+  min-width: calc(var(--pad) * 1.2);
+}

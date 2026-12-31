@@ -45,7 +45,7 @@ function magicBytes(): Uint8Array {
   return new TextEncoder().encode(MAGIC)
 }
 
-async function deriveKey(password: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
+export async function deriveKey(password: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey(
     'raw',
     new TextEncoder().encode(password) as BufferSource,

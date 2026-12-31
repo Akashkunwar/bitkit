@@ -2,7 +2,7 @@ type Point = { x: number; y: number }
 
 const STITCH_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 
-export function perlerCounts(colors: string[]): Record<string, number> {
+export function beadCounts(colors: string[]): Record<string, number> {
   const counts: Record<string, number> = {}
   for (const color of colors) counts[color] = (counts[color] ?? 0) + 1
   return counts
@@ -74,7 +74,7 @@ export function stringArtSteps(nails: number): [number, number][] {
   return steps
 }
 
-/** Integer Minecraft-circle offsets. Radius 2 includes the four axis points. */
+/** Integer offsets for a circle built from blocks. Radius 2 includes the four axis points. */
 export function circlePoints(radius: number): Point[] {
   const r = Math.max(0, Math.round(radius))
   const points: Point[] = []

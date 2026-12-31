@@ -1,11 +1,15 @@
 import { useState } from 'react'
-import { PDFDocument } from 'pdf-lib'
-import { triggerDownload } from '../lib/download'
+import { downloadNamed } from '../lib/download'
+import { useI18n } from '../lib/i18n'
+import { loadPdfLib } from '../lib/pdfLib'
 import { LABEL_PAGE, labelGrid, type PageSize } from '../lib/labelSheet'
+import { ErrorText } from './ErrorText'
 
 type Props = {
   /** Used once per cell when the list below is empty. */
   sample: string
+  /** One for each cell. The box to type a list in is then left out. */
+  values?: string[]
   renderPng: (value: string) => Promise<Blob>
 }
 
@@ -13,7 +17,9 @@ type Props = {
  * A printable page of codes. One value per line, or leave the list empty
  * to repeat the code that is already on screen.
  */
-export function LabelSheet({ sample, renderPng }: Props) {
+export function LabelSheet({ sample, values: given, renderPng }: Props) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [lines, setLines] = useState('')
   const [cols, setCols] = useState(3)
   const [rows, setRows] = useState(8)
@@ -26,14 +32,21 @@ export function LabelSheet({ sample, renderPng }: Props) {
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
-    const values = typed.length ? typed : sample.trim() ? Array.from({ length: cols * rows }, () => sample.trim()) : []
+    const repeated = sample.trim() ? Array.from({ length: cols * rows }, () => sample.trim()) : []
+    const values = given?.length ? given : typed.length ? typed : repeated
     if (!values.length) {
-      setError('Enter a value, or fill the list with one code per line.')
+      setError(
+        L(
+          'Enter a value, or fill the list with one code per line.',
+          'एक कोड लिखें, या सूची में हर लाइन पर एक कोड भरें।',
+        ),
+      )
       return
     }
     setBusy(true)
     setError(null)
     try {
+      const { PDFDocument } = await loadPdfLib()
       const pdf = await PDFDocument.create()
       const cells = labelGrid({ page, cols, rows })
       const size = LABEL_PAGE[page]
@@ -60,9 +73,9 @@ export function LabelSheet({ sample, renderPng }: Props) {
         }
       }
       const bytes = await pdf.save()
-      triggerDownload(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' }), 'labels.pdf')
+      await downloadNamed(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'application/pdf' }), 'labels.pdf')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not build the label sheet.')
+      setError(err instanceof Error ? err.message : L('Could not make the label sheet.', 'लेबल का पेज नहीं बन सका।'))
     } finally {
       setBusy(false)
     }
@@ -70,23 +83,30 @@ export function LabelSheet({ sample, renderPng }: Props) {
 
   return (
     <details className="label-sheet">
-      <summary>Print a label sheet</summary>
-      <p className="hint">
-        One code per line, or leave this empty to fill the page with the code above. The PDF stays on this device.
-      </p>
-      <label className="field">
-        <span>Values</span>
-        <textarea
-          className="code-area"
-          rows={5}
-          value={lines}
-          placeholder={sample || 'One value per line'}
-          onChange={(event) => setLines(event.target.value)}
-        />
-      </label>
+      <summary>{L('Print a label sheet', 'लेबल का पेज छापें')}</summary>
+      {given ? null : (
+        <>
+          <p className="hint">
+            {L(
+              'One code per line. Leave it empty to fill the page with the code above.',
+              'हर लाइन पर एक कोड। ऊपर वाले कोड से पूरा पेज भरने के लिए इसे ख़ाली छोड़ें।',
+            )}
+          </p>
+          <label className="field">
+            <span>{L('Codes', 'कोड')}</span>
+            <textarea
+              className="code-area"
+              rows={5}
+              value={lines}
+              placeholder={sample || L('One code per line', 'हर लाइन पर एक कोड')}
+              onChange={(event) => setLines(event.target.value)}
+            />
+          </label>
+        </>
+      )}
       <div className="row">
         <label className="field" style={{ flex: 1 }}>
-          <span>Columns</span>
+          <span>{L('Columns', 'कॉलम')}</span>
           <input
             className="text-input"
             type="number"
@@ -97,7 +117,7 @@ export function LabelSheet({ sample, renderPng }: Props) {
           />
         </label>
         <label className="field" style={{ flex: 1 }}>
-          <span>Rows</span>
+          <span>{L('Rows', 'पंक्तियाँ')}</span>
           <input
             className="text-input"
             type="number"
@@ -108,17 +128,17 @@ export function LabelSheet({ sample, renderPng }: Props) {
           />
         </label>
         <label className="field" style={{ flex: 1 }}>
-          <span>Page</span>
+          <span>{L('Page', 'पेज')}</span>
           <select className="text-input" value={page} onChange={(event) => setPage(event.target.value as PageSize)}>
             <option value="a4">A4</option>
-            <option value="letter">Letter</option>
+            <option value="letter">{L('Letter', 'लेटर')}</option>
           </select>
         </label>
       </div>
       <button type="button" className="btn" disabled={busy} onClick={() => void download()}>
-        {busy ? 'Building…' : 'Download label PDF'}
+        {busy ? L('Making the PDF…', 'PDF बन रही है…') : L('Download label PDF', 'लेबल की PDF डाउनलोड करें')}
       </button>
-      {error ? <p className="status-bad">{error}</p> : null}
+      <ErrorText>{error}</ErrorText>
     </details>
   )
 }

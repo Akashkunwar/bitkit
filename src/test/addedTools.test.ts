@@ -9,7 +9,7 @@ import { applyRename, conflictsWithExisting, planRename } from '../lib/rename'
 import { tarExtract, tarPack } from '../lib/tar'
 import { zipDeflate } from '../lib/zip'
 import { unzip } from '../lib/zipRead'
-import { HI_TOOLS } from '../lib/hiTools'
+import { hindiCopy } from '../lib/hiTools'
 import { tools } from '../registry'
 
 const books = {
@@ -128,8 +128,8 @@ describe('tar and deflate', () => {
 describe('hindi catalog', () => {
   it('names every tool', () => {
     for (const tool of tools) {
-      expect(HI_TOOLS[tool.id]?.title.length, tool.id).toBeGreaterThan(0)
-      expect(HI_TOOLS[tool.id]?.blurb.length, tool.id).toBeGreaterThan(8)
+      expect(hindiCopy(tool)?.title.length, tool.id).toBeGreaterThan(0)
+      expect(hindiCopy(tool)?.blurb.length, tool.id).toBeGreaterThan(8)
     }
   })
 })

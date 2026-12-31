@@ -28,3 +28,12 @@ dev-dist
 graphify-out/
 .claude/settings.local.json
 .shots/
+
+# saved AI chats: they can hold private paths and names
+*session-transcript*
+*.transcript.md
+
+# made by npm run stores, and the key an Android app is signed with
+stores/out
+*.keystore
+*.jks

@@ -3,59 +3,51 @@
  *
  * Paradee-8M (Apache-2.0, distilled from Kokoro-82M) turns phonemes into a
  * 24 kHz waveform. The pronunciation model and its word lists are Paradee's
- * own G2P, also Apache-2.0. Fetches below download those files and the ONNX
- * runtime. The text itself is never sent anywhere.
+ * own G2P, also Apache-2.0. They are listed in engineFiles.ts and checked before
+ * use; the ONNX runtime comes with BitKit. The text itself is never sent anywhere.
  */
 
 import type { InferenceSession, Tensor } from 'onnxruntime-web/wasm'
+import { ENGLISH_WORDS, VOICE_CACHE, VOICE_FILES } from '../engineFiles'
+import { DownloadError, getPinned, type PinnedFile } from '../pinnedFile'
 import type { DictionaryEntry } from './english'
 import { ParadeeG2P, type G2PData, type G2PItem } from './g2p'
 import { phonemeIds } from './vocab'
 import { withBreath } from './wav'
 import { isNaturalVoice, languageForVoice, NATURAL_VOICES, type NaturalVoiceId } from './voices'
 
-const ORT_VERSION = '1.31.1'
-const PARADEE_COMMIT = '2de547e45da92840a636c499eb0782e988be1e47'
-const MISAKI_COMMIT = 'fba1236595f2d2bf21d414ba6e57d25256afada3'
-const MODEL_URL = 'https://huggingface.co/sahilmahendrakar/Paradee-8M-v1.3/resolve/main/onnx/paradee_int8.onnx'
-const G2P_URL = `https://cdn.jsdelivr.net/gh/sahilmahendrakar/paradee@${PARADEE_COMMIT}/paradee/data/g2p.onnx`
-const LEXICON_URL = `https://cdn.jsdelivr.net/gh/sahilmahendrakar/paradee@${PARADEE_COMMIT}/paradee/data/g2p.json.gz`
-const DICT_URL = `https://cdn.jsdelivr.net/gh/hexgrad/misaki@${MISAKI_COMMIT}/misaki/data`
-const WASM_PATH = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`
-const CACHE = 'bitkit-natural-voice'
 const MAX_PHONEMES = 510
 
 type Ort = {
   Tensor: new (type: string, data: ArrayBufferView, dims: readonly number[]) => Tensor
-  env: { wasm: { wasmPaths: string; numThreads: number } }
+  env: { wasm: { numThreads: number } }
   InferenceSession: {
     create(data: ArrayBuffer, options: { executionProviders: string[] }): Promise<InferenceSession>
   }
 }
 
-export type VoiceStatus = (message: string) => void
+export type VoiceStep = { step: 'download'; percent: number } | { step: 'words'; percent: number } | { step: 'engine' }
+export type VoiceStatus = (step: VoiceStep) => void
 
-async function cachedBytes(url: string): Promise<ArrayBuffer> {
-  let cache: Cache | null = null
-  try {
-    cache = await caches.open(CACHE)
-    const hit = await cache.match(url)
-    if (hit) return hit.arrayBuffer()
-  } catch {
-    cache = null
+export class VoiceError extends Error {
+  constructor(readonly code: 'download' | 'engine') {
+    super(code)
+    this.name = 'VoiceError'
   }
-  const response = await fetch(url)
-  if (!response.ok)
-    throw new Error('Could not download the natural voice. Check the connection, or use a device voice.')
-  const bytes = await response.arrayBuffer()
-  if (cache) {
-    try {
-      await cache.put(url, new Response(bytes.slice(0)))
-    } catch {
-      /* storage full or private mode — the bytes are still in hand */
-    }
-  }
-  return bytes
+}
+
+/** All of these at once, with one figure for how far along they are. */
+async function fetchAll(files: PinnedFile[], onPercent: (percent: number) => void): Promise<ArrayBuffer[]> {
+  const total = files.reduce((sum, file) => sum + file.bytes, 0)
+  const counts = files.map(() => 0)
+  return Promise.all(
+    files.map((file, i) =>
+      getPinned(file, VOICE_CACHE, (count) => {
+        counts[i] = count
+        onPercent(Math.floor((counts.reduce((sum, n) => sum + n, 0) / total) * 100))
+      }),
+    ),
+  )
 }
 
 async function gunzipJson(bytes: ArrayBuffer): Promise<G2PData> {
@@ -136,12 +128,7 @@ class Engine {
 
   private async ensureEnglish(lang: 'en-us' | 'en-gb', onStatus?: VoiceStatus) {
     if (this.dictionaries.has(lang)) return
-    onStatus?.('Downloading the pronunciation dictionary…')
-    const accent = lang === 'en-gb' ? 'gb' : 'us'
-    const [gold, silver] = await Promise.all([
-      cachedBytes(`${DICT_URL}/${accent}_gold.json`),
-      cachedBytes(`${DICT_URL}/${accent}_silver.json`),
-    ])
+    const [gold, silver] = await fetchAll(ENGLISH_WORDS[lang], (percent) => onStatus?.({ step: 'words', percent }))
     const parse = (bytes: ArrayBuffer) => JSON.parse(new TextDecoder().decode(bytes)) as Record<string, DictionaryEntry>
     this.g2p.setEnglish(lang, parse(gold), parse(silver))
     this.dictionaries.add(lang)
@@ -196,16 +183,13 @@ class Engine {
 let loading: Promise<Engine> | null = null
 
 async function create(onStatus?: VoiceStatus): Promise<Engine> {
-  onStatus?.('Downloading the natural voice…')
+  const [model, g2pModel, lexicon] = await fetchAll(
+    [VOICE_FILES.model, VOICE_FILES.g2p, VOICE_FILES.letters],
+    (percent) => onStatus?.({ step: 'download', percent }),
+  )
+  onStatus?.({ step: 'engine' })
   const ort = (await import('onnxruntime-web/wasm')) as unknown as Ort
-  ort.env.wasm.wasmPaths = WASM_PATH
   ort.env.wasm.numThreads = 1
-  const [model, g2pModel, lexicon] = await Promise.all([
-    cachedBytes(MODEL_URL),
-    cachedBytes(G2P_URL),
-    cachedBytes(LEXICON_URL),
-  ])
-  onStatus?.('Starting the voice…')
   const data = await gunzipJson(lexicon)
   const [voice, g2pSession] = await Promise.all([
     ort.InferenceSession.create(model, { executionProviders: ['wasm'] }),
@@ -219,7 +203,7 @@ function engine(onStatus?: VoiceStatus): Promise<Engine> {
   if (!loading) {
     loading = create(onStatus).catch((error: unknown) => {
       loading = null
-      throw error
+      throw new VoiceError(error instanceof DownloadError ? 'download' : 'engine')
     })
   }
   return loading

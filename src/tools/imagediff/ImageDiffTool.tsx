@@ -3,13 +3,17 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
-import { triggerDownload } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { downloadNamed } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { useI18n } from '../../lib/i18n'
 import { diffPixels, highlightChanges } from '../../lib/imageDiff'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
 type Slot = 'a' | 'b'
-type Mode = 'slider' | 'changes'
+const MODE_IDS = ['slider', 'changes'] as const
+type Mode = (typeof MODE_IDS)[number]
 
 function loadImage(file: File): Promise<{ image: HTMLImageElement; url: string }> {
   return new Promise((resolve, reject) => {
@@ -52,7 +56,7 @@ function overlap(
 export default function ImageDiffTool() {
   const { language } = useI18n()
   const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
-  const [mode, setMode] = useState<Mode>('changes')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'changes')
   const [slot, setSlot] = useState<Slot>('a')
   const [urls, setUrls] = useState<{ a: string | null; b: string | null }>({ a: null, b: null })
   const [images, setImages] = useState<{ a: HTMLImageElement | null; b: HTMLImageElement | null }>({ a: null, b: null })
@@ -135,11 +139,14 @@ export default function ImageDiffTool() {
     }
   }
 
+  const revealAt = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (!rect.width) return
+    setSlider(Math.round(Math.min(100, Math.max(0, ((event.clientX - rect.left) / rect.width) * 100))))
+  }
+
   return (
-    <ToolLayout
-      title="Image compare"
-      lede="Slide between two screenshots, or mark the pixels that changed. Both images stay in this tab."
-    >
+    <ToolLayout title="Image compare" lede="Slide between two screenshots, or mark the pixels that changed.">
       <Segmented
         label={L('View', 'दृश्य')}
         value={mode}
@@ -150,32 +157,47 @@ export default function ImageDiffTool() {
         onChange={setMode}
       />
       <DropZone
+        sample="photo-pair"
+        compact={Boolean(urls.a && urls.b)}
         label={
           slot === 'a'
             ? L('Drop the first image.', 'पहली तस्वीर डालें।')
             : L('Drop the second image.', 'दूसरी तस्वीर डालें।')
         }
-        hint={L('Drop again to fill the empty side.', 'खाली तरफ भरने के लिए दोबारा डालें।')}
+        hint={L('Add another to fill the empty side.', 'खाली तरफ भरने के लिए एक और जोड़ें।')}
         onFiles={(files) => files[0] && void take(slot, files[0])}
       />
-      {error ? <p className="status-bad">{error}</p> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       <div className="split">
         <section className="panel">
           {mode === 'slider' && urls.a && urls.b ? (
-            <div style={{ position: 'relative' }}>
-              <img src={urls.a} alt={L('First image', 'पहली तस्वीर')} style={{ display: 'block', width: '100%' }} />
+            <div
+              className="diff-slider"
+              onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId)
+                revealAt(event)
+              }}
+              onPointerMove={(event) => {
+                if (event.currentTarget.hasPointerCapture(event.pointerId)) revealAt(event)
+              }}
+            >
+              <img src={urls.a} alt={L('First image', 'पहली तस्वीर')} draggable={false} />
               <img
+                className="diff-slider-top"
                 src={urls.b}
                 alt={L('Second image', 'दूसरी तस्वीर')}
-                style={{
-                  position: 'absolute',
-                  inset: 0,
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'fill',
-                  clipPath: `inset(0 ${100 - slider}% 0 0)`,
-                }}
+                draggable={false}
+                style={{ clipPath: `inset(0 ${100 - slider}% 0 0)` }}
               />
+              <span className="diff-slider-line" style={{ left: `${slider}%` }} aria-hidden="true">
+                <span className="diff-slider-knob" />
+              </span>
+              <span className="diff-slider-tag" data-side="left">
+                {L('Second', 'दूसरी')}
+              </span>
+              <span className="diff-slider-tag" data-side="right">
+                {L('First', 'पहली')}
+              </span>
             </div>
           ) : preview ? (
             <div className="preview-frame">
@@ -185,7 +207,9 @@ export default function ImageDiffTool() {
             <div className="row">
               {urls.a ? <img src={urls.a} alt={L('First image', 'पहली तस्वीर')} style={{ maxWidth: '48%' }} /> : null}
               {urls.b ? <img src={urls.b} alt={L('Second image', 'दूसरी तस्वीर')} style={{ maxWidth: '48%' }} /> : null}
-              {!urls.a && !urls.b ? <p className="muted">{L('Drop two images.', 'दो तस्वीरें डालें।')}</p> : null}
+              {!urls.a && !urls.b ? (
+                <p className="muted">{L('Add two images to compare.', 'तुलना के लिए दो तस्वीरें जोड़ें।')}</p>
+              ) : null}
             </div>
           )}
         </section>
@@ -213,9 +237,12 @@ export default function ImageDiffTool() {
           </button>
           {stats ? <p className="hint">{stats}</p> : null}
           {diffBlob ? (
-            <button type="button" className="btn" onClick={() => triggerDownload(diffBlob, 'image-diff.png')}>
-              {L('Download difference', 'अंतर डाउनलोड करें')}
-            </button>
+            <div className="row">
+              <button type="button" className="btn" onClick={() => void downloadNamed(diffBlob, 'image-diff.png')}>
+                {L('Download difference', 'अंतर डाउनलोड करें')}{' '}
+              </button>{' '}
+              <CopyImageButton image={diffBlob} />
+            </div>
           ) : null}
         </aside>
       </div>

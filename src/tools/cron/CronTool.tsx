@@ -4,9 +4,12 @@ import { SendTo } from '../../components/SendTo'
 import { useHandoff } from '../../lib/useHandoff'
 import { useCopied } from '../../lib/useCopied'
 import { CRON_FIELDS, describeCron, nextRuns, parseCron, PRESETS } from '../../lib/cron'
+import { useShareLink } from '../../lib/shareLink'
+import { dateLocale } from '../../lib/numberStyle'
 
 export default function CronTool() {
   const [expr, setExpr] = useState('0 9 * * 1-5')
+  useShareLink({ expr: [expr, setExpr] })
   const { copied, copy } = useCopied()
 
   useHandoff((payload) => {
@@ -45,63 +48,73 @@ export default function CronTool() {
 
   return (
     <ToolLayout title="Cron builder" lede="Write a schedule, read it back in plain English, and check the next runs.">
-      <label className="field">
-        <span>Expression</span>
-        <input
-          className="text-input mono-val"
-          spellCheck={false}
-          value={expr}
-          onChange={(e) => setExpr(e.target.value)}
-        />
-      </label>
-
-      {parsed.error ? <p className="status-bad">{parsed.error}</p> : <p className="status-ok">{parsed.description}</p>}
-
-      <div className="cron-grid">
-        {CRON_FIELDS.map((field, i) => (
-          <label key={field.key} className="field">
-            <span>
-              {field.label}{' '}
-              <span className="hint">
-                ({field.min}–{field.max})
-              </span>
-            </span>
+      <div className="split dev-split">
+        <section className="panel">
+          <label className="field">
+            <span>Expression</span>
             <input
-              className="text-input mono-val"
+              className="text-input cron-expr"
               spellCheck={false}
-              value={fields[i] ?? '*'}
-              onChange={(e) => setField(i, e.target.value)}
+              autoComplete="off"
+              aria-invalid={parsed.error ? true : undefined}
+              value={expr}
+              onChange={(e) => setExpr(e.target.value)}
             />
           </label>
-        ))}
-      </div>
 
-      <p className="field-label" style={{ marginTop: '1rem' }}>
-        Common schedules
-      </p>
-      <div className="chip-row">
-        {PRESETS.map((preset) => (
-          <button
-            key={preset.expr}
-            type="button"
-            className={expr === preset.expr ? 'chip chip-on' : 'chip'}
-            onClick={() => setExpr(preset.expr)}
-          >
-            {preset.label}
-          </button>
-        ))}
-      </div>
-
-      {runs.length ? (
-        <>
-          <p className="field-label" style={{ marginTop: '1rem' }}>
-            Next runs — your local time
+          <p className={parsed.error ? 'cron-reading banner warn' : 'cron-reading banner'} aria-live="polite">
+            {parsed.error ?? parsed.description}
           </p>
-          <ul className="result-list">
-            {runs.map((run) => (
-              <li key={run.toISOString()} className="result-row">
-                <span className="mono-val">
-                  {run.toLocaleString(undefined, {
+
+          <div className="cron-grid">
+            {CRON_FIELDS.map((field, i) => (
+              <label key={field.key} className="field">
+                <span>
+                  {field.label}{' '}
+                  <span className="cron-range">
+                    {field.min}–{field.max}
+                  </span>
+                </span>
+                <input
+                  className="text-input cron-part"
+                  spellCheck={false}
+                  autoComplete="off"
+                  value={fields[i] ?? '*'}
+                  onChange={(e) => setField(i, e.target.value)}
+                />
+              </label>
+            ))}
+          </div>
+
+          <p className="field-label">Common schedules</p>
+          <div className="chip-row">
+            {PRESETS.map((preset) => (
+              <button
+                key={preset.expr}
+                type="button"
+                className={expr === preset.expr ? 'chip chip-on' : 'chip'}
+                aria-pressed={expr === preset.expr}
+                onClick={() => setExpr(preset.expr)}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <p className="hint cron-note">
+            Five fields: minute, hour, day of month, month, weekday. When both day-of-month and weekday are restricted,
+            cron runs when <em>either</em> matches — that is standard behaviour, not a bug.
+          </p>
+        </section>
+
+        <aside className="panel">
+          <h3>Next runs</h3>
+          <p className="hint cron-zone">Your local time</p>
+          {runs.length ? (
+            <ol className="cron-runs">
+              {runs.map((run) => (
+                <li key={run.toISOString()}>
+                  {run.toLocaleString(dateLocale(), {
                     weekday: 'short',
                     year: 'numeric',
                     month: 'short',
@@ -110,25 +123,25 @@ export default function CronTool() {
                     minute: '2-digit',
                     hour12: false,
                   })}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : null}
-
-      <div className="row" style={{ marginTop: '1rem' }}>
-        <button type="button" className="btn btn-primary" onClick={() => void copy(expr, 'expr')}>
-          {copied === 'expr' ? 'Copied' : 'Copy expression'}
-        </button>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="hint">
+              {parsed.error ? 'Fix the expression to see runs.' : 'No runs in the next few years.'}
+            </p>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            disabled={Boolean(parsed.error)}
+            onClick={() => void copy(expr, 'expr')}
+          >
+            {copied === 'expr' ? 'Copied ✓' : 'Copy expression'}
+          </button>
+          <SendTo from="cron" text={expr} />
+        </aside>
       </div>
-
-      <p className="hint" style={{ marginTop: '0.8rem' }}>
-        Five fields: minute, hour, day of month, month, weekday. When both day-of-month and weekday are restricted, cron
-        runs when <em>either</em> matches — that is standard behaviour, not a bug.
-      </p>
-
-      <SendTo from="cron" text={expr} />
     </ToolLayout>
   )
 }

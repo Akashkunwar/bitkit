@@ -1,0 +1,33 @@
+.camera-dialog {
+  width: min(44rem, 100%);
+}
+
+.camera-view {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 9rem;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+
+.camera-view[hidden] {
+  display: none;
+}
+
+.camera-view video,
+.camera-view img {
+  display: block;
+  max-width: 100%;
+  max-height: min(60dvh, 30rem);
+}
+
+.camera-view [hidden] {
+  display: none;
+}
+
+.camera-view p {
+  position: absolute;
+  color: var(--muted);
+}

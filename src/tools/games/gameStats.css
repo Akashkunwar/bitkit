@@ -1,0 +1,220 @@
+/* Game statistics: one card per game played. */
+
+.gst-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.gst-bar > * {
+  margin-bottom: 0;
+}
+
+.gst-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gst-card {
+  display: grid;
+  align-content: start;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.gst-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.gst-head h3 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.gst-head h3 a {
+  display: block;
+  padding: 0.35rem 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.gst-head h3 a:hover {
+  text-decoration: underline;
+}
+
+.gst-figures {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1rem;
+  margin: 0;
+}
+
+.gst-figures dt {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.gst-figures dd {
+  margin: 0.1rem 0 0;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.gst-figures small {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.gst-meter {
+  height: 0.35rem;
+  border-radius: 99px;
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 0 / var(--w) 100% var(--line);
+}
+
+.gst-levels summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: 0.86rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.gst-levels summary::-webkit-details-marker {
+  display: none;
+}
+
+.gst-levels summary svg {
+  margin-left: 0.3rem;
+  color: var(--muted);
+}
+
+.gst-levels[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.gst-badges {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: 600 0.86rem / 1.3 var(--font-ui);
+  cursor: pointer;
+}
+
+.gst-badges:hover {
+  text-decoration: underline;
+}
+
+.gst-goals summary {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.gst-goals summary::-webkit-details-marker {
+  display: none;
+}
+
+.gst-goals summary svg:last-child {
+  color: var(--muted);
+}
+
+.gst-goals[open] summary svg:last-child {
+  transform: rotate(180deg);
+}
+
+.gst-goals .badge-list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  margin-top: 0.4rem;
+}
+
+.gst-scroll {
+  overflow-x: auto;
+}
+
+.gst-levels table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gst-levels th,
+.gst-levels td {
+  padding: 0.4rem 0.5rem 0.4rem 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+
+.gst-levels thead th {
+  border-top: 0;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.gst-more {
+  margin: 0;
+  color: var(--muted);
+}
+
+.gst-more a {
+  display: inline-block;
+  padding: 0.35rem 0;
+}
+
+.gst-ask {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (pointer: coarse) {
+  .gst-head .icon-btn,
+  .gst-bar .btn,
+  .gst-ask .btn {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .gst-head h3 a,
+  .gst-more a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    padding: 0;
+  }
+}

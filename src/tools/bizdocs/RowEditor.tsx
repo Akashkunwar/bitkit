@@ -1,3 +1,7 @@
+import { useRef } from 'react'
+import { DateField } from '../../components/DateField'
+import { useRemoval } from '../../lib/useRemoval'
+
 type Col<T> = {
   key: keyof T & string
   label: string
@@ -18,6 +22,9 @@ type Props<T extends { id: string }> = {
 
 /** An editable grid of rows, used for line items, challan lines, expenses and hours. */
 export function RowEditor<T extends { id: string }>({ caption, rows, cols, onChange, make, addLabel }: Props<T>) {
+  const takeOut = useRemoval()
+  const latest = useRef(rows)
+  latest.current = rows
   const set = (id: string, key: keyof T, value: string | number) =>
     onChange(rows.map((row) => (row.id === id ? { ...row, [key]: value } : row)))
   const listId = (key: string) => `bzd-list-${caption.replace(/\W+/g, '-').toLowerCase()}-${key}`
@@ -54,10 +61,16 @@ export function RowEditor<T extends { id: string }>({ caption, rows, cols, onCha
                           value={typeof value === 'number' ? value : 0}
                           onChange={(e) => set(row.id, col.key, Number(e.target.value) || 0)}
                         />
+                      ) : col.type === 'date' ? (
+                        <DateField
+                          label={label}
+                          value={typeof value === 'string' ? value : ''}
+                          onChange={(next) => set(row.id, col.key, next)}
+                        />
                       ) : (
                         <input
                           className="grid-input"
-                          type={col.type === 'date' ? 'date' : 'text'}
+                          type="text"
                           aria-label={label}
                           list={col.options ? listId(col.key) : undefined}
                           value={typeof value === 'string' ? value : ''}
@@ -72,7 +85,13 @@ export function RowEditor<T extends { id: string }>({ caption, rows, cols, onCha
                     type="button"
                     className="btn-ghost"
                     aria-label={`Remove row ${index + 1}`}
-                    onClick={() => onChange(rows.filter((r) => r.id !== row.id))}
+                    onClick={() =>
+                      takeOut(
+                        rows,
+                        (change) => onChange(change(latest.current)),
+                        rows.filter((r) => r.id !== row.id),
+                      )
+                    }
                   >
                     ✕
                   </button>

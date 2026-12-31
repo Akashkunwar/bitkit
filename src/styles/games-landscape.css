@@ -1,0 +1,1035 @@
+/*
+ * Games on a phone held sideways (landscape, 560px tall or less).
+ *
+ * The page title folds to one line. Boards and card tables take the full
+ * height on the left, with the score, settings and buttons in a column on the
+ * right. Games with a canvas keep the score above the stage and the touch
+ * controls beside it (games.css); their settings move below the stage.
+ *
+ * A board sizes itself from --game-fit-h, the height it may use. Boards that
+ * are not square set --game-col, the width of the left column.
+ */
+
+@media (orientation: landscape) and (max-height: 560px) {
+  /* ---------- Page title on one line ---------- */
+
+  .tool-layout:has(.game-frame) {
+    gap: var(--space-2);
+  }
+
+  .tool-layout:has(.game-frame) .crumbs,
+  .tool-layout:has(.game-frame) .tool-hero .lede,
+  .tool-layout:has(.game-frame) .tool-hero-row .tool-icon,
+  .tool-layout:has(.game-frame) .tool-hero-actions kbd {
+    display: none;
+  }
+
+  .tool-layout:has(.game-frame) .tool-hero-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .tool-layout:has(.game-frame) .tool-hero h1 {
+    font-size: 1.15rem;
+    line-height: 1.2;
+  }
+
+  .game-frame {
+    gap: var(--space-2);
+    /* The score moving down a line must not pull the board off the top. */
+    overflow-anchor: none;
+  }
+
+  /* ---------- Settings: label and choices on one line ---------- */
+
+  .game-toolbar {
+    align-items: center;
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .game-toolbar > .field {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.6rem;
+  }
+
+  .game-frame[data-stage='canvas']:not([data-fullscreen]) > .game-toolbar {
+    order: 1;
+  }
+
+  .game-frame[data-stage='canvas'] > :is(.game-hud, .game-toolbar) {
+    width: 100%;
+  }
+
+  .game-frame[data-stage='canvas'] .game-body {
+    justify-content: center;
+  }
+
+  /* Tall, narrow stages get thinner rather than run off the screen. */
+  .game-frame[data-stage='canvas'] .game-stage.is-canvas {
+    min-width: min(100%, 8rem);
+  }
+
+  /* ---------- Hint-only pads ---------- */
+
+  /* Beside real buttons the hint would lie on top of the stage. */
+  .game-pad-wrap:has(button) .io-pad-hint {
+    display: none;
+  }
+
+  .game-pad-wrap:not(:has(button)) .game-pad {
+    justify-content: center;
+  }
+
+  /* ---------- Four turn buttons and flippers split to the two thumbs ---------- */
+
+  /* The rows span the stage, so only their buttons may take a tap: the row
+     itself once lay over Play and swallowed it. */
+  .game-play[data-pad] :is(.io-turns, .io-flippers) {
+    pointer-events: none !important;
+  }
+
+  .game-play[data-pad] :is(.io-turns, .io-flippers) > * {
+    pointer-events: auto;
+  }
+
+  .game-play[data-pad] .io-turns {
+    grid-template-columns: var(--pad) var(--pad) 1fr var(--pad);
+    grid-template-rows: repeat(2, calc(var(--pad) * 1.06));
+  }
+
+  .io-turns [data-key='left'] {
+    grid-area: 2 / 1;
+  }
+
+  .io-turns [data-key='right'] {
+    grid-area: 2 / 2;
+  }
+
+  .io-turns [data-key='up'] {
+    grid-area: 1 / 4;
+  }
+
+  .io-turns [data-key='down'] {
+    grid-area: 2 / 4;
+  }
+
+  .game-play[data-pad] .io-flippers {
+    grid-template-columns: 7rem 1fr 7rem;
+    grid-template-rows: repeat(2, calc(var(--pad) * 1.18));
+  }
+
+  .io-flippers .io-flip:first-child {
+    grid-area: 2 / 1;
+  }
+
+  .io-flippers .io-flip:last-child {
+    grid-area: 2 / 3;
+  }
+
+  .io-flippers .io-launch {
+    grid-area: 1 / 3;
+  }
+
+  /* Three buttons in a row reach so far in that a small phone had no room for
+     the stage. The left ones get narrower, the right ones take two rows. */
+  .game-play[data-pad] .game-dpad.is-row:has(> :nth-child(3)) .game-pad-btn {
+    width: var(--pad);
+    padding: 0;
+  }
+
+  .game-play[data-pad] .game-pad-actions:has(> .game-pad-btn:nth-child(3)) {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+  }
+
+  .game-play[data-pad] .game-pad-actions > .game-pad-btn:nth-child(3):last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------- Boards: the board on the left, everything else on the right ---------- */
+
+/*
+ * .game-play spans the whole frame and the stage takes the left part, so a
+ * piece of the stage can be docked into the right column (a keyboard, a
+ * number pad, the line saying whose turn it is) with left: 100%.
+ */
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 560px) {
+  .game-frame[data-stage='board'] {
+    --game-full-h: calc(
+      100svh - var(--game-top) - var(--space-2) - max(var(--space-2), env(safe-area-inset-bottom, 0px))
+    );
+    --game-fit-h: var(--game-full-h);
+    --game-gap: var(--space-4);
+    --game-side-min: 12.5rem;
+    /* The widest the left column may be, and what a square board needs. */
+    --game-col-max: calc(var(--game-frame-w, 100vw) - var(--game-side-min) - var(--game-gap));
+    --game-col: min(var(--game-full-h), var(--game-col-max));
+    --game-side-w: calc(var(--game-frame-w, 100vw) - var(--game-col) - var(--game-gap));
+    grid-template-columns: var(--game-col) minmax(0, 1fr);
+    grid-template-rows: repeat(4, auto) 1fr;
+    column-gap: var(--game-gap);
+    align-items: start;
+    max-width: none;
+  }
+
+  /* A dialog in full screen is a child of the frame too, and covers it instead. */
+  .game-frame[data-stage='board'] > :where(:not(.game-dialog-backdrop)) {
+    position: relative;
+    z-index: 1;
+    grid-column: 2;
+    width: 100%;
+  }
+
+  .game-frame[data-stage='board'] > .visually-hidden {
+    position: absolute;
+    /* The full width above would push the page sideways. */
+    width: 1px;
+  }
+
+  .game-frame[data-stage='board'] > .game-play {
+    z-index: 0;
+    grid-column: 1 / -1;
+    grid-row: 1 / -1;
+  }
+
+  /* Named rows: the board lies under these cells, so nothing would be placed in them by itself. */
+  .game-frame[data-stage='board'] > .game-hud {
+    grid-row: 1;
+  }
+
+  .game-frame[data-stage='board'] > .game-banner {
+    grid-row: 2;
+  }
+
+  .game-frame[data-stage='board'] > .game-toolbar {
+    grid-row: 3;
+  }
+
+  .game-frame[data-stage='board'] > .game-help {
+    grid-row: 4;
+  }
+
+  .game-frame[data-stage='board'] > .game-footer {
+    grid-row: 5;
+  }
+
+  .game-frame[data-stage='board'] .game-hud-stats {
+    flex: 1 1 100%;
+  }
+
+  .game-frame[data-stage='board'] .game-stat {
+    flex: 1 1 auto;
+  }
+
+  .game-frame[data-stage='board'] .game-hud-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  /* A wide table leaves a narrow column, so New game is its icon alone. */
+  .game-frame:is([data-game='klondike'], [data-game='towers'], [data-game='ships']) .game-restart-label {
+    display: none;
+  }
+
+  .game-frame[data-stage='board'] .game-body {
+    justify-content: flex-start;
+  }
+
+  .game-frame[data-stage='board'] .game-stage {
+    flex: none;
+    width: var(--game-col);
+    margin: 0;
+  }
+
+  /* A side panel has no room beside the board, so it follows underneath. */
+  .game-frame[data-stage='board'] .game-aside {
+    flex: 1 1 100%;
+  }
+
+  .game-frame[data-stage='board'][data-fullscreen] {
+    /* svh and dvh are the same here, and the frame has no top bar above it. */
+    --game-top: 0px;
+    display: grid;
+    padding-block: var(--space-2) max(var(--space-2), env(safe-area-inset-bottom, 0px));
+  }
+
+  .game-frame[data-stage='board'][data-fullscreen] > .game-play {
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .game-frame[data-stage='board'][data-fullscreen] .game-aside {
+    display: none;
+  }
+
+  /* ---------- Whose turn it is, and Undo: top of the right column ---------- */
+
+  .game-frame[data-stage='board']:has(.game-stage > :is(.board-status, .game-status):first-child) > .game-hud {
+    margin-top: 3.25rem;
+  }
+
+  .game-frame[data-stage='board'] .game-stage > :is(.board-status, .game-status):first-child {
+    position: absolute;
+    top: 0;
+    left: calc(100% + var(--game-gap));
+    width: var(--game-side-w);
+    min-height: 2.75rem;
+    margin: 0;
+  }
+
+  .game-frame[data-stage='board'] .board-status {
+    flex-wrap: nowrap;
+    font-size: 0.88rem;
+    line-height: 1.25;
+  }
+
+  .game-frame[data-stage='board'] .board-status .game-status {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Hint or Send beside Undo: the words take one row, the count and the buttons the next. */
+  .game-frame[data-stage='board'] .board-status:has(.board-undo ~ .board-undo) {
+    flex-wrap: wrap;
+    gap: 0.25rem 0.5rem;
+  }
+
+  .game-frame[data-stage='board'] .board-status:has(.board-undo ~ .board-undo) .game-status {
+    flex-basis: 100%;
+    min-height: 2.5em;
+    align-content: center;
+  }
+
+  .game-frame[data-stage='board']:has(.game-stage > .board-status:first-child .board-undo ~ .board-undo) > .game-hud {
+    margin-top: 6rem;
+  }
+
+  /* These boards keep 3rem back for a status row that is no longer above them. */
+  .game-frame[data-stage='board'] :is(.dr-board, .rv-board, .gm-board, .bx-board) {
+    --game-fit-h: calc(var(--game-full-h) + 3rem);
+  }
+
+  .game-frame[data-stage='board'] .ttt-board {
+    --game-fit-h: calc(var(--game-full-h) + 2.5rem);
+  }
+
+  .game-frame[data-stage='board'] .c4 {
+    --game-fit-h: calc(var(--game-full-h) + 2.4rem);
+  }
+
+  /* ---------- Keyboards and pads: bottom of the right column ---------- */
+
+  .game-frame[data-stage='board'] :is(.sd-controls, .gs-keys, .mm-palette, .hl-calls, .bj-controls, .sh-dock, .yt) {
+    position: absolute;
+    top: auto;
+    bottom: 0;
+    left: calc(100% + var(--game-gap));
+    width: var(--game-side-w);
+    max-width: none;
+    margin: 0;
+  }
+
+  /* When the game is over the result needs that room. */
+  .game-frame[data-stage='board']:is([data-phase='won'], [data-phase='over']) :is(.sd-controls, .gs-keys, .mm-palette) {
+    display: none;
+  }
+
+  /* Sudoku */
+  .game-frame .sd-layout {
+    --pz-extra: 0px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .game-frame .sd-layout > .pz-fit {
+    width: min(100%, var(--game-full-h));
+  }
+
+  .game-frame .sd-controls {
+    /* Against the layout box, which holds its own size container. */
+    height: max-content;
+  }
+
+  .game-frame .sd-actions {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .game-frame .sd-action {
+    min-height: 2.75rem;
+  }
+
+  .game-frame .sd-pad {
+    grid-template-columns: repeat(auto-fit, minmax(2.5rem, 1fr));
+  }
+
+  .game-frame .sd-key {
+    min-height: 3rem;
+  }
+
+  .game-frame .sd-key strong {
+    font-size: 1.25rem;
+  }
+
+  /* Five Letters and Hangman: a narrower board leaves wider keys. */
+  .game-frame:is([data-game='guess'], [data-game='hangman']) {
+    --game-col: min(calc(var(--game-full-h) * 0.86), var(--game-col-max));
+  }
+
+  .game-frame .gs {
+    height: var(--game-full-h);
+    padding: 0.6rem;
+    align-content: center;
+  }
+
+  .game-frame .gs-grid {
+    width: min(100%, calc((var(--game-full-h) - 1.2rem - 30px) * 0.83));
+  }
+
+  .game-frame .gs-tile {
+    font-size: 1.6rem;
+  }
+
+  .game-frame .gs-keys {
+    gap: 6px;
+  }
+
+  .game-frame .gs-key {
+    max-width: none;
+    height: 2.75rem;
+  }
+
+  .game-frame .hm {
+    height: var(--game-full-h);
+    align-content: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+
+  .game-frame .hm-top {
+    flex-wrap: nowrap;
+  }
+
+  .game-frame .hm-stage {
+    flex: none;
+    width: min(50%, calc((var(--game-full-h) - 7rem) * 0.8));
+  }
+
+  .game-frame .hm-side {
+    min-width: 0;
+  }
+
+  /* Code Breaker: ten rows, the code and the status in one screen. */
+  .game-frame .mm-wrap {
+    container-type: normal;
+  }
+
+  .game-frame .mm-layout {
+    display: block;
+  }
+
+  .game-frame .mm {
+    --hole: clamp(18px, calc((var(--game-full-h) - 7.6rem) / 11), 36px);
+    gap: 0.35rem;
+    padding: 0.5rem 0.6rem;
+  }
+
+  .game-frame .mm-secret {
+    padding: 4px 10px;
+  }
+
+  .game-frame .mm-rows {
+    gap: 1px;
+  }
+
+  .game-frame .mm-row {
+    padding-block: 2px;
+  }
+
+  .game-frame .mm-keys {
+    grid-template-columns: repeat(2, 9px);
+    gap: 3px;
+  }
+
+  .game-frame .mm-keys i {
+    width: 9px;
+    height: 9px;
+  }
+
+  .game-frame .mm-status {
+    min-height: 0;
+    font-size: 0.8rem;
+  }
+
+  .game-frame .mm-palette {
+    display: grid;
+    justify-content: start;
+    gap: 0.6rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  .game-frame .mm-swatches {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .game-frame .mm-swatch {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .game-frame .mm-actions {
+    display: flex;
+    justify-content: flex-start;
+  }
+
+  /* Memory */
+  .game-frame[data-game='memory'] {
+    --game-col: min(calc(var(--game-full-h) * 1.07), var(--game-col-max));
+  }
+
+  .game-frame .mem {
+    width: min(100%, calc(var(--game-full-h) * var(--cols) / var(--rows) * 0.8));
+  }
+
+  /* Solitaire: the cards shrink until the longest column fits. */
+  .game-frame[data-game='klondike'] {
+    --game-col: min(calc(var(--game-full-h) * 1.6), var(--game-col-max));
+  }
+
+  .game-frame .kl {
+    min-height: var(--game-full-h);
+    padding: 8px 10px;
+  }
+
+  .game-frame .kl-grid {
+    --card-w: min(
+      92px,
+      calc((100cqi - 6 * var(--gap)) / 7),
+      max(34px, calc((var(--game-full-h) - 16px) / (1.66 + var(--tall, 3.2))))
+    );
+  }
+
+  /* Blackjack and Higher or Lower: the felt on the left, the choices on the right. */
+  .game-frame .bj {
+    --card-w: clamp(40px, calc((var(--game-full-h) - 11.5rem) / 2.8), 92px);
+    height: var(--game-full-h);
+    min-height: 0;
+    padding: 1.6rem 0.75rem 0.5rem;
+    gap: 0.3rem;
+  }
+
+  .game-frame .bj-spot {
+    height: calc(var(--card-w) * 1.4);
+  }
+
+  .game-frame .hl {
+    /* Two cards and the question mark also have to fit across. */
+    --card-w: min(clamp(56px, calc((var(--game-full-h) - 9.5rem) / 1.4), 130px), calc((var(--game-col) - 7.5rem) / 2));
+    height: var(--game-full-h);
+    align-content: center;
+  }
+
+  .game-frame[data-stage='board'] .hl-calls {
+    bottom: 2.75rem;
+  }
+
+  .game-frame .hl-odds {
+    position: absolute;
+    bottom: 0;
+    left: calc(100% + var(--game-gap));
+    width: var(--game-side-w);
+  }
+
+  /* Yacht Dice: the score card on the left, the dice on the right. */
+  .game-frame[data-game='yacht'] {
+    --game-side-min: 17rem;
+    --game-col: min(calc(var(--game-full-h) * 1.15), var(--game-col-max));
+  }
+
+  .game-frame .yt-dice {
+    --die: clamp(40px, calc((100cqi - 1.8rem) / 5), 62px);
+    gap: 0.4rem;
+  }
+
+  .game-frame .yt {
+    gap: 0.5rem;
+    height: calc(var(--game-full-h) - 7.25rem);
+    padding: 0.6rem;
+    align-content: center;
+  }
+
+  .game-frame .ys-card {
+    width: 100%;
+    margin: 0;
+  }
+
+  /* The HUD already shows the total. */
+  .game-frame .ys-total {
+    display: none;
+  }
+
+  .game-frame .ys-pick {
+    min-height: calc((var(--game-full-h) - 14px) / 8);
+    padding-block: 0;
+  }
+
+  .game-frame .ys-sub th {
+    height: calc((var(--game-full-h) - 14px) / 8);
+    padding-block: 0;
+  }
+
+  .game-frame .ys small {
+    display: none;
+  }
+
+  /* Sea Battle: both seas side by side, or one sea and the ships to place. */
+  .game-frame[data-game='ships']:has(.sh-boards) {
+    --game-col: var(--game-col-max);
+  }
+
+  .game-frame .sh-place {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .game-frame .sh-boards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+  }
+
+  .game-frame :is(.sh-place, .sh-boards) .sh-grid {
+    max-width: calc(var(--game-full-h) - 1.75rem);
+    padding: 4px;
+    gap: 1px;
+  }
+
+  /* Room for the title above each sea and two rows of ship names under it. */
+  .game-frame .sh-boards .sh-grid {
+    max-width: calc(var(--game-full-h) - 5rem);
+  }
+
+  .game-frame .sh-boards > .sh-side:not(.is-enemy) .sh-grid {
+    width: 100%;
+  }
+
+  /* A narrow column: the turn line and the hits take a row each, the three numbers share one. */
+  .game-frame[data-game='ships'] .board-status {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+    font-size: 0.82rem;
+  }
+
+  .game-frame[data-game='ships'] .board-status .game-status {
+    flex-basis: 100%;
+  }
+
+  .game-frame[data-stage='board'][data-game='ships']:has(.game-stage > .board-status:first-child .board-tally)
+    > .game-hud {
+    margin-top: 5.25rem;
+  }
+
+  .game-frame:is([data-game='ships'], [data-game='klondike']) .game-hud-stats {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, auto);
+    gap: 4px;
+  }
+
+  .game-frame:is([data-game='ships'], [data-game='klondike']) .game-stat {
+    min-width: 0;
+    padding: 0.3rem 0.4rem;
+  }
+
+  .game-frame:is([data-game='ships'], [data-game='klondike']) .game-stat span {
+    font-size: 0.75rem;
+    letter-spacing: 0;
+  }
+
+  /* The ships need the right column, so the settings wait under the board. */
+  .game-frame[data-game='ships']:has(.sh-place) > .game-toolbar {
+    grid-column: 1 / -1;
+    grid-row: 6;
+  }
+
+  .game-frame .sh-dock {
+    gap: 0.4rem;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .game-frame .sh-dock .sh-title {
+    display: none;
+  }
+
+  .game-frame .sh-ships {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .game-frame .sh-ships li {
+    flex: 1 1 8rem;
+  }
+
+  .game-frame .sh-ship {
+    min-height: 2.5rem;
+    padding: 0.2rem 0.5rem;
+    font-size: 0.8rem;
+  }
+
+  .game-frame .sh-ship .sh-pips {
+    min-width: 0;
+  }
+
+  .game-frame .sh-ship .sh-pips i {
+    width: 8px;
+    height: 8px;
+  }
+
+  /* Tower of Hanoi is wide and low. */
+  .game-frame[data-game='towers'] {
+    --game-col: min(calc(var(--game-full-h) * 1.5), var(--game-col-max));
+  }
+
+  .game-frame[data-game='towers'] .pz-fit {
+    width: 100%;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 560px) {
+  .game-frame .show-picture {
+    width: clamp(72px, calc(var(--game-full-h) - 15.5rem), 176px);
+  }
+
+  .game-frame .show-card {
+    min-height: 0;
+  }
+}
+
+/* ---------- Narrower: small phones, 740px across or less ---------- */
+
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 560px) and (max-width: 740px) {
+  .game-frame[data-stage='board'] .game-restart-label {
+    display: none;
+  }
+
+  .game-frame[data-stage='board'] .game-hud-stats {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, auto);
+    gap: 4px;
+  }
+
+  .game-frame[data-stage='board'] .game-stat {
+    min-width: 0;
+    padding: 0.3rem 0.4rem;
+  }
+
+  .game-frame[data-stage='board'] .game-stat span {
+    overflow: hidden;
+    font-size: 0.75rem;
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .game-frame[data-stage='board'] .game-stat strong {
+    font-size: 0.9rem;
+  }
+
+  /* Four numbers in the narrowest column would lose their names on one row. */
+  .game-frame[data-game='towers'] .game-hud-stats {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Nine keys do not fit across, so five and four rather than seven and two. */
+  .game-frame .sd-pad {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  /* The turn line gets two rows: the words, then the count and Undo. */
+  .game-frame[data-stage='board'] .board-status {
+    flex-wrap: wrap;
+  }
+
+  .game-frame[data-stage='board'] .board-status .game-status {
+    flex-basis: 100%;
+    min-height: 1.4rem;
+  }
+
+  .game-frame[data-stage='board']:has(.game-stage > .board-status:first-child .board-undo) > .game-hud {
+    margin-top: 5.5rem;
+  }
+
+  /* Beside a count there is room for the pictures on Hint and Undo, not the words. */
+  .game-frame[data-stage='board'] .board-status:has(.board-undo ~ .board-undo) .board-undo {
+    width: 44px;
+    padding: 0;
+    gap: 0;
+    justify-content: center;
+    font-size: 0;
+  }
+
+  .game-frame[data-stage='board']:has(.game-stage > .board-status:first-child .board-undo ~ .board-undo) > .game-hud {
+    margin-top: 6.75rem;
+  }
+
+  /* Settings that would run into a keyboard, pad or palette wait under the board. */
+  .game-frame:is(
+      [data-game='sudoku'],
+      [data-game='hangman'],
+      [data-game='guess'],
+      [data-game='master'],
+      [data-game='blackjack']
+    )
+    > .game-toolbar {
+    grid-column: 1 / -1;
+    grid-row: 6;
+  }
+
+  .game-frame .hl-call {
+    min-width: 0;
+    padding-inline: 0.4rem;
+    font-size: 0.95rem;
+  }
+}
+
+/* ---------- Lower still: a phone whose browser bars stay on screen ---------- */
+
+@media (orientation: landscape) and (max-height: 350px) and (min-width: 560px) {
+  /* The keyboard takes the room of the settings, which wait under the board. */
+  .game-frame:is([data-game='hangman'], [data-game='guess']) > .game-toolbar {
+    grid-column: 1 / -1;
+    grid-row: 6;
+  }
+
+  .game-frame .mm {
+    --hole: clamp(14px, calc((var(--game-full-h) - 5.9rem) / 11), 36px);
+  }
+
+  .game-frame .mm-status {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .game-frame .mm-keys {
+    gap: 2px;
+  }
+
+  .game-frame .mm-keys i {
+    width: 6px;
+    height: 6px;
+  }
+
+  .game-frame[data-stage='board'] .game-overlay {
+    padding: var(--space-2);
+  }
+
+  .game-frame[data-stage='board'] .game-overlay-card {
+    gap: 0.4rem;
+    padding: var(--space-3);
+  }
+
+  .game-frame[data-stage='board'] .game-overlay-title {
+    font-size: 1.2rem;
+  }
+}
+
+/* Five ship names under each sea wrap to a third row on a narrow phone, and the last one falls off the screen. */
+@media (orientation: landscape) and (max-height: 560px) and (max-width: 843px) {
+  .game-frame .sh-fleet {
+    gap: 0.2rem 0.45rem;
+    font-size: 0.75rem;
+  }
+
+  .game-frame .sh-fleet li {
+    gap: 0.25rem;
+  }
+
+  .game-frame .sh-fleet .sh-pips {
+    gap: 1px;
+  }
+
+  .game-frame .sh-fleet .sh-pips i {
+    width: 5px;
+    height: 5px;
+  }
+}
+
+/* Sea Battle's ships show as their length alone; the names stay for screen readers. */
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 350px),
+  (orientation: landscape) and (max-height: 560px) and (min-width: 560px) and (max-width: 740px) {
+  .game-frame .sh-ships li {
+    flex-basis: auto;
+  }
+
+  .game-frame .sh-ship {
+    justify-content: center;
+  }
+
+  .game-frame .sh-ship > span:not(.sh-pips) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (orientation: landscape) and (max-height: 560px) and (min-width: 560px) and (max-width: 740px) {
+  .game-frame .sh-ships {
+    gap: 4px;
+  }
+
+  .game-frame .sh-ship {
+    padding-inline: 0.2rem;
+  }
+
+  .game-frame .sh-ship .sh-pips i {
+    width: 6px;
+    height: 6px;
+  }
+
+  .game-frame .sh-actions {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+  }
+
+  .game-frame .sh-actions .btn {
+    padding-inline: 0.3rem;
+  }
+
+  .game-frame .sh-actions .btn svg {
+    display: none;
+  }
+}
+
+/* ---------- Canvas games: the score and buttons beside the stage, or on one low line ---------- */
+
+/*
+ * Which of the two is worked out in engine/metrics.ts and put on the frame as
+ * data-hud. Beside: the numbers top left and the buttons top right, above the
+ * touch buttons, so a tall stage has the whole height of the screen.
+ */
+@media (orientation: landscape) and (max-height: 560px) {
+  .game-frame[data-hud] .game-stat {
+    display: flex;
+    flex: none;
+    align-items: baseline;
+    gap: 0.4rem;
+    min-width: 0;
+    padding: 0.1rem 0.55rem;
+  }
+
+  .game-frame[data-hud] .game-stat span {
+    font-size: 0.72rem;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+  }
+
+  .game-frame[data-hud] .game-stat strong {
+    font-size: 0.95rem;
+    white-space: nowrap;
+  }
+
+  .game-frame[data-hud] .game-restart-label {
+    display: none;
+  }
+
+  .game-frame[data-hud='line'] .game-hud {
+    gap: 4px var(--space-2);
+  }
+
+  .game-frame[data-hud='line'] .game-hud-stats {
+    display: flex;
+    gap: 4px;
+  }
+
+  .game-frame[data-hud='side'] {
+    --game-hud-side: calc(
+      (
+          var(--game-frame-w, 100vw) -
+            min(
+              var(--game-frame-w, 100vw) - 2 * var(--game-pad-side, 0px) - 2 * var(--space-3),
+              var(--game-max),
+              var(--game-hud-room) * var(--game-ratio, 1)
+            )
+        ) /
+        2 - var(--space-3)
+    );
+    --game-hud-room: calc(100svh - var(--game-top) - 1rem);
+    --game-fit-h: calc(100svh - var(--game-top) - var(--game-pad-h, 0px) - 1.75rem);
+    position: relative;
+  }
+
+  .game-frame[data-hud='side'][data-fullscreen='pseudo'] {
+    position: fixed;
+  }
+
+  .game-frame[data-hud='side'] > .game-hud {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 2;
+    display: block;
+    width: auto;
+    height: 0;
+  }
+
+  .game-frame[data-hud='side'][data-fullscreen] > .game-hud {
+    inset: max(var(--space-3), env(safe-area-inset-top)) max(var(--space-3), env(safe-area-inset-right)) auto
+      max(var(--space-3), env(safe-area-inset-left));
+  }
+
+  /* The touch buttons go to the bottom corners, clear of the score above them. */
+  .game-frame[data-hud='side']:not([data-fullscreen]) > .game-play {
+    min-height: var(--game-hud-room);
+    align-content: center;
+  }
+
+  .game-frame[data-hud='side']:not([data-fullscreen]) > .game-play[data-pad]:not([data-pad-hint]) {
+    grid-template-rows: minmax(var(--game-hud-room), auto);
+    align-items: center;
+  }
+
+  .game-frame[data-hud='side'] :is(.game-hud-stats, .game-hud-actions) {
+    position: absolute;
+    top: 0;
+    display: flex;
+    width: max-content;
+    max-width: var(--game-hud-side);
+  }
+
+  .game-frame[data-hud='side'] .game-hud-stats {
+    left: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .game-frame[data-hud='side'] .game-hud-actions {
+    right: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+/* On the lowest screens the best score makes way; it is on the result. */
+@media (orientation: landscape) and (max-height: 350px) {
+  .game-frame[data-hud] .game-stat[data-best] {
+    display: none;
+  }
+}

@@ -1,14 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Pause, Play, Square, Volume2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { Mic, Pause, Play, Square } from 'lucide-react'
 import { ToolLayout } from '../../components/ToolLayout'
-import { Segmented } from '../../components/Segmented'
-import { useToolSettings } from '../../lib/prefs'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
+import { BITRATES, FORMAT_ORDER, type ExportSettings } from '../../lib/audioExport'
+import { hasEngineConsent, grantEngineConsent } from '../../lib/cdnConsent'
+import { getPref, updatePref } from '../../lib/db'
+import { useDraft } from '../../lib/drafts'
+import { handoffText } from '../../lib/handoff'
+import { useI18n } from '../../lib/i18n'
+import { isNaturalVoice, languageForVoice, NATURAL_VOICES } from '../../lib/naturalSpeech/voices'
+import type { VoiceStep } from '../../lib/naturalSpeech/engine'
+import { showNumber } from '../../lib/numberStyle'
+import { useToolSettings, type SettingRules } from '../../lib/prefs'
+import { findPlace, keepPlace, PLACES_KEY, type Book, type BookPart, type ReadingPlace } from '../../lib/readAloudFile'
+import { needsYes, pickVoice, readsScript, writtenIn } from '../../lib/speech'
+import { giveVoiceYes, hasVoiceYes, takeVoiceYes } from '../../lib/voiceConsent'
 import { useHandoff } from '../../lib/useHandoff'
-import { grantEngineConsent, hasEngineConsent } from '../../lib/cdnConsent'
-import { NATURAL_VOICES } from '../../lib/naturalSpeech/voices'
-import { encodeWav } from '../../lib/naturalSpeech/wav'
-import { triggerDownload } from '../../lib/download'
-import { chunkText, pickVoice, wordAt } from '../../lib/speech'
+import { useWakeLock } from '../../lib/wakeLock'
+import { BookPanel } from './BookPanel'
+import { OpenFile } from './OpenFile'
+import { SaveSpeech } from './SaveSpeech'
+import { useReader, type ReaderProblem, type ReaderVoice } from './useReader'
+import { voiceProblem, voiceStep } from './voiceMessages'
+import { VoicePanel } from './VoicePanel'
+import './speech.css'
 
 const DEFAULTS = {
   voice: '',
@@ -17,555 +34,447 @@ const DEFAULTS = {
   pitch: 1,
   volume: 1,
   engine: 'natural' as 'natural' | 'device',
-  naturalVoice: 'af_heart',
+  /** Empty follows the text: a Hindi voice for Hindi, or else an English one. */
+  naturalVoice: '',
+  format: 'mp3' as ExportSettings['format'],
+  kbps: 96,
+  depth: 16 as ExportSettings['depth'],
 }
 
-/** Unlocks audio playback during the click, before the model download yields. */
-const SILENT_WAV = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA='
+const RULES: SettingRules<typeof DEFAULTS> = {
+  rate: { min: 0.5, max: 2 },
+  pitch: { min: 0.5, max: 1.5 },
+  volume: { min: 0, max: 1 },
+  engine: ['natural', 'device'],
+  naturalVoice: ['', ...NATURAL_VOICES.map((voice) => voice.id)],
+  format: FORMAT_ORDER,
+  kbps: BITRATES,
+  depth: [16, 24, 32],
+}
 
-const SAMPLE =
-  'BitKit reads this aloud with the voices on your device, so with an on-device voice it even works offline. Paste an article, a draft email, or notes you want to hear back.'
+export type SpeechSettings = typeof DEFAULTS
 
-type Status = 'idle' | 'preparing' | 'speaking' | 'paused'
-
-function languageName(code: string): string {
-  try {
-    return new Intl.DisplayNames([navigator.language || 'en'], { type: 'language' }).of(code) ?? code
-  } catch {
-    return code
-  }
+const SAMPLE = {
+  en: 'BitKit reads this aloud on your own device. Paste an article, a draft email, or notes you want to hear back, or open a book and carry on where you stopped.',
+  hi: 'BitKit यह टेक्स्ट आपके अपने डिवाइस पर पढ़कर सुनाता है। कोई लेख, ईमेल या अपने नोट्स चिपकाएँ, या कोई किताब खोलें और जहाँ रुके थे वहीं से सुनें।',
 }
 
 export default function SpeechTool() {
-  const supported = typeof window !== 'undefined' && 'speechSynthesis' in window
-  const { settings, update } = useToolSettings('speech', DEFAULTS)
-  const [text, setText] = useState(SAMPLE)
+  const [params] = useSearchParams()
+  // Dictation used to be a tab here, and links to it are still around.
+  if (params.get('mode') === 'listen') return <Navigate to="/dictation" replace />
+  return <ReadAloud />
+}
+
+function ReadAloud() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const hasDeviceVoices = typeof window !== 'undefined' && 'speechSynthesis' in window
+  const { settings, update } = useToolSettings('speech', DEFAULTS, RULES)
+  const [typed, setTyped] = useState<string | null>(null)
+  const [book, setBook] = useState<Book | null>(null)
+  const [part, setPart] = useState(0)
+  /** Letters into the text where Play picks up. */
+  const [from, setFrom] = useState(0)
+  /** This place was kept from another visit. */
+  const [returned, setReturned] = useState(false)
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([])
-  const [status, setStatus] = useState<Status>('idle')
-  const [mode, setMode] = useState<'speak' | 'listen'>('speak')
-  const [listening, setListening] = useState(false)
-  const [interim, setInterim] = useState('')
-  const [listenError, setListenError] = useState<string | null>(null)
-  const [listenArmed, setListenArmed] = useState(false)
-  const dictation = useRef<{ stop: () => void } | null>(null)
-  const [spoken, setSpoken] = useState<{ start: number; end: number } | null>(null)
-  const [allowed, setAllowed] = useState(() => hasEngineConsent())
-  const [note, setNote] = useState<string | null>(null)
-  const queue = useRef<{ chunks: string[]; offsets: number[]; index: number } | null>(null)
-  const player = useRef<HTMLAudioElement | null>(null)
-  const clipUrl = useRef<string | null>(null)
-  const runId = useRef(0)
-  const finishClip = useRef<((outcome: 'ended' | 'stopped') => void) | null>(null)
-  const spokenPcm = useRef<Float32Array[]>([])
-  const [wav, setWav] = useState<Blob | null>(null)
+  const [allowed, setAllowed] = useState(() => hasEngineConsent('natural-voice'))
+  /** An online voice waits for an answer before it may have the text. */
+  const [asking, setAsking] = useState(false)
+  /** Where the reading begins if the answer is yes. */
+  const askedAt = useRef(0)
+  const [, setAnswers] = useState(0)
+  const [step, setStep] = useState<VoiceStep | null>(null)
+  const [problem, setProblem] = useState<ReaderProblem | null>(null)
+  const area = useRef<HTMLTextAreaElement | null>(null)
 
-  useHandoff((payload) => {
-    if (payload.text) setText(payload.text)
-    else if (payload.files?.[0]) void payload.files[0].text().then(setText)
-  })
+  const text = book ? book.parts[part].text : (typed ?? SAMPLE[language])
+  const script = useMemo(() => writtenIn(text), [text])
+  const naturalId = settings.naturalVoice || (script === 'hi' ? 'hf_alpha' : 'af_heart')
 
   useEffect(() => {
-    if (player.current) player.current.volume = settings.volume
-  }, [settings.volume])
-
-  useEffect(() => {
-    return () => {
-      runId.current += 1
-      player.current?.pause()
-      if (clipUrl.current) URL.revokeObjectURL(clipUrl.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!supported) return
+    if (!hasDeviceVoices) return undefined
     const load = () => setVoices(window.speechSynthesis.getVoices())
     load()
     window.speechSynthesis.addEventListener('voiceschanged', load)
-    return () => {
-      window.speechSynthesis.removeEventListener('voiceschanged', load)
-      window.speechSynthesis.cancel()
-    }
-  }, [supported])
+    return () => window.speechSynthesis.removeEventListener('voiceschanged', load)
+  }, [hasDeviceVoices])
 
-  const languages = useMemo(() => {
-    const codes = [...new Set(voices.map((v) => v.lang.split('-')[0]))]
-    return codes.map((code) => ({ code, name: languageName(code) })).sort((a, b) => a.name.localeCompare(b.name))
-  }, [voices])
+  const deviceVoice = useMemo(() => {
+    const chosen = voices.find((voice) => voice.voiceURI === settings.voice)
+    if (chosen) return chosen
+    const offered = settings.lang ? voices.filter((voice) => voice.lang.split(/[-_]/)[0] === settings.lang) : voices
+    // Nothing was chosen, so a voice that can read this writing comes first.
+    const able = settings.lang ? offered : offered.filter((voice) => readsScript(voice.lang, script))
+    return pickVoice(able.length ? able : offered)
+  }, [voices, settings.voice, settings.lang, script])
 
-  const filtered = useMemo(
-    () => (settings.lang ? voices.filter((v) => v.lang.split('-')[0] === settings.lang) : voices),
-    [voices, settings.lang],
-  )
-  const voice = voices.find((v) => v.voiceURI === settings.voice) ?? pickVoice(filtered)
+  const voice: ReaderVoice | null =
+    settings.engine === 'natural'
+      ? { engine: 'natural', id: naturalId, rate: settings.rate, volume: settings.volume }
+      : deviceVoice
+        ? {
+            engine: 'device',
+            voice: deviceVoice,
+            rate: settings.rate,
+            pitch: settings.pitch,
+            volume: settings.volume,
+          }
+        : null
 
-  const speakChunk = useCallback(() => {
-    const state = queue.current
-    if (!state || state.index >= state.chunks.length) {
-      queue.current = null
-      setStatus('idle')
-      setSpoken(null)
-      return
-    }
-    const chunk = state.chunks[state.index]
-    const offset = state.offsets[state.index]
-    const utterance = new SpeechSynthesisUtterance(chunk)
-    if (voice) {
-      utterance.voice = voice
-      utterance.lang = voice.lang
-    }
-    utterance.rate = settings.rate
-    utterance.pitch = settings.pitch
-    utterance.volume = settings.volume
-    utterance.onboundary = (event) => {
-      if (event.name !== 'word') return
-      const start = offset + event.charIndex
-      const length = event.charLength || (chunk.slice(event.charIndex).match(/^\S+/)?.[0].length ?? 1)
-      setSpoken({ start, end: start + length })
-    }
-    utterance.onend = () => {
-      if (queue.current !== state) return
-      state.index += 1
-      speakChunk()
-    }
-    utterance.onerror = (event) => {
-      if (event.error === 'interrupted' || event.error === 'canceled') return
-      queue.current = null
-      setStatus('idle')
-      setNote('This browser could not speak that.')
-    }
-    window.speechSynthesis.speak(utterance)
-  }, [voice, settings.rate, settings.pitch, settings.volume])
+  const mustAsk =
+    settings.engine === 'device' && needsYes(deviceVoice, !!deviceVoice && hasVoiceYes(deviceVoice.voiceURI))
 
-  const audio = () => {
-    if (!player.current) player.current = new Audio()
-    player.current.volume = settings.volume
-    return player.current
+  const remember = (at: number, index = part) => {
+    if (!book) return
+    const place: ReadingPlace = { id: book.id, part: index, at, saved: Date.now() }
+    // Losing the place is no reason to stop reading.
+    updatePref<ReadingPlace[]>(PLACES_KEY, [], (list) => keepPlace(list, place)).catch(() => undefined)
   }
 
-  const stopNatural = () => {
-    runId.current += 1
-    finishClip.current?.('stopped')
-    finishClip.current = null
-    const element = player.current
-    if (!element) return
-    element.onended = null
-    element.ontimeupdate = null
-    element.pause()
-    element.removeAttribute('src')
-    element.load()
-    if (clipUrl.current) URL.revokeObjectURL(clipUrl.current)
-    clipUrl.current = null
-  }
-
-  const playNatural = async () => {
-    if (!text.trim() || !allowed) return
-    stopNatural()
-    spokenPcm.current = []
-    setWav(null)
-    window.speechSynthesis.cancel()
-    const run = runId.current
-    const element = audio()
-    element.src = SILENT_WAV
-    try {
-      await element.play()
-      element.pause()
-    } catch {
-      /* a later play() reports this if the browser still blocks it */
-    }
-    const normalised = text.replace(/\s+/g, ' ').trim()
-    const chunks = chunkText(normalised, 280)
-    const offsets: number[] = []
-    let cursor = 0
-    for (const chunk of chunks) {
-      const at = normalised.indexOf(chunk, cursor)
-      offsets.push(at < 0 ? cursor : at)
-      cursor = (at < 0 ? cursor : at) + chunk.length
-    }
-    setStatus('preparing')
-    setNote('Loading the natural voice…')
-    setSpoken(null)
-    try {
-      const { synthesize } = await import('../../lib/naturalSpeech/engine')
-      if (runId.current !== run) return
-      let upcoming = synthesize(chunks[0] ?? '', settings.naturalVoice, settings.rate, (message) => {
-        if (runId.current === run) setNote(message)
-      })
-      for (let index = 0; index < chunks.length; index++) {
-        const pcm = await upcoming
-        if (runId.current !== run) return
-        if (index + 1 < chunks.length) {
-          upcoming = synthesize(chunks[index + 1], settings.naturalVoice, settings.rate)
-        }
-        if (!pcm.length) continue
-        spokenPcm.current.push(pcm)
-        const parts = spokenPcm.current
-        const joined = new Float32Array(parts.reduce((count, part) => count + part.length, 0))
-        let at = 0
-        for (const part of parts) {
-          joined.set(part, at)
-          at += part.length
-        }
-        setWav(encodeWav(joined))
-        const url = URL.createObjectURL(encodeWav(pcm))
-        if (clipUrl.current) URL.revokeObjectURL(clipUrl.current)
-        clipUrl.current = url
-        element.src = url
-        const chunk = chunks[index]
-        const offset = offsets[index]
-        element.ontimeupdate = () => {
-          if (!Number.isFinite(element.duration) || element.duration === 0) return
-          const at = Math.min(chunk.length - 1, Math.floor((element.currentTime / element.duration) * chunk.length))
-          const word = wordAt(chunk, at)
-          setSpoken({ start: offset + word.start, end: offset + word.end })
-        }
-        setStatus('speaking')
-        setNote(null)
-        const outcome = await new Promise<'ended' | 'stopped'>((resolve) => {
-          finishClip.current = resolve
-          element.onended = () => resolve('ended')
-          void element.play().catch(() => resolve('stopped'))
-        })
-        finishClip.current = null
-        if (outcome === 'stopped' || runId.current !== run) return
-      }
-      if (runId.current === run) {
-        setStatus('idle')
-        setSpoken(null)
-        setNote(null)
-      }
-    } catch (err) {
-      if (runId.current !== run) return
-      setStatus('idle')
-      setSpoken(null)
-      setNote(err instanceof Error ? err.message : 'The natural voice could not start.')
-    }
-  }
-
-  const play = () => {
-    if (!text.trim()) return
-    if (settings.engine === 'natural') {
-      if (status === 'paused') {
-        void audio().play()
-        setStatus('speaking')
+  /** Set while one part follows another, so that the next one starts by itself. */
+  const goOn = useRef(false)
+  const reader = useReader({
+    onPlace: (at) => {
+      setFrom(at)
+      remember(at)
+    },
+    onDone: () => {
+      const next = part + 1
+      if (book && next < book.parts.length) {
+        goOn.current = true
+        setPart(next)
+        setFrom(0)
+        remember(0, next)
         return
       }
-      void playNatural()
+      setFrom(0)
+      if (book) remember(0, 0)
+    },
+    onStep: setStep,
+    onProblem: setProblem,
+  })
+  const { status, spoken } = reader
+  useWakeLock(status === 'speaking' || status === 'preparing')
+
+  const start = (at: number) => {
+    if (!voice || !text.trim()) return
+    setProblem(null)
+    setReturned(false)
+    if (voice.engine === 'natural' && !allowed) return
+    if (mustAsk) {
+      askedAt.current = at
+      setAsking(true)
       return
     }
-    stopNatural()
-    if (!supported) return
-    if (status === 'paused') {
-      window.speechSynthesis.resume()
-      setStatus('speaking')
-      return
-    }
-    window.speechSynthesis.cancel()
-    const normalised = text.replace(/\s+/g, ' ')
-    const chunks = chunkText(normalised)
-    const offsets: number[] = []
-    let cursor = 0
-    for (const chunk of chunks) {
-      const at = normalised.indexOf(chunk, cursor)
-      offsets.push(at < 0 ? cursor : at)
-      cursor = (at < 0 ? cursor : at) + chunk.length
-    }
-    queue.current = { chunks, offsets, index: 0 }
-    setStatus('speaking')
-    setNote(null)
-    speakChunk()
+    setAsking(false)
+    reader.play(text, at, voice)
   }
 
-  const pause = () => {
-    if (settings.engine === 'natural') {
-      player.current?.pause()
-      setStatus('paused')
+  const latest = useRef({ start, voice, mustAsk })
+  latest.current = { start, voice, mustAsk }
+
+  useEffect(() => {
+    if (!goOn.current) return
+    goOn.current = false
+    latest.current.start(0)
+  }, [part])
+
+  // A new voice or speed takes over at the word being read. Paused, it does so at the next press.
+  const sound = `${settings.engine} ${settings.engine === 'natural' ? naturalId : deviceVoice?.voiceURI} ${settings.rate} ${settings.pitch}`
+  const heardWith = useRef(sound)
+  useEffect(() => {
+    if (heardWith.current === sound) return undefined
+    heardWith.current = sound
+    setProblem(null)
+    setAsking(false)
+    if (status === 'idle') return undefined
+    const at = reader.place.current
+    setFrom(at)
+    reader.stop()
+    if (status === 'paused' || latest.current.mustAsk) return undefined
+    const timer = window.setTimeout(() => latest.current.start(at), 350)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sound])
+
+  const press = () => {
+    if (!voice) return
+    if (status === 'speaking') {
+      reader.pause(voice)
+      setFrom(reader.place.current)
       return
     }
-    window.speechSynthesis.pause()
-    setStatus('paused')
+    if (status === 'paused' && reader.resume()) return
+    start(status === 'paused' ? reader.place.current : from)
   }
 
-  const stop = () => {
-    queue.current = null
-    stopNatural()
-    window.speechSynthesis.cancel()
-    setStatus('idle')
-    setSpoken(null)
-    setNote(null)
+  const reset = () => {
+    reader.stop()
+    setFrom(0)
+    setReturned(false)
+    setProblem(null)
   }
 
-  const stopListening = () => {
-    dictation.current?.stop()
-    dictation.current = null
-    setListening(false)
-    setInterim('')
+  useDraft('speech', typed ?? '', (kept) => {
+    reset()
+    setBook(null)
+    setTyped(kept)
+  })
+
+  const edit = (value: string) => {
+    if (status !== 'idle') reader.stop()
+    setFrom(0)
+    setReturned(false)
+    setProblem(null)
+    if (!book) return setTyped(value)
+    // Changes last until the file is closed. The file itself is never written to.
+    const parts = book.parts.map((item, i): BookPart => (i === part ? { ...item, text: value } : item))
+    setBook({ ...book, parts })
   }
 
-  const startListening = async () => {
-    if (!listenArmed) {
-      setListenArmed(true)
-      setListenError('Press Start again. Chrome may send the audio to the browser vendor. BitKit does not receive it.')
-      return
+  const openBook = async (next: Book) => {
+    reset()
+    const places = await getPref<ReadingPlace[]>(PLACES_KEY, []).catch(() => [])
+    const place = findPlace(Array.isArray(places) ? places : [], next)
+    setBook(next)
+    setPart(place?.part ?? 0)
+    setFrom(place?.at ?? 0)
+    setReturned(!!place)
+  }
+
+  const goToPart = (index: number) => {
+    const reading = status === 'speaking' || status === 'preparing'
+    reset()
+    setPart(index)
+    remember(0, index)
+    if (reading) goOn.current = true
+  }
+
+  const [arrived, setArrived] = useState<File | null>(null)
+  useHandoff((payload) => {
+    if (payload.files?.[0]) setArrived(payload.files[0])
+    else {
+      void handoffText(payload).then((value) => {
+        if (!value) return
+        reset()
+        setBook(null)
+        setTyped(value)
+      })
     }
-    const { canDictate, startDictation } = await import('../../lib/speechListen')
-    if (!canDictate()) {
-      setListenError('This browser has no speech recognizer.')
-      return
-    }
-    stopListening()
-    setListenError(null)
-    dictation.current = startDictation({
-      lang: settings.lang || navigator.language || 'en',
-      onText: (value, final) => {
-        if (final) {
-          setText((prev) => `${prev.trim()} ${value.trim()}`.trim())
-          setInterim('')
-        } else setInterim(value)
-      },
-      onEnd: () => {
-        dictation.current = null
-        setListening(false)
-        setInterim('')
-      },
-      onError: (message) => {
-        setListenError(message)
-        setListening(false)
-      },
-    })
-    setListening(true)
-  }
+  })
 
   const words = text.trim() ? text.trim().split(/\s+/).length : 0
-  const minutes = words / (170 * settings.rate)
-  const normalisedText = text.replace(/\s+/g, ' ')
+  // Chinese, Japanese and Thai have no spaces to count words by, at about 5 letters a second.
+  const spaced = script !== 'zh' && script !== 'ja' && script !== 'th'
+  const minutes = (spaced ? words / 170 : text.length / 300) / settings.rate
+  const length =
+    minutes < 1
+      ? L(`${Math.max(1, Math.round(minutes * 60))} seconds`, `${Math.max(1, Math.round(minutes * 60))} सेकंड`)
+      : L(`${showNumber(Math.round(minutes))} min`, `${showNumber(Math.round(minutes))} मिनट`)
+
+  const readsThis =
+    settings.engine === 'natural'
+      ? readsScript(languageForVoice(naturalId), script)
+      : !deviceVoice || readsScript(deviceVoice.lang, script)
 
   return (
     <ToolLayout
       title="Text to speech"
-      lede="Hear text in a natural voice that runs in this tab, or with the voices built into your device. Follow along word by word."
+      lede="Hear a text, a PDF, a Word document or an EPUB book read aloud, or save it as an MP3. Follow along word by word."
     >
-      {settings.engine === 'device' && !supported ? (
-        <p className="banner warn">
-          This browser has no speech synthesis. Try a current Chrome, Edge, Safari, or Firefox.
-        </p>
-      ) : null}
-      <Segmented
-        label="Mode"
-        value={mode}
-        options={[
-          { value: 'speak', label: 'Speak' },
-          { value: 'listen', label: 'Listen' },
-        ]}
-        onChange={(value) => {
-          if (value === 'speak') stopListening()
-          setMode(value)
-        }}
-      />
-      {mode === 'listen' ? (
-        <section className="panel">
-          <p className="banner warn">
-            Dictation uses the browser’s recognizer. In Chrome that audio can be sent to the browser vendor. BitKit
-            never sees it, and it is not saved here.
-          </p>
-          <div className="row">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => void (listening ? stopListening() : startListening())}
-            >
-              {listening ? 'Stop listening' : 'Start listening'}
-            </button>
-          </div>
-          {interim ? <p className="hint">{interim}</p> : null}
-          {listenError ? <p className="status-bad">{listenError}</p> : null}
-          <p className="hint">
-            Final words are added to the text box. Speak mode can read them back with an on-device voice.
-          </p>
-        </section>
-      ) : null}
       <div className="split">
         <section className="panel">
-          <label className="field">
-            <span>Text</span>
+          <OpenFile onBook={(next) => void openBook(next)} arrived={arrived} compact={!!book} />
+          {book ? (
+            <BookPanel
+              book={book}
+              part={part}
+              onPart={goToPart}
+              onClose={() => {
+                reset()
+                setBook(null)
+                setPart(0)
+              }}
+            />
+          ) : null}
+          <label className="field speech-text">
+            <span>{book ? L('Text of this part', 'इस हिस्से का टेक्स्ट') : L('Text', 'टेक्स्ट')}</span>
             <textarea
+              ref={area}
               className="text-input speech-input"
               rows={12}
+              dir="auto"
               value={text}
-              onChange={(e) => {
-                setText(e.target.value)
-                if (status !== 'idle') stop()
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-                  e.preventDefault()
-                  play()
+              onChange={(event) => edit(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+                  event.preventDefault()
+                  press()
                 }
               }}
             />
           </label>
           <p className="hint">
-            {words.toLocaleString()} words · about{' '}
-            {minutes < 1 ? `${Math.max(1, Math.round(minutes * 60))} seconds` : `${Math.round(minutes)} min`} at this
-            speed. Ctrl + Enter to play.
+            {spaced
+              ? L(`${showNumber(words)} words`, `${showNumber(words)} शब्द`)
+              : L(`${showNumber(text.length)} letters`, `${showNumber(text.length)} अक्षर`)}{' '}
+            · {L(`about ${length} at this speed.`, `इस गति पर लगभग ${length}।`)}{' '}
+            <span className="for-keys">{L('Ctrl + Enter to play.', 'चलाने के लिए Ctrl + Enter।')}</span>
           </p>
           {status !== 'idle' && spoken ? (
-            <div className="speech-follow" aria-hidden="true">
-              {normalisedText.slice(Math.max(0, spoken.start - 160), spoken.start)}
-              <mark>{normalisedText.slice(spoken.start, spoken.end)}</mark>
-              {normalisedText.slice(spoken.end, spoken.end + 200)}
+            <div className="speech-follow" aria-hidden="true" dir="auto">
+              {text.slice(Math.max(0, spoken.start - 160), spoken.start)}
+              <mark>{text.slice(spoken.start, spoken.end)}</mark>
+              {text.slice(spoken.end, spoken.end + 200)}
             </div>
           ) : null}
         </section>
 
         <aside className="panel">
-          <Segmented
-            label="Voice engine"
-            value={settings.engine}
-            options={[
-              { value: 'natural', label: 'Natural' },
-              { value: 'device', label: 'Device' },
-            ]}
-            onChange={(value) => {
-              if (value !== settings.engine) stop()
-              update({ engine: value })
-            }}
-          />
-          {settings.engine === 'natural' && !allowed ? (
-            <div className="panel" style={{ marginBottom: '1rem' }}>
-              <p>
-                The natural voice downloads about 30 MB once (a small speech model, an English pronunciation dictionary,
-                and its runtime). Your text stays in this tab and is not uploaded. After that it works offline.
-              </p>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  grantEngineConsent()
-                  setAllowed(true)
-                }}
-              >
-                Allow voice download
-              </button>
-            </div>
-          ) : null}
           <div className="speech-controls">
             <button
               type="button"
               className="btn btn-primary btn-lg"
-              disabled={
-                !text.trim() || status === 'preparing' || (settings.engine === 'natural' ? !allowed : !supported)
-              }
-              onClick={status === 'speaking' ? pause : play}
+              disabled={!text.trim() || status === 'preparing' || !voice || (settings.engine === 'natural' && !allowed)}
+              onClick={press}
             >
               {status === 'speaking' ? <Pause size={18} aria-hidden="true" /> : <Play size={18} aria-hidden="true" />}
               {status === 'preparing'
-                ? 'Preparing…'
+                ? L('Preparing…', 'तैयार हो रहा है…')
                 : status === 'speaking'
-                  ? 'Pause'
-                  : status === 'paused'
-                    ? 'Resume'
-                    : 'Read aloud'}
+                  ? L('Pause', 'रोकें')
+                  : status === 'paused' || from > 0
+                    ? L('Carry on', 'आगे सुनें')
+                    : L('Read aloud', 'पढ़कर सुनाएँ')}
             </button>
-            <button type="button" className="btn btn-lg" disabled={status === 'idle'} onClick={stop}>
+            <button
+              type="button"
+              className="btn btn-lg"
+              disabled={status === 'idle'}
+              onClick={() => {
+                setFrom(reader.place.current)
+                reader.stop()
+              }}
+            >
               <Square size={16} aria-hidden="true" />
-              Stop
+              {L('Stop', 'बंद करें')}
             </button>
-            {settings.engine === 'natural' ? (
+          </div>
+          {status === 'idle' || status === 'paused' ? (
+            <div className="row speech-from">
+              {from > 0 ? (
+                <button type="button" className="btn" disabled={!voice} onClick={() => start(0)}>
+                  {L('From the start', 'शुरू से')}
+                </button>
+              ) : null}
               <button
                 type="button"
-                className="btn btn-lg"
-                disabled={!wav}
-                onClick={() => wav && triggerDownload(wav, 'speech.wav')}
+                className="btn"
+                disabled={!text.trim() || !voice || (settings.engine === 'natural' && !allowed)}
+                onClick={() => {
+                  // Back to the start of the word that the cursor is in.
+                  const cursor = area.current?.selectionStart ?? 0
+                  const at = cursor - (text.slice(0, cursor).match(/\S*$/)?.[0].length ?? 0)
+                  // After the last word there is nothing left to read, so it begins again.
+                  start(text.slice(at).trim() ? at : 0)
+                }}
               >
-                Download WAV
+                {L('From the cursor', 'कर्सर की जगह से')}
               </button>
-            ) : null}
-          </div>
-          {note ? <p className={status === 'idle' ? 'status-bad' : 'hint'}>{note}</p> : null}
-
-          {settings.engine === 'natural' ? (
-            <label className="field">
-              <span>Voice</span>
-              <select value={settings.naturalVoice} onChange={(e) => update({ naturalVoice: e.target.value })}>
-                {NATURAL_VOICES.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.label} · {item.detail}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <>
-              <label className="field">
-                <span>Language</span>
-                <select value={settings.lang} onChange={(e) => update({ lang: e.target.value, voice: '' })}>
-                  <option value="">All languages ({voices.length} voices)</option>
-                  {languages.map((lang) => (
-                    <option key={lang.code} value={lang.code}>
-                      {lang.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Voice</span>
-                <select value={voice?.voiceURI ?? ''} onChange={(e) => update({ voice: e.target.value })}>
-                  {filtered.length ? null : <option value="">No voices installed</option>}
-                  {filtered.map((v) => (
-                    <option key={v.voiceURI} value={v.voiceURI}>
-                      {v.name} · {v.lang}
-                      {v.localService ? '' : ' (online)'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </>
-          )}
-          <label className="field">
-            <span>Speed · {settings.rate.toFixed(1)}×</span>
-            <input
-              type="range"
-              min={0.5}
-              max={2}
-              step={0.1}
-              value={settings.rate}
-              onChange={(e) => update({ rate: Number(e.target.value) })}
-            />
-          </label>
-          {settings.engine === 'device' ? (
-            <label className="field">
-              <span>Pitch · {settings.pitch.toFixed(1)}</span>
-              <input
-                type="range"
-                min={0.5}
-                max={1.5}
-                step={0.1}
-                value={settings.pitch}
-                onChange={(e) => update({ pitch: Number(e.target.value) })}
-              />
-            </label>
+            </div>
           ) : null}
-          <label className="field">
-            <span>
-              <Volume2 size={13} aria-hidden="true" style={{ verticalAlign: '-2px' }} /> Volume ·{' '}
-              {Math.round(settings.volume * 100)}%
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={1}
-              step={0.05}
-              value={settings.volume}
-              onChange={(e) => update({ volume: Number(e.target.value) })}
-            />
-          </label>
-          <p className="hint">
-            {settings.engine === 'natural'
-              ? 'Heart, Puck, Isabella, and Fable read English. Alpha and Omega read Hindi, Siwis reads French, and Alex reads Spanish. The voice is Paradee, distilled from Kokoro, and it runs in this tab.'
-              : 'Voices marked “online” are provided by your browser vendor and send the text to their service. Every other voice runs on this device. These are the system voices, which are clearer than they are natural.'}
-          </p>
+          <StatusText tone="quiet">
+            {step
+              ? voiceStep(step, language)
+              : returned && status === 'idle'
+                ? L('Found the place where you stopped last time.', 'पिछली बार जहाँ रुके थे, वह जगह मिल गई।')
+                : null}
+          </StatusText>
+          <ErrorText>
+            {!problem
+              ? null
+              : problem.kind === 'natural'
+                ? voiceProblem(problem.error, language)
+                : problem.kind === 'silent'
+                  ? L(
+                      'This voice cannot read this text. Pick a voice for its language.',
+                      'यह आवाज़ यह टेक्स्ट नहीं पढ़ सकती। इसकी भाषा की आवाज़ चुनें।',
+                    )
+                  : L(
+                      'The browser could not speak with this voice. Pick another one.',
+                      'ब्राउज़र इस आवाज़ में नहीं बोल सका। दूसरी आवाज़ चुनें।',
+                    )}
+          </ErrorText>
+
+          {asking && deviceVoice ? (
+            <div className="banner speech-ask" role="alertdialog" aria-labelledby="speech-ask">
+              <p id="speech-ask">
+                {L(
+                  `“${deviceVoice.name}” works online. If you say yes, the text goes to the company that makes this voice, usually the maker of your browser.`,
+                  `“${deviceVoice.name}” ऑनलाइन चलती है। हाँ कहने पर टेक्स्ट इस आवाज़ को बनाने वाली कंपनी को जाएगा, जो आम तौर पर आपके ब्राउज़र की कंपनी है।`,
+                )}
+              </p>
+              <div className="row">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => {
+                    giveVoiceYes(deviceVoice.voiceURI)
+                    setAnswers((count) => count + 1)
+                    setAsking(false)
+                    // The answer is in, so this goes straight to the voice.
+                    if (voice) reader.play(text, askedAt.current, voice)
+                  }}
+                >
+                  {L('Yes, send the text', 'हाँ, टेक्स्ट भेजें')}
+                </button>
+                <button type="button" className="btn" onClick={() => setAsking(false)}>
+                  {L('No', 'नहीं')}
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          <VoicePanel
+            settings={settings}
+            update={update}
+            voices={voices}
+            hasDeviceVoices={hasDeviceVoices}
+            deviceVoice={deviceVoice}
+            naturalId={isNaturalVoice(naturalId) ? naturalId : 'af_heart'}
+            script={script}
+            readsThis={readsThis || !text.trim()}
+            allowed={allowed}
+            onAllow={() => {
+              grantEngineConsent('natural-voice')
+              setAllowed(true)
+            }}
+            agreedOnline={!!deviceVoice && !deviceVoice.localService && !mustAsk}
+            onTakeBack={() => {
+              if (!deviceVoice) return
+              reader.stop()
+              takeVoiceYes(deviceVoice.voiceURI)
+              setAnswers((count) => count + 1)
+            }}
+            onVolume={reader.setVolume}
+          />
+          <SaveSpeech
+            settings={settings}
+            update={update}
+            voice={naturalId}
+            allowed={allowed}
+            text={text}
+            book={book}
+            part={part}
+          />
         </aside>
       </div>
+      <p className="hint speech-link">
+        <Mic size={16} aria-hidden="true" />{' '}
+        <Link to="/dictation">{L('Speak and get text: Dictation', 'बोलें और टेक्स्ट पाएँ: बोलकर लिखें')}</Link>
+      </p>
     </ToolLayout>
   )
 }

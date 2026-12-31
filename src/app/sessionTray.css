@@ -1,0 +1,110 @@
+.session-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-bottom: 1.5rem;
+  padding: 0.4rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.session-tray-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.session-tray-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.session-tray-files li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  max-width: min(18rem, 100%);
+  padding: 0.1rem 0.15rem 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: var(--bg-mute);
+  font-size: 0.78rem;
+}
+
+.session-tray-files span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-tray-head .session-tray-toggle {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-tray-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.session-tray-toggle svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.session-tray-toggle svg[data-flip='true'] {
+  transform: rotate(180deg);
+}
+
+.session-tray-more {
+  display: grid;
+  gap: 0.6rem;
+  padding-bottom: 0.35rem;
+}
+
+.session-tray-more[hidden] {
+  display: none;
+}
+
+.session-tray-files .icon-btn {
+  flex: none;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+@media (pointer: coarse) {
+  .session-tray {
+    padding-block: 0.1rem;
+  }
+
+  .session-tray .session-tray-toggle,
+  .session-tray .btn,
+  .session-tray .btn-ghost {
+    min-height: 44px;
+  }
+
+  /* Eight long names would fill a phone. */
+  .session-tray-files {
+    max-height: 11rem;
+    overflow-y: auto;
+  }
+}

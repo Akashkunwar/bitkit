@@ -1,0 +1,103 @@
+.speech-from,
+.speech-ask .row {
+  flex-wrap: wrap;
+}
+
+.speech-from {
+  margin-bottom: var(--space-3);
+}
+
+.speech-ask {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  margin-bottom: var(--space-4);
+}
+
+.speech-ask p {
+  margin: 0;
+}
+
+.speech-book {
+  margin: var(--space-3) 0;
+}
+
+.speech-book-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-2);
+}
+
+.speech-book-name strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.speech-book-name svg {
+  flex: none;
+}
+
+.speech-parts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+}
+
+.speech-parts .btn {
+  min-width: 44px;
+  padding-inline: var(--space-2);
+}
+
+.speech-parts select {
+  width: 100%;
+  min-width: 0;
+}
+
+.speech-online {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  margin-bottom: var(--space-3);
+}
+
+.speech-save {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.speech-save h2 {
+  margin-top: 0;
+}
+
+.speech-save .status-line {
+  margin-top: var(--space-3);
+}
+
+.speech-made {
+  width: 100%;
+  margin-bottom: var(--space-3);
+}
+
+.speech-link {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.speech-link a {
+  padding-block: 2px;
+}
+
+@media (pointer: coarse) {
+  .speech-book-name .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.speech-text {
+  margin-top: var(--space-4);
+}

@@ -1,247 +1,252 @@
-import { useMemo, useState } from 'react'
-import { ToolLayout } from '../../components/ToolLayout'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { PeekArea, PeekBar } from '../../components/Peek'
 import { Segmented } from '../../components/Segmented'
-import {
-  ACTIVITIES,
-  ASIAN_BANDS,
-  BMI_BANDS,
-  bandFor,
-  bmi,
-  bmr,
-  cmToFeet,
-  feetToCm,
-  GOALS,
-  healthyWeightRange,
-  macrosFor,
-  tdee,
-  waterLitres,
-  type Activity,
-  type Goal,
-  type Sex,
-} from '../../lib/health'
+import { ToolLayout } from '../../components/ToolLayout'
+import { ACTIVITIES, defaultBmiScale, type Activity, type BmiScale, type Goal } from '../../lib/health'
+import { useI18n } from '../../lib/i18n'
+import { useToolSettings, type SettingRules } from '../../lib/prefs'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { DuePanel } from './DuePanel'
+import { BodyField, SexField } from './fields'
+import './health.css'
+import { AlcoholResult, BmiResult, CalorieResult, FatResult, HeartResult, IdealResult, PaceResult } from './results'
+import { isSavedBody, useBody, type FieldId, type SavedBody, type Units } from './useBody'
+import { problemText } from './words'
 
-type Units = 'metric' | 'imperial'
+const MODES = ['bmi', 'calories', 'fat', 'ideal', 'heart', 'pace', 'due', 'alcohol'] as const
+type Mode = (typeof MODES)[number]
 
-const UNIT_OPTIONS: { value: Units; label: string }[] = [
-  { value: 'metric', label: 'cm / kg' },
-  { value: 'imperial', label: 'ft·in / lb' },
-]
+/** The boxes each calculator needs, in the order they are shown. */
+const NEEDS: Record<Exclude<Mode, 'due'>, FieldId[]> = {
+  bmi: ['height', 'weight', 'age'],
+  calories: ['height', 'weight', 'age'],
+  fat: ['height', 'neck', 'waist', 'hip'],
+  ideal: ['height'],
+  heart: ['age', 'resting'],
+  pace: ['distance', 'runHours', 'runMinutes', 'runSeconds'],
+  alcohol: ['weight', 'ml', 'abv', 'hours'],
+}
 
-const SEXES: { value: Sex; label: string }[] = [
-  { value: 'male', label: 'Male' },
-  { value: 'female', label: 'Female' },
-]
+const NEEDS_SEX = new Set<Mode>(['calories', 'fat', 'ideal', 'alcohol'])
+const HAS_UNITS = new Set<Mode>(['bmi', 'calories', 'fat', 'ideal', 'pace', 'alcohol'])
+
+const ACTIVITY_HI: Record<Activity, string> = {
+  sedentary: 'बैठे-बैठे का काम, कसरत कम',
+  light: 'हफ़्ते में 1–3 दिन कसरत',
+  moderate: 'हफ़्ते में 3–5 दिन कसरत',
+  active: 'हफ़्ते में 6–7 दिन कड़ी कसरत',
+  athlete: 'मेहनत का काम या दिन में दो बार अभ्यास',
+}
+
+type Settings = {
+  units: Units
+  /** Null until the visitor picks one, so the region decides. */
+  scale: BmiScale | null
+  activity: Activity
+  goal: Goal
+  /** Body measurements are only kept when the visitor asks for it. */
+  body: SavedBody | null
+}
+
+const DEFAULTS: Settings = { units: 'metric', scale: null, activity: 'light', goal: 'maintain', body: null }
+
+const RULES: SettingRules<Settings> = {
+  units: ['metric', 'imperial'],
+  scale: ['who', 'asian', null],
+  activity: ACTIVITIES.map((item) => item.value),
+  goal: ['lose', 'maintain', 'gain'],
+  body: isSavedBody,
+}
 
 export default function HealthTool() {
-  const [units, setUnits] = useState<Units>('metric')
-  const [cm, setCm] = useState(170)
-  const [kg, setKg] = useState(70)
-  const [age, setAge] = useState(30)
-  const [sex, setSex] = useState<Sex>('male')
-  const [activity, setActivity] = useState<Activity>('light')
-  const [goal, setGoal] = useState<Goal>('maintain')
-  const [asianBands, setAsianBands] = useState(true)
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [mode, setMode] = useQueryMode(MODES, 'bmi')
+  const { settings, update, ready } = useToolSettings<Settings>('health', DEFAULTS, RULES)
+  const { units, activity, goal } = settings
+  const body = useBody(units)
+  const scale = settings.scale ?? defaultBmiScale([language, ...(navigator.languages ?? [navigator.language])])
+  const remember = settings.body !== null
 
-  const feet = cmToFeet(cm)
-  const bands = asianBands ? ASIAN_BANDS : BMI_BANDS
+  const loaded = useRef(false)
+  useEffect(() => {
+    if (!ready || loaded.current) return
+    loaded.current = true
+    if (settings.body) body.load(settings.body, settings.units)
+    else if (settings.units === 'imperial') body.showIn('imperial')
+  }, [ready, settings, body])
 
-  const numbers = useMemo(() => {
-    const value = bmi(kg, cm)
-    const basal = bmr(kg, cm, age, sex)
-    const daily = tdee(basal, activity)
-    return {
-      bmi: value,
-      band: bandFor(value, bands),
-      range: healthyWeightRange(cm, bands),
-      basal,
-      daily,
-      macros: macrosFor(daily, kg, goal),
-      water: waterLitres(kg),
+  const { texts, sex } = body
+  const saved = settings.body
+  useEffect(() => {
+    if (!loaded.current || !saved || (saved.texts === texts && saved.sex === sex)) return
+    update({ body: { texts, sex } })
+  }, [saved, texts, sex, update])
+
+  const setUnits = (next: Units) => {
+    if (next === units) return
+    body.showIn(next)
+    update({ units: next })
+  }
+
+  const needs = mode === 'due' ? [] : NEEDS[mode].filter((id) => id !== 'hip' || sex === 'female')
+  const readings = needs.map((id) => ({ id, ...body.read(id) }))
+  const wrong = readings.find((reading) => reading.problem)
+  const value = (id: FieldId) => readings.find((reading) => reading.id === id)?.value ?? 0
+
+  const result = (): ReactNode => {
+    if (wrong?.problem) {
+      return (
+        <p className="status-bad" role="alert">
+          {problemText(wrong.id, wrong.problem, units, L)}
+        </p>
+      )
     }
-  }, [kg, cm, age, sex, activity, goal, bands])
+    const cm = value('height')
+    const kg = value('weight')
+    const age = value('age')
+    switch (mode) {
+      case 'bmi':
+        return <BmiResult {...{ cm, kg, age, units, scale, L }} onScale={(next) => update({ scale: next })} />
+      case 'calories':
+        return <CalorieResult {...{ cm, kg, age, sex, activity, goal, L }} onGoal={(next) => update({ goal: next })} />
+      case 'fat':
+        return <FatResult {...{ sex, cm, L }} neck={value('neck')} waist={value('waist')} hip={value('hip')} />
+      case 'ideal':
+        return <IdealResult {...{ sex, cm, units, scale, L }} />
+      case 'heart':
+        return <HeartResult {...{ age, L }} resting={value('resting')} />
+      case 'pace':
+        return (
+          <PaceResult
+            {...{ units, L }}
+            distance={value('distance')}
+            seconds={value('runHours') * 3600 + value('runMinutes') * 60 + value('runSeconds')}
+          />
+        )
+      case 'alcohol':
+        return <AlcoholResult {...{ sex, kg, L }} ml={value('ml')} abv={value('abv')} hours={value('hours')} />
+      default:
+        return null
+    }
+  }
 
-  const valid = cm > 50 && kg > 5 && age > 0
+  const TITLES: Record<Mode, string> = {
+    bmi: 'BMI',
+    calories: L('Calories', 'कैलोरी'),
+    fat: L('Body fat', 'बॉडी फ़ैट'),
+    ideal: L('Ideal weight', 'सही वज़न'),
+    heart: L('Heart rate', 'हृदय गति'),
+    pace: L('Running pace', 'दौड़ की गति'),
+    due: L('Due date', 'डिलीवरी तारीख़'),
+    alcohol: L('Alcohol', 'अल्कोहल'),
+  }
 
   return (
     <ToolLayout
       title="Health calculators"
-      lede="BMI, resting energy, daily calories, and a macro split. Estimates for planning, not medical advice."
+      lede="BMI, calories, body fat, ideal weight, heart rate, running pace, due date and blood alcohol. For planning, not medical advice."
     >
-      <Segmented label="Units" value={units} options={UNIT_OPTIONS} onChange={setUnits} />
+      <div className="health-tool">
+        <Segmented
+          block
+          hideLabel
+          label={L('Calculator', 'कैलकुलेटर')}
+          value={mode}
+          options={MODES.map((id) => ({ value: id, label: TITLES[id] }))}
+          onChange={setMode}
+        />
 
-      {units === 'metric' ? (
-        <div className="split">
-          <label className="field">
-            <span>Height — cm</span>
-            <input
-              className="text-input"
-              type="number"
-              value={Math.round(cm)}
-              onChange={(e) => setCm(Number(e.target.value) || 0)}
-            />
-          </label>
-          <label className="field">
-            <span>Weight — kg</span>
-            <input
-              className="text-input"
-              type="number"
-              value={Math.round(kg)}
-              onChange={(e) => setKg(Number(e.target.value) || 0)}
-            />
-          </label>
-        </div>
-      ) : (
-        <div className="split">
-          <div className="field">
-            <span>Height — feet and inches</span>
-            <div className="row">
-              <input
-                className="text-input"
-                type="number"
-                value={feet.feet}
-                onChange={(e) => setCm(feetToCm(Number(e.target.value) || 0, feet.inches))}
-              />
-              <input
-                className="text-input"
-                type="number"
-                value={feet.inches}
-                onChange={(e) => setCm(feetToCm(feet.feet, Number(e.target.value) || 0))}
-              />
-            </div>
-          </div>
-          <label className="field">
-            <span>Weight — lb</span>
-            <input
-              className="text-input"
-              type="number"
-              value={Math.round(kg * 2.2046)}
-              onChange={(e) => setKg((Number(e.target.value) || 0) / 2.2046)}
-            />
-          </label>
-        </div>
-      )}
+        {mode === 'due' ? (
+          <DuePanel L={L} language={language} />
+        ) : (
+          <PeekArea className="split daily-split" silent>
+            <section className="panel">
+              <PeekBar />
+              {HAS_UNITS.has(mode) ? (
+                <Segmented
+                  label={L('Units', 'इकाइयाँ')}
+                  value={units}
+                  options={
+                    mode === 'pace'
+                      ? [
+                          { value: 'metric' as Units, label: L('Kilometres', 'किलोमीटर') },
+                          { value: 'imperial' as Units, label: L('Miles', 'मील') },
+                        ]
+                      : [
+                          { value: 'metric' as Units, label: L('cm and kg', 'सेमी और किलो') },
+                          { value: 'imperial' as Units, label: L('ft and lb', 'फ़ुट और पाउंड') },
+                        ]
+                  }
+                  onChange={setUnits}
+                />
+              ) : null}
 
-      <div className="split">
-        <label className="field">
-          <span>Age</span>
-          <input
-            className="text-input"
-            type="number"
-            value={age}
-            onChange={(e) => setAge(Number(e.target.value) || 0)}
-          />
-        </label>
-        <Segmented label="Sex — for the energy formula" value={sex} options={SEXES} onChange={setSex} />
+              {NEEDS_SEX.has(mode) ? <SexField body={body} L={L} /> : null}
+
+              <div className="health-fields" data-mode={mode}>
+                {needs.map((id) => (
+                  <BodyField key={id} id={id} body={body} units={units} L={L} />
+                ))}
+              </div>
+
+              {mode === 'calories' ? (
+                <label className="field">
+                  <span>{L('Activity', 'गतिविधि')}</span>
+                  <select
+                    className="text-input"
+                    value={activity}
+                    onChange={(event) => update({ activity: event.target.value as Activity })}
+                  >
+                    {ACTIVITIES.map((item) => (
+                      <option key={item.value} value={item.value}>
+                        {L(`${item.label}: ${item.note.toLowerCase()}`, ACTIVITY_HI[item.value])}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              ) : null}
+
+              {mode === 'alcohol' ? (
+                <p className="hint">
+                  {L(
+                    'Add up everything you drank. One US fluid ounce is about 30 ml. Beer is near 5%, wine 12% and spirits 40%.',
+                    'जो कुछ पिया उसका जोड़ लिखें। बीयर में करीब 5%, वाइन में 12% और तेज़ शराब में 40% अल्कोहल होता है।',
+                  )}
+                </p>
+              ) : null}
+
+              {mode === 'pace' ? null : (
+                <label className="health-check">
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(event) => update({ body: event.target.checked ? { texts, sex } : null })}
+                  />
+                  <span>
+                    {L(
+                      'Remember my details in this browser. Leave this off on a shared device.',
+                      'मेरी जानकारी इस ब्राउज़र में याद रखें। साझा डिवाइस पर इसे बंद रखें।',
+                    )}
+                  </span>
+                </label>
+              )}
+            </section>
+
+            <aside className="panel health-result" aria-live="polite" data-result>
+              <span className="field-label">{TITLES[mode]}</span>
+              {result()}
+            </aside>
+          </PeekArea>
+        )}
+
+        <p className="hint">
+          {L(
+            'These are estimates for planning. Talk to a doctor or dietitian before you act on them.',
+            'ये योजना बनाने के लिए अनुमान हैं। इन पर चलने से पहले डॉक्टर या आहार विशेषज्ञ से बात करें।',
+          )}
+        </p>
       </div>
-
-      <label className="field">
-        <span>Activity</span>
-        <select className="text-input" value={activity} onChange={(e) => setActivity(e.target.value as Activity)}>
-          {ACTIVITIES.map((a) => (
-            <option key={a.value} value={a.value}>
-              {a.label} — {a.note}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      {!valid ? (
-        <p className="status-bad">Fill in a realistic height, weight, and age.</p>
-      ) : (
-        <>
-          <div className="big-answer">
-            <strong>{numbers.bmi.toFixed(1)}</strong> <span>BMI · {numbers.band.label}</span>
-          </div>
-
-          <div className="bmi-scale" role="img" aria-label={`BMI ${numbers.bmi.toFixed(1)}, ${numbers.band.label}`}>
-            {bands.map((band) => (
-              <span key={band.label} className="bmi-band" data-tone={band.tone}>
-                {band.label}
-              </span>
-            ))}
-          </div>
-
-          <div className="pill-row">
-            <span className="pill">
-              Healthy weight for your height:{' '}
-              <strong>
-                {numbers.range.min.toFixed(0)}–{numbers.range.max.toFixed(0)} kg
-              </strong>
-            </span>
-          </div>
-
-          <label className="row">
-            <input type="checkbox" checked={asianBands} onChange={(e) => setAsianBands(e.target.checked)} />
-            Use WHO Asian cut-offs — risk rises at a lower BMI for South and East Asian populations
-          </label>
-
-          <div className="grid-tools" style={{ marginTop: '1.2rem' }}>
-            <div className="panel">
-              <p className="field-label">Energy</p>
-              <div className="pill-row">
-                <span className="pill">
-                  Resting <strong>{Math.round(numbers.basal)}</strong> kcal
-                </span>
-                <span className="pill">
-                  Maintenance <strong>{Math.round(numbers.daily)}</strong> kcal
-                </span>
-              </div>
-              <p className="hint">Mifflin–St Jeor, then multiplied by your activity level.</p>
-            </div>
-
-            <div className="panel">
-              <p className="field-label">Water</p>
-              <div className="pill-row">
-                <span className="pill">
-                  <strong>{numbers.water.toFixed(1)}</strong> litres a day
-                </span>
-              </div>
-              <p className="hint">A rough 35 ml per kilo. Heat and exercise push it higher.</p>
-            </div>
-          </div>
-
-          <p className="field-label" style={{ marginTop: '1.2rem' }}>
-            Macro split
-          </p>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            {GOALS.map((g) => (
-              <button
-                key={g.value}
-                type="button"
-                className={goal === g.value ? 'chip chip-on' : 'chip'}
-                aria-pressed={goal === g.value}
-                onClick={() => setGoal(g.value)}
-              >
-                {g.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="macro-bar" aria-hidden="true">
-            <span className="macro-p" style={{ flex: numbers.macros.protein * 4 }} />
-            <span className="macro-c" style={{ flex: numbers.macros.carbs * 4 }} />
-            <span className="macro-f" style={{ flex: numbers.macros.fat * 9 }} />
-          </div>
-          <div className="pill-row">
-            <span className="pill">{numbers.macros.calories} kcal target</span>
-            <span className="pill">
-              Protein <strong>{numbers.macros.protein} g</strong>
-            </span>
-            <span className="pill">
-              Carbs <strong>{numbers.macros.carbs} g</strong>
-            </span>
-            <span className="pill">
-              Fat <strong>{numbers.macros.fat} g</strong>
-            </span>
-          </div>
-
-          <p className="hint" style={{ marginTop: '1rem' }}>
-            BMI does not distinguish muscle from fat and says nothing about where weight sits, so it reads badly for
-            athletes and for very short or tall people. These are planning estimates — talk to a doctor or dietitian
-            before acting on them.
-          </p>
-        </>
-      )}
     </ToolLayout>
   )
 }

@@ -56,7 +56,64 @@ export function estimateGifBytes(sampleFrameBytes: number[], frameCount: number)
 }
 
 /** Text for a play count: 0 is forever. */
-export function playsLabel(plays: number): string {
+export function playsLabel(plays: number, language = 'en'): string {
+  if (language === 'hi') return plays === 0 ? 'लगातार चलता है' : `${plays} बार चलता है`
   if (plays === 0) return 'Loops forever'
   return plays === 1 ? 'Plays once' : `Plays ${plays} times`
+}
+
+export const PLAY_ORDERS = ['forward', 'backward', 'both'] as const
+export type PlayOrder = (typeof PLAY_ORDERS)[number]
+
+/** What is shown at one moment: a frame, or a frame on its way to the next one. */
+export type Beat = { at: number; to: number; mix: number; ms: number }
+
+/** Fades are left out or made of fewer steps past this many moments. */
+export const MOST_BEATS = 1500
+const FADE_STEP_MS = 50
+
+/**
+ * The moments of the animation, in order. A fade is added after each frame's own
+ * time, and from the last frame back to the first when the animation repeats.
+ */
+export function animationBeats(
+  delaysMs: number[],
+  { order, fadeMs, repeats }: { order: PlayOrder; fadeMs: number; repeats: boolean },
+): Beat[] {
+  let frames = delaysMs.map((_, at) => at)
+  if (order === 'backward') frames.reverse()
+  if (order === 'both' && frames.length > 2) frames = [...frames, ...frames.slice(1, -1).reverse()]
+  const fades = frames.length < 2 ? 0 : repeats ? frames.length : frames.length - 1
+  const room = fades ? Math.floor((MOST_BEATS - frames.length) / fades) : 0
+  const steps = fadeMs > 0 ? Math.max(0, Math.min(room, Math.max(1, Math.round(fadeMs / FADE_STEP_MS)))) : 0
+  return frames.flatMap((at, i) => {
+    const beats: Beat[] = [{ at, to: at, mix: 0, ms: delaysMs[at] }]
+    if (i >= fades) return beats
+    const to = frames[(i + 1) % frames.length]
+    for (let step = 1; step <= steps; step += 1) beats.push({ at, to, mix: step / (steps + 1), ms: fadeMs / steps })
+    return beats
+  })
+}
+
+export const CAPTION_PLACES = ['top', 'middle', 'bottom'] as const
+export type CaptionPlace = (typeof CAPTION_PLACES)[number]
+/** Words on some of the frames. `from` and `to` are frame numbers, counted from 1. */
+export type Caption = { id: string; text: string; from: number; to: number; place: CaptionPlace }
+
+/** The words on one frame, by place. Two captions in the same place go one under the other. */
+export function captionsAt(captions: Caption[], frame: number): { place: CaptionPlace; text: string }[] {
+  return CAPTION_PLACES.flatMap((place) => {
+    const text = captions
+      .filter((one) => one.place === place && one.text.trim() && frame + 1 >= one.from && frame + 1 <= one.to)
+      .map((one) => one.text.trim())
+      .join('\n')
+    return text ? [{ place, text }] : []
+  })
+}
+
+/** Which frames to make for an honest guess at the size: the first two, two in the middle and the last two. */
+export function sampleBeats(count: number): number[] {
+  if (count <= 6) return Array.from({ length: count }, (_, i) => i)
+  const middle = Math.floor(count / 2)
+  return [0, 1, middle, middle + 1, count - 2, count - 1]
 }

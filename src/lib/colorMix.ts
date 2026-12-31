@@ -3,7 +3,7 @@ export type Rgb = { r: number; g: number; b: number }
 export function parseHex(input: string): Rgb {
   const hex = input.trim().replace(/^#/, '')
   const full = hex.length === 3 ? [...hex].map((ch) => ch + ch).join('') : hex
-  if (!/^[0-9a-f]{6}$/i.test(full)) throw new Error('Use a hex color like #c45b2d.')
+  if (!/^[0-9a-f]{6}$/i.test(full)) throw new Error('Use a hex colour like #c45b2d.')
   return {
     r: Number.parseInt(full.slice(0, 2), 16),
     g: Number.parseInt(full.slice(2, 4), 16),

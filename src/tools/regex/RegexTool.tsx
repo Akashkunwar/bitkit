@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { triggerDownload } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { useCopied } from '../../lib/useCopied'
@@ -15,6 +17,10 @@ import {
 } from '../../lib/regex'
 import { REGEX_LIBRARY } from '../../lib/regexLibrary'
 import { disposeRegexWorker, runRegexSafely } from '../../lib/regexClient'
+import { useDraft } from '../../lib/drafts'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useShareLink } from '../../lib/shareLink'
+import { showNumber } from '../../lib/numberStyle'
 
 const SAMPLE = `BitKit keeps files on this device.
 Contact: asha@example.com and rohan@kit.local
@@ -25,11 +31,26 @@ export default function RegexTool() {
   const [flags, setFlags] = useState('gi')
   const [text, setText] = useState(SAMPLE)
   const [replace, setReplace] = useState('[$1]')
+  useDraft('regex', { pattern, flags, text, replace }, (saved) => {
+    setPattern(saved.pattern)
+    setFlags(saved.flags)
+    setText(saved.text)
+    setReplace(saved.replace)
+  })
   const [libraryId, setLibraryId] = useState('')
   const [literal, setLiteral] = useState('price: $9.99 (approx.)')
-  const [view, setView] = useState<'extract' | 'split'>('extract')
+  const [view, setView] = useQueryMode<'extract' | 'split'>(['extract', 'split'], 'extract', 'list')
   const [group, setGroup] = useState(0)
   const [skipEmpty, setSkipEmpty] = useState(true)
+  useShareLink({
+    pattern: [pattern, setPattern],
+    flags: [flags, setFlags],
+    text: [text, setText],
+    replace: [replace, setReplace],
+    skipEmpty: [skipEmpty, setSkipEmpty],
+    group: [group, setGroup, (n) => Number.isInteger(n) && n >= 0],
+    literal: [literal, setLiteral],
+  })
   const { copied, copy } = useCopied()
   const chosen = REGEX_LIBRARY.find((item) => item.id === libraryId) ?? null
   const escapedLiteral = escapeRegex(literal)
@@ -83,9 +104,9 @@ export default function RegexTool() {
   return (
     <ToolLayout
       title="Regex tester"
-      lede="Match, capture groups, and replace. The engine is this browser’s RegExp — no server, 2,000-match cap."
+      lede="Match, capture groups, and replace. It uses JavaScript’s own rules and shows the first 2,000 matches."
     >
-      <div className="split">
+      <div className="split dev-split">
         <section className="panel">
           <label className="field">
             <span>Common patterns</span>
@@ -147,7 +168,7 @@ export default function RegexTool() {
           <label className="field">
             <span>Haystack</span>
             <textarea
-              className="code-area editor"
+              className="code-area editor rx-hay"
               rows={10}
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -163,15 +184,12 @@ export default function RegexTool() {
               spellCheck={false}
             />
           </label>
-          {running ? (
-            <p className="hint">Matching…</p>
-          ) : result.error ? (
-            <p className="status-bad">{result.error}</p>
-          ) : (
-            <p className="status-ok">
-              {result.hits.length} match{result.hits.length === 1 ? '' : 'es'} · flags {result.flags}
-            </p>
-          )}
+          <ErrorText>{running ? null : result.error}</ErrorText>
+          <StatusText busy={running && 'Matching…'}>
+            {result.error
+              ? null
+              : `${result.hits.length} match${result.hits.length === 1 ? '' : 'es'} · flags ${result.flags}`}
+          </StatusText>
           {highlighted ? (
             <pre className="regex-preview" aria-label="Highlighted matches">
               {highlighted.map((part, i) => (
@@ -185,26 +203,28 @@ export default function RegexTool() {
         <aside className="panel">
           <h3>Groups</h3>
           {result.hits.length ? (
-            <table className="zone-table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Index</th>
-                  <th>Match</th>
-                  <th>Groups</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.hits.slice(0, 80).map((hit, i) => (
-                  <tr key={`${hit.index}-${i}`}>
-                    <td>{i + 1}</td>
-                    <td>{hit.index}</td>
-                    <td>{hit.text}</td>
-                    <td>{hit.groups.join(' · ') || '—'}</td>
+            <div className="table-wrap rx-groups-wrap">
+              <table className="zone-table rx-groups">
+                <thead>
+                  <tr>
+                    <th className="rx-num rx-n">#</th>
+                    <th className="rx-num">Index</th>
+                    <th>Match</th>
+                    <th className="rx-gcol">Groups</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {result.hits.slice(0, 80).map((hit, i) => (
+                    <tr key={`${hit.index}-${i}`}>
+                      <td className="rx-num">{i + 1}</td>
+                      <td className="rx-num">{hit.index}</td>
+                      <td className="rx-mono">{hit.text}</td>
+                      <td className="rx-mono">{hit.groups.join(' · ') || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           ) : (
             <p className="hint">No matches yet.</p>
           )}
@@ -265,7 +285,7 @@ export default function RegexTool() {
               </button>
             </div>
           </div>
-          <SendTo from="regex" text={result.replaced || text} />
+          <SendTo from="regex" share={!!result.replaced} text={result.replaced || text} />
         </aside>
       </div>
       <section className="panel rx-results">
@@ -280,7 +300,7 @@ export default function RegexTool() {
         />
         {view === 'extract' ? (
           <>
-            <div className="row">
+            <div className="row rx-take">
               <label className="field">
                 <span>Take</span>
                 <select className="text-input" value={activeGroup} onChange={(e) => setGroup(Number(e.target.value))}>
@@ -292,14 +312,14 @@ export default function RegexTool() {
                   ))}
                 </select>
               </label>
-              <label className="row rx-check">
+              <label className="row dev-check rx-check">
                 <input type="checkbox" checked={skipEmpty} onChange={(e) => setSkipEmpty(e.target.checked)} />
                 Skip empty values
               </label>
             </div>
             <label className="field">
               <span>
-                {extracted.length.toLocaleString()} value{extracted.length === 1 ? '' : 's'}
+                {showNumber(extracted.length)} value{extracted.length === 1 ? '' : 's'}
                 {capped ? ' (first 2,000 matches)' : ''}
               </span>
               <textarea className="code-area" rows={8} readOnly value={extracted.join('\n')} />
@@ -334,7 +354,7 @@ export default function RegexTool() {
           <>
             <label className="field">
               <span>
-                {parts.length.toLocaleString()} part{parts.length === 1 ? '' : 's'}, one per line
+                {showNumber(parts.length)} part{parts.length === 1 ? '' : 's'}, one per line
                 {capped ? ' (split at the first 2,000 matches)' : ''}
               </span>
               <textarea className="code-area" rows={8} readOnly value={parts.join('\n')} />

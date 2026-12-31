@@ -4,137 +4,152 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { FillControl } from '../../components/FillControl'
+import { ErrorText } from '../../components/ErrorText'
+import { JobProgress } from '../../components/JobProgress'
+import { SaveBar } from '../../components/SaveBar'
+import { SendMade } from '../../components/SendMade'
+import { useI18n } from '../../lib/i18n'
 import { decodeImage } from '../../lib/image/compress'
 import { downloadNamed } from '../../lib/download'
+import { framedSvg, svgBox, withDarkRule, type DarkRule } from '../../lib/iconSvg'
+import { isColour, useToolSettings, type SettingRules } from '../../lib/prefs'
 import { useHandoff } from '../../lib/useHandoff'
 import { usePasteFiles } from '../../lib/usePasteFiles'
 import { useCopied } from '../../lib/useCopied'
-import { buildIco } from '../../lib/favicon'
-import { zipStore, type ZipEntry } from '../../lib/zip'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { zipStore } from '../../lib/zip'
 import { canvasToBlob, FONT_STACKS, fontStack, sourceSize, type Fill, type FontStackId } from '../../lib/canvasPaint'
-import {
-  ADAPTIVE_DP,
-  ANDROID_DENSITIES,
-  LAUNCHER_DP,
-  adaptiveIconXml,
-  androidPixels,
-  encodePngRgb,
-  headLinks,
-  hexToRgb,
-  iosContentsJson,
-  iosFileName,
-  iosPixelSizes,
-  manifestIcons,
-  textIconSvg,
-  type IconShape,
-} from '../../lib/appIcons'
-import { renderAdaptivePreview, renderIcon, type IconSource, type Variant } from './renderIcon'
+import { releaseImage, useReleaseImage } from '../../lib/image/useReleaseImage'
+import { useRemoval } from '../../lib/useRemoval'
+import { headLinks, manifestIcons, textIconSvg, type IconShape } from '../../lib/appIcons'
+import { buildIconSet, drawIco } from './buildSet'
+import { IconScenes, type SceneIcons } from './IconScenes'
+import { renderAdaptivePreview, renderIcon, type IconSource } from './renderIcon'
+import './appicons.css'
 
-type Loaded = { name: string; image: ImageBitmap | HTMLImageElement; width: number; height: number }
-type Job = { path: string; size: number; variant: Variant; rgb?: boolean }
+type Loaded = {
+  name: string
+  image: ImageBitmap | HTMLImageElement
+  width: number
+  height: number
+  /** The file itself, when it is a drawing that can stay one. */
+  svg: string | null
+}
 type Thumb = { key: string; label: string; size: number; url: string; safe?: 'maskable' | 'adaptive' }
 
+const MODES: IconSource['mode'][] = ['letters', 'emoji', 'image']
+const KINDS = ['all', 'web'] as const
+
 const BG_DEFAULT: Fill = { kind: 'gradient', color: '#1c5e41', stops: ['#06b6d4', '#3b82f6'], angle: 135 }
+/** A finished logo needs nothing behind or around it. */
+const LOGO_BG: Fill = { ...BG_DEFAULT, kind: 'none', color: '#ffffff' }
 
-function iosJobs(): Job[] {
-  return iosPixelSizes().map((px) => ({
-    path: `ios/AppIcon.appiconset/${iosFileName(px)}`,
-    size: px,
-    variant: 'square',
-    rgb: true,
-  }))
+const DEFAULTS = {
+  text: 'B',
+  emoji: '🚀',
+  imageFit: 'contain' as IconSource['imageFit'],
+  background: BG_DEFAULT,
+  foreground: '#ffffff',
+  font: 'sans' as FontStackId,
+  weight: 700,
+  padding: 0.14,
+  logoBackground: LOGO_BG,
+  logoPadding: 0,
+  shape: 'rounded' as IconShape,
+  ios: true,
+  android: true,
+  web: true,
+  appName: '',
+  shortName: '',
+  theme: '#1c5e41',
+  splash: '#ffffff',
+  keepSvg: true,
+  dark: 'same' as DarkRule['kind'],
+  darkColour: '#ffffff',
 }
 
-function androidJobs(): Job[] {
-  return [
-    ...ANDROID_DENSITIES.flatMap((d) => {
-      const dir = `android/res/mipmap-${d.id}`
-      const legacy = androidPixels(LAUNCHER_DP, d.scale)
-      const layer = androidPixels(ADAPTIVE_DP, d.scale)
-      return [
-        { path: `${dir}/ic_launcher.png`, size: legacy, variant: 'tile' as const },
-        { path: `${dir}/ic_launcher_round.png`, size: legacy, variant: 'round' as const },
-        { path: `${dir}/ic_launcher_foreground.png`, size: layer, variant: 'foreground' as const },
-        { path: `${dir}/ic_launcher_background.png`, size: layer, variant: 'background' as const },
-      ]
-    }),
-    { path: 'android/playstore-icon.png', size: 512, variant: 'square' },
-  ]
+const isFill = (fill: Fill) =>
+  ['none', 'solid', 'gradient'].includes(fill.kind) &&
+  isColour(fill.color) &&
+  fill.stops.length > 1 &&
+  fill.stops.every(isColour)
+
+const RULES: SettingRules<typeof DEFAULTS> = {
+  text: (value) => value.length <= 12,
+  emoji: (value) => value.length <= 40,
+  imageFit: ['contain', 'cover'],
+  background: isFill,
+  foreground: isColour,
+  font: FONT_STACKS.map((entry) => entry.id),
+  weight: [400, 700, 900],
+  padding: { min: 0, max: 0.35 },
+  logoBackground: isFill,
+  logoPadding: { min: 0, max: 0.35 },
+  shape: ['square', 'rounded', 'circle'],
+  theme: isColour,
+  splash: isColour,
+  dark: ['same', 'colour', 'invert'],
+  darkColour: isColour,
 }
 
-function webJobs(): Job[] {
-  return [
-    { path: 'web/apple-touch-icon.png', size: 180, variant: 'square', rgb: true },
-    { path: 'web/icon-192.png', size: 192, variant: 'tile' },
-    { path: 'web/icon-512.png', size: 512, variant: 'tile' },
-    { path: 'web/icon-maskable-512.png', size: 512, variant: 'maskable' },
-  ]
-}
-
-async function canvasBytes(canvas: HTMLCanvasElement, rgb: boolean, matte: string): Promise<Uint8Array> {
-  if (rgb) {
-    const ctx = canvas.getContext('2d')
-    if (ctx) {
-      const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data
-      return encodePngRgb(data, canvas.width, canvas.height, hexToRgb(matte))
-    }
-  }
-  const blob = await canvasToBlob(canvas, 'image/png')
-  return new Uint8Array(await blob.arrayBuffer())
-}
-
-function tick(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 0))
-}
+const picture = (canvas: HTMLCanvasElement) => canvas.toDataURL('image/png')
+const drawing = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`
 
 export default function AppIconsTool() {
-  const [mode, setMode] = useState<IconSource['mode']>('letters')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const takeOut = useRemoval()
+  const [mode, setMode] = useQueryMode<IconSource['mode']>(MODES, 'letters')
+  const [kind, setKind] = useQueryMode<(typeof KINDS)[number]>(KINDS, 'all', 'for')
+  const { settings, update } = useToolSettings('appicons', DEFAULTS, RULES)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
-  const [text, setText] = useState('B')
-  const [emoji, setEmoji] = useState('🚀')
-  const [imageFit, setImageFit] = useState<IconSource['imageFit']>('contain')
-  const [background, setBackground] = useState<Fill>(BG_DEFAULT)
-  const [foreground, setForeground] = useState('#ffffff')
-  const [font, setFont] = useState<FontStackId>('sans')
-  const [weight, setWeight] = useState(700)
-  const [padding, setPadding] = useState(0.14)
-  const [shape, setShape] = useState<IconShape>('rounded')
-  const [wantIos, setWantIos] = useState(true)
-  const [wantAndroid, setWantAndroid] = useState(true)
-  const [wantWeb, setWantWeb] = useState(true)
   const [thumbs, setThumbs] = useState<Thumb[]>([])
-  const [progress, setProgress] = useState<string | null>(null)
+  const [scenes, setScenes] = useState<SceneIcons | null>(null)
+  const [progress, setProgress] = useState<number | null>(null)
+  const [done, setDone] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const job = useRef<AbortController | null>(null)
   const { copied, copy } = useCopied()
-  const mainRef = useRef<HTMLCanvasElement>(null)
+  useEffect(() => () => job.current?.abort(), [])
+
+  const ios = kind === 'all' && settings.ios
+  const android = kind === 'all' && settings.android
+  const web = kind === 'web' || settings.web
 
   const take = async (files: File[]) => {
-    const file = files.find((f) => f.type.startsWith('image/'))
+    const file = files.find((f) => f.type.startsWith('image/') || /\.(?:svg|hei[cf])$/i.test(f.name))
     if (!file) {
-      setError('Drop an image file, such as a PNG or SVG logo.')
+      setError(L('That is not a picture. Choose a PNG or SVG logo.', 'यह तस्वीर नहीं है। PNG या SVG लोगो चुनें।'))
       return
     }
     try {
       const image = await decodeImage(file)
-      setLoaded({ name: file.name.replace(/\.[^.]+$/, '') || 'icon', image, ...sourceSize(image) })
+      const isSvg = file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)
+      const text = isSvg ? await file.text() : null
+      setLoaded({
+        name: file.name.replace(/\.[^.]+$/, '') || 'icon',
+        image,
+        ...sourceSize(image),
+        svg: text && svgBox(text) ? text : null,
+      })
       setMode('image')
       setError(null)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open that image.')
+    } catch {
+      setError(L('This picture could not be opened. Try a PNG or SVG.', 'यह तस्वीर नहीं खुल सकी। PNG या SVG आज़माएँ।'))
     }
   }
 
-  useEffect(
-    () => () => {
-      if (loaded && 'close' in loaded.image) loaded.image.close()
-    },
-    [loaded],
-  )
+  useReleaseImage(loaded?.image ?? null)
   useHandoff((payload) => {
     if (payload.files?.length) void take(payload.files)
   })
   usePasteFiles((files) => void take(files))
 
+  const { text, emoji, imageFit, foreground, font, weight, shape } = settings
+  // Kept apart, so a logo on nothing does not leave the white letter on nothing too.
+  const isLogo = mode === 'image'
+  const background = isLogo ? settings.logoBackground : settings.background
+  const padding = isLogo ? settings.logoPadding : settings.padding
   const spec = useMemo<IconSource>(
     () => ({
       mode,
@@ -150,232 +165,293 @@ export default function AppIconsTool() {
     }),
     [mode, loaded, emoji, text, imageFit, background, foreground, font, weight, padding, shape],
   )
-
   const ready = mode === 'image' ? !!loaded : spec.text.trim().length > 0
 
-  // Large preview in the chosen shape.
-  useEffect(() => {
-    const canvas = mainRef.current
-    if (!canvas) return
-    const icon = renderIcon(spec, 256, 'tile')
-    canvas.width = 256
-    canvas.height = 256
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    ctx.clearRect(0, 0, 256, 256)
-    ctx.drawImage(icon, 0, 0)
-  }, [spec])
+  const { keepSvg, darkColour } = settings
+  // One colour over a filled background is only a blank square.
+  const filled = background.kind !== 'none' && !(isLogo && keepSvg)
+  const dark = filled && settings.dark === 'colour' ? 'same' : settings.dark
+  const svg = useMemo(() => {
+    if (!ready) return null
+    const made =
+      spec.mode !== 'image'
+        ? textIconSvg({
+            text: spec.text.trim(),
+            background: spec.background,
+            foreground: spec.foreground,
+            fontFamily: fontStack(spec.font),
+            fontWeight: spec.weight,
+            shape: spec.shape,
+            padding: spec.padding,
+            emoji: spec.mode === 'emoji',
+          })
+        : loaded?.svg
+          ? keepSvg
+            ? loaded.svg
+            : framedSvg(loaded.svg, { ...spec, fit: spec.imageFit })
+          : null
+    if (!made) return null
+    const rule: DarkRule = { kind: dark, colour: darkColour }
+    return { file: withDarkRule(made, rule), light: made, dark: withDarkRule(made, rule, true) }
+  }, [ready, spec, loaded, keepSvg, dark, darkColour])
 
-  // Small previews of each kind of output, debounced while sliders move.
+  // Drawing every size takes a moment, so it waits until a slider rests.
   useEffect(() => {
+    if (!ready) {
+      setScenes(null)
+      setThumbs([])
+      return undefined
+    }
     const handle = window.setTimeout(() => {
+      const png = picture(renderIcon(spec, 64, 'tile'))
+      setScenes({
+        tab: svg ? drawing(svg.light) : png,
+        tabDark: svg ? drawing(svg.dark) : png,
+        android: picture(renderAdaptivePreview(spec, 156)),
+        apple: picture(renderIcon(spec, 156, 'square')),
+        tiny: picture(renderIcon(spec, 16, 'tile')),
+      })
       const list: Thumb[] = []
       const add = (key: string, label: string, size: number, canvas: HTMLCanvasElement, safe?: Thumb['safe']) =>
-        list.push({ key, label, size, url: canvas.toDataURL('image/png'), safe })
-      if (wantIos) {
+        list.push({ key, label, size, url: picture(canvas), safe })
+      if (web) {
+        if (svg) list.push({ key: 'web-svg', label: 'favicon.svg', size: 96, url: drawing(svg.light) })
+        for (const s of [48, 32, 16]) add(`web-${s}`, `favicon ${s}`, s, renderIcon(spec, s, 'tile'))
+        add('web-180', 'apple-touch-icon 180', 180, renderIcon(spec, 90, 'square'))
+        add('web-512', 'icon-512, icon-192', 512, renderIcon(spec, 128, 'tile'))
+        add('web-mask', 'icon-maskable-512', 512, renderIcon(spec, 128, 'maskable'), 'maskable')
+      }
+      if (ios) {
         add('ios-1024', 'iOS 1024 (App Store)', 1024, renderIcon(spec, 128, 'square'))
         add('ios-180', 'iOS 180 (60 pt @3x)', 180, renderIcon(spec, 90, 'square'))
         add('ios-40', 'iOS 40 (20 pt @2x)', 40, renderIcon(spec, 40, 'square'))
       }
-      if (wantAndroid) {
-        add('and-legacy', 'Android 192 launcher', 192, renderIcon(spec, 96, 'tile'))
+      if (android) {
+        add('and-legacy', 'Android 192', 192, renderIcon(spec, 96, 'tile'))
         add('and-round', 'Android 192 round', 192, renderIcon(spec, 96, 'round'))
-        add('and-adaptive', 'Adaptive, masked', 432, renderAdaptivePreview(spec, 96))
-        add('and-fg', 'Adaptive foreground 108 dp', 432, renderIcon(spec, 108, 'foreground'), 'adaptive')
-      }
-      if (wantWeb) {
-        add('web-512', 'icon-512', 512, renderIcon(spec, 128, 'tile'))
-        add('web-mask', 'Maskable 512', 512, renderIcon(spec, 128, 'maskable'), 'maskable')
-        add('web-180', 'apple-touch-icon 180', 180, renderIcon(spec, 90, 'square'))
-        for (const s of [48, 32, 16]) add(`web-${s}`, `favicon ${s}`, s, renderIcon(spec, s, 'tile'))
+        add('and-adaptive', 'Adaptive', 432, renderAdaptivePreview(spec, 96))
+        add('and-fg', 'Adaptive foreground', 432, renderIcon(spec, 108, 'foreground'), 'adaptive')
       }
       setThumbs(list)
     }, 150)
     return () => window.clearTimeout(handle)
-  }, [spec, wantIos, wantAndroid, wantWeb])
+  }, [ready, spec, svg, ios, android, web])
 
-  const svgFavicon =
-    mode === 'image'
-      ? null
-      : textIconSvg({
-          text: spec.text.trim(),
-          background,
-          foreground,
-          fontFamily: fontStack(font),
-          fontWeight: weight,
-          shape,
-          padding,
-          emoji: mode === 'emoji',
-        })
+  const app = {
+    name: settings.appName,
+    shortName: settings.shortName,
+    theme: settings.theme,
+    background: settings.splash,
+  }
+  const base = (loaded && mode === 'image' ? loaded.name : settings.appName.trim()) || 'app'
+  const nothing = !ios && !android && !web
+  const busy = progress !== null
 
-  const buildZip = async () => {
-    if (!ready) return
+  const save = async () => {
+    const control = new AbortController()
+    job.current = control
     setError(null)
-    const matte = background.kind === 'solid' ? background.color : (background.stops[0] ?? '#ffffff')
-    const jobs = [...(wantIos ? iosJobs() : []), ...(wantAndroid ? androidJobs() : []), ...(wantWeb ? webJobs() : [])]
-    const entries: ZipEntry[] = []
-    const enc = new TextEncoder()
+    setDone(null)
+    setProgress(0)
     try {
-      for (let i = 0; i < jobs.length; i += 1) {
-        const job = jobs[i]
-        setProgress(`Drawing ${i + 1} of ${jobs.length}…`)
-        await tick()
-        const canvas = renderIcon(spec, job.size, job.variant)
-        entries.push({ name: job.path, data: await canvasBytes(canvas, !!job.rgb, matte) })
-      }
-      if (wantIos) entries.push({ name: 'ios/AppIcon.appiconset/Contents.json', data: enc.encode(iosContentsJson()) })
-      if (wantAndroid) {
-        entries.push({ name: 'android/res/mipmap-anydpi-v26/ic_launcher.xml', data: enc.encode(adaptiveIconXml()) })
-        entries.push({
-          name: 'android/res/mipmap-anydpi-v26/ic_launcher_round.xml',
-          data: enc.encode(adaptiveIconXml()),
-        })
-      }
-      if (wantWeb) {
-        setProgress('Packing favicon.ico…')
-        const ico = []
-        for (const size of [16, 32, 48]) {
-          const blob = await canvasToBlob(renderIcon(spec, size, 'tile'), 'image/png')
-          ico.push({ size, bytes: new Uint8Array(await blob.arrayBuffer()) })
-        }
-        entries.push({ name: 'web/favicon.ico', data: buildIco(ico) })
-        if (svgFavicon) entries.push({ name: 'web/favicon.svg', data: enc.encode(svgFavicon) })
-        entries.push({ name: 'web/manifest.webmanifest', data: enc.encode(manifestIcons()) })
-        entries.push({ name: 'web/head.html', data: enc.encode(`${headLinks(!!svgFavicon)}\n`) })
-      }
-      setProgress('Zipping…')
-      await tick()
-      const zip = zipStore(entries)
-      const name = `${(loaded && mode === 'image' ? loaded.name : 'app') || 'app'}-icons.zip`
-      await downloadNamed(new Blob([zip.slice().buffer], { type: 'application/zip' }), name)
-      setProgress(`${entries.length} files packed.`)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not build the icon set.')
+      const entries = await buildIconSet(
+        spec,
+        { ios, android, web, svg: svg?.file ?? null, app },
+        setProgress,
+        control.signal,
+      )
+      if (!entries) return
+      const zip = new Blob([zipStore(entries).slice().buffer], { type: 'application/zip' })
+      setProgress(null)
+      await downloadNamed(zip, `${base}-icons.zip`)
+      setDone(L(`${entries.length} files packed.`, `${entries.length} फ़ाइलें बनीं।`))
+    } catch {
+      setError(L('The icons could not be made. Try once more.', 'आइकन नहीं बन सके। एक बार फिर कोशिश करें।'))
+    } finally {
       setProgress(null)
     }
   }
 
-  const nothingChosen = !wantIos && !wantAndroid && !wantWeb
+  const saveIco = async () => {
+    setError(null)
+    try {
+      const ico = await drawIco(spec)
+      await downloadNamed(new Blob([ico.slice().buffer], { type: 'image/x-icon' }), 'favicon.ico')
+    } catch {
+      setError(L('The icon could not be made. Try once more.', 'आइकन नहीं बन सका। एक बार फिर कोशिश करें।'))
+    }
+  }
+
+  const buttons = (
+    <>
+      <button
+        type="button"
+        className="btn btn-primary btn-block"
+        disabled={!ready || nothing || busy}
+        onClick={() => void save()}
+      >
+        <Download size={16} aria-hidden="true" />
+        {L('Download icons', 'आइकन डाउनलोड करें')}
+      </button>
+      {web ? (
+        <button type="button" className="btn btn-block" disabled={!ready || busy} onClick={() => void saveIco()}>
+          {L('Only favicon.ico', 'सिर्फ़ favicon.ico')}
+        </button>
+      ) : null}
+      {busy ? (
+        <JobProgress
+          label={L('Drawing the icons', 'आइकन बन रहे हैं')}
+          value={progress}
+          onStop={() => job.current?.abort()}
+        />
+      ) : null}
+      {done ? (
+        <p className="hint" role="status">
+          {done}
+        </p>
+      ) : null}
+      {!ready || nothing ? (
+        <p className="hint">
+          {nothing
+            ? L('Choose at least one kind of icon.', 'कम से कम एक तरह का आइकन चुनें।')
+            : mode === 'image'
+              ? L('Add an image first.', 'पहले तस्वीर जोड़ें।')
+              : L('Type a letter or an emoji.', 'अक्षर या इमोजी लिखें।')}
+        </p>
+      ) : null}
+    </>
+  )
 
   return (
-    <ToolLayout title="App icons" lede="iOS, Android, and web app icon sets from a picture, letter, or emoji.">
+    <ToolLayout title="Favicon and app icons" lede="Favicons and app icons from a logo, a letter or an emoji.">
       <div className="split">
-        <section className="panel stack">
-          <h2>Preview</h2>
-          <div className="soc-icon-hero">
-            <div className="soc-icon-main checker">
-              <canvas ref={mainRef} width={256} height={256} role="img" aria-label="Icon preview in the chosen shape" />
-            </div>
-            <p className="hint">
-              iOS and the apple-touch icon are square and opaque; the system rounds them. Web icons and the Android
-              launcher use the shape you pick.
-            </p>
-          </div>
-          {thumbs.length ? (
-            <ul className="soc-icon-grid" aria-label="Output previews">
-              {thumbs.map((t) => (
-                <li key={t.key}>
-                  <span className="soc-icon-thumb checker" data-safe={t.safe}>
-                    <img src={t.url} alt="" width={Math.min(96, t.size)} height={Math.min(96, t.size)} />
-                  </span>
-                  <span className="soc-icon-label">{t.label}</span>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <p className="hint">
-            Dashed circles mark the safe zone: 80% for maskable web icons, 66 of 108 dp for Android adaptive icons.
-          </p>
-          {wantWeb ? (
-            <div className="stack">
-              <h3>Snippets</h3>
-              {[
-                { key: 'head', label: 'HTML head', body: headLinks(!!svgFavicon) },
-                { key: 'manifest', label: 'manifest.webmanifest icons', body: manifestIcons() },
-              ].map((snippet) => (
-                <div className="soc-snippet" key={snippet.key}>
-                  <div className="toolbar">
-                    <span>{snippet.label}</span>
-                    <button type="button" className="btn btn-sm" onClick={() => void copy(snippet.body, snippet.key)}>
-                      {copied === snippet.key ? (
-                        <Check size={15} aria-hidden="true" />
-                      ) : (
-                        <Copy size={15} aria-hidden="true" />
-                      )}
-                      {copied === snippet.key ? 'Copied' : 'Copy'}
-                    </button>
-                  </div>
-                  <pre>{snippet.body}</pre>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </section>
-
-        <aside className="panel stack">
-          <h2>Source</h2>
-          <Segmented
-            label="Make it from"
-            value={mode}
-            onChange={setMode}
-            block
-            options={[
-              { value: 'letters', label: 'Letters' },
-              { value: 'emoji', label: 'Emoji' },
-              { value: 'image', label: 'Image' },
-            ]}
-          />
-          {mode === 'image' ? (
-            loaded ? (
-              <div className="toolbar">
-                <span>
-                  {loaded.name}{' '}
-                  <span className="muted">
-                    · {loaded.width} × {loaded.height}
-                  </span>
-                </span>
-                <button type="button" className="btn btn-sm" onClick={() => setLoaded(null)}>
-                  <X size={15} aria-hidden="true" />
-                  Remove
-                </button>
-              </div>
-            ) : (
-              <DropZone
-                compact
-                accept="image/*"
-                label="Drop a logo, or paste it"
-                hint="Square, 1024 px or larger, looks best."
-                buttonLabel="Choose image"
-                onFiles={(files) => void take(files)}
-              />
-            )
-          ) : null}
-          {mode === 'image' ? (
+        <div className="stack">
+          <section className="panel stack">
             <Segmented
-              label="Image fit"
-              value={imageFit}
-              onChange={setImageFit}
+              label={L('Make it from', 'किससे बनाएँ')}
+              value={mode}
+              onChange={setMode}
               block
               options={[
-                { value: 'contain', label: 'Show all' },
-                { value: 'cover', label: 'Fill' },
+                { value: 'image', label: L('Image', 'तस्वीर') },
+                { value: 'letters', label: L('Letters', 'अक्षर') },
+                { value: 'emoji', label: L('Emoji', 'इमोजी') },
+              ]}
+            />
+            {mode === 'image' ? (
+              loaded ? (
+                <div className="toolbar">
+                  <span>
+                    {loaded.name}{' '}
+                    <span className="muted">
+                      {loaded.width} × {loaded.height}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() =>
+                      takeOut(loaded, setLoaded, null, { name: loaded.name, expire: () => releaseImage(loaded.image) })
+                    }
+                  >
+                    <X size={15} aria-hidden="true" />
+                    {L('Remove', 'हटाएँ')}
+                  </button>
+                </div>
+              ) : (
+                <DropZone
+                  sample="photo"
+                  compact
+                  accept="image/*,.heic,.heif"
+                  label={L('Drop a logo, or paste it', 'लोगो यहाँ डालें या पेस्ट करें')}
+                  hint={L(
+                    'An SVG, or a square picture of 512 px or more, looks best.',
+                    'SVG, या 512 px से बड़ी चौकोर तस्वीर सबसे अच्छी रहती है।',
+                  )}
+                  buttonLabel={L('Choose image', 'तस्वीर चुनें')}
+                  onFiles={(files) => void take(files)}
+                />
+              )
+            ) : null}
+            {mode === 'letters' ? (
+              <label className="field">
+                <span>{L('Letters (1 to 3)', 'अक्षर (1 से 3)')}</span>
+                <input
+                  className="text-input"
+                  value={text}
+                  maxLength={12}
+                  onChange={(e) => update({ text: [...e.target.value].slice(0, 3).join('') })}
+                />
+              </label>
+            ) : null}
+            {mode === 'emoji' ? (
+              <label className="field">
+                <span>{L('Emoji', 'इमोजी')}</span>
+                <input
+                  className="text-input"
+                  value={emoji}
+                  maxLength={40}
+                  onChange={(e) => update({ emoji: e.target.value })}
+                />
+              </label>
+            ) : null}
+            {mode === 'emoji' ? (
+              <p className="hint">
+                {L(
+                  'Emoji are drawn with this device’s own font, so they look different on others.',
+                  'इमोजी इसी डिवाइस के फ़ॉन्ट से बनते हैं, इसलिए दूसरे डिवाइस पर अलग दिखते हैं।',
+                )}
+              </p>
+            ) : null}
+            {error ? <ErrorText>{error}</ErrorText> : null}
+          </section>
+
+          {scenes ? (
+            <section className="panel stack">
+              <h2>{L('How it will look', 'यह कैसा दिखेगा')}</h2>
+              <IconScenes icons={scenes} name={settings.appName} shortName={settings.shortName} />
+              <details className="ico-all">
+                <summary>{L('See each file', 'हर फ़ाइल देखें')}</summary>
+                <ul className="soc-icon-grid" aria-label={L('Files', 'फ़ाइलें')}>
+                  {thumbs.map((t) => (
+                    <li key={t.key}>
+                      <span className="soc-icon-thumb checker" data-safe={t.safe}>
+                        <img src={t.url} alt="" width={Math.min(96, t.size)} height={Math.min(96, t.size)} />
+                      </span>
+                      <span className="soc-icon-label">{t.label}</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="hint">
+                  {L(
+                    'Keep the logo inside the dashed circles. Phones may cut off what is outside.',
+                    'लोगो को टूटी रेखा वाले गोले के अंदर रखें। बाहर का हिस्सा फ़ोन काट सकते हैं।',
+                  )}
+                </p>
+              </details>
+            </section>
+          ) : null}
+        </div>
+
+        <aside className="panel stack pf-stack">
+          <h2>{L('Look', 'रूप')}</h2>
+          {mode === 'image' ? (
+            <Segmented
+              label={L('Image fit', 'तस्वीर')}
+              value={imageFit}
+              onChange={(next) => update({ imageFit: next })}
+              block
+              options={[
+                { value: 'contain', label: L('Show all', 'पूरी दिखाएँ') },
+                { value: 'cover', label: L('Fill', 'भर दें') },
               ]}
             />
           ) : null}
           {mode === 'letters' ? (
             <>
               <label className="field">
-                <span>Letters (1 to 3)</span>
-                <input
-                  className="text-input"
-                  value={text}
-                  maxLength={6}
-                  onChange={(e) => setText([...e.target.value].slice(0, 3).join(''))}
-                />
-              </label>
-              <label className="field">
-                <span>Font</span>
-                <select value={font} onChange={(e) => setFont(e.target.value as FontStackId)}>
+                <span>{L('Font', 'फ़ॉन्ट')}</span>
+                <select value={font} onChange={(e) => update({ font: e.target.value as FontStackId })}>
                   {FONT_STACKS.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.label}
@@ -384,97 +460,204 @@ export default function AppIconsTool() {
                 </select>
               </label>
               <Segmented
-                label="Weight"
+                label={L('Weight', 'मोटाई')}
                 value={String(weight)}
-                onChange={(v) => setWeight(Number(v))}
+                onChange={(v) => update({ weight: Number(v) })}
                 block
                 options={[
-                  { value: '400', label: 'Regular' },
-                  { value: '700', label: 'Bold' },
-                  { value: '900', label: 'Black' },
+                  { value: '400', label: L('Regular', 'सामान्य') },
+                  { value: '700', label: L('Bold', 'मोटा') },
+                  { value: '900', label: L('Black', 'बहुत मोटा') },
                 ]}
               />
               <label className="field soc-color-field">
-                <span>Letter colour</span>
-                <input type="color" value={foreground} onChange={(e) => setForeground(e.target.value)} />
+                <span>{L('Letter colour', 'अक्षर का रंग')}</span>
+                <input type="color" value={foreground} onChange={(e) => update({ foreground: e.target.value })} />
               </label>
             </>
           ) : null}
-          {mode === 'emoji' ? (
-            <label className="field">
-              <span>Emoji</span>
-              <input className="text-input" value={emoji} onChange={(e) => setEmoji(e.target.value)} />
-            </label>
-          ) : null}
-          {mode === 'emoji' ? (
+          <FillControl
+            label={L('Background', 'पृष्ठभूमि')}
+            value={background}
+            onChange={(next) => update(isLogo ? { logoBackground: next } : { background: next })}
+          />
+          {background.kind === 'none' ? (
             <p className="hint">
-              Emoji are drawn with this device’s emoji font, so they look different on other systems.
+              {L(
+                'iPhone and Android icons cannot be see-through, so those go on white.',
+                'iPhone और Android के आइकन पारदर्शी नहीं हो सकते, इसलिए वे सफ़ेद पर बनते हैं।',
+              )}
             </p>
           ) : null}
-
-          <FillControl label="Background" value={background} onChange={setBackground} />
-          {background.kind === 'none' ? (
-            <p className="hint">Opaque icons (iOS, maskable, Android background layer) go on white instead.</p>
-          ) : null}
           <Segmented
-            label="Shape"
+            label={L('Shape', 'आकार')}
             value={shape}
-            onChange={setShape}
+            onChange={(next) => update({ shape: next })}
             block
             options={[
-              { value: 'square', label: 'Square' },
-              { value: 'rounded', label: 'Rounded' },
-              { value: 'circle', label: 'Circle' },
+              { value: 'square', label: L('Square', 'चौकोर') },
+              { value: 'rounded', label: L('Rounded', 'गोल कोने') },
+              { value: 'circle', label: L('Circle', 'गोल') },
             ]}
           />
           <label className="field">
-            <span>Padding · {Math.round(padding * 100)}%</span>
+            <span>
+              {L('Space around it', 'चारों ओर जगह')} {Math.round(padding * 100)}%
+            </span>
             <input
               type="range"
               min={0}
               max={0.35}
               step={0.01}
               value={padding}
-              onChange={(e) => setPadding(Number(e.target.value))}
+              onChange={(e) => update({ [isLogo ? 'logoPadding' : 'padding']: Number(e.target.value) })}
             />
           </label>
 
-          <h2>Outputs</h2>
-          <div className="stack soc-checks">
-            <label className="row soc-check">
-              <input type="checkbox" checked={wantIos} onChange={(e) => setWantIos(e.target.checked)} />
-              iOS AppIcon.appiconset
+          {web && (svg || loaded?.svg) ? (
+            <>
+              <h2>favicon.svg</h2>
+              {mode === 'image' && loaded?.svg ? (
+                <label className="row soc-check">
+                  <input type="checkbox" checked={keepSvg} onChange={(e) => update({ keepSvg: e.target.checked })} />
+                  {L(
+                    'Keep my SVG as it is, without the background, shape and space',
+                    'मेरा SVG जैसा है वैसा रखें, पृष्ठभूमि, आकार और जगह के बिना',
+                  )}
+                </label>
+              ) : null}
+              <Segmented
+                label={L('In a dark browser', 'गहरे ब्राउज़र में')}
+                value={dark}
+                onChange={(next) => update({ dark: next })}
+                block
+                options={[
+                  { value: 'same', label: L('Same', 'वही') },
+                  ...(filled ? [] : [{ value: 'colour' as const, label: L('One colour', 'एक रंग') }]),
+                  { value: 'invert', label: L('Inverted', 'उल्टे रंग') },
+                ]}
+              />
+              {dark === 'colour' ? (
+                <label className="field soc-color-field">
+                  <span>{L('Colour in the dark', 'गहरे में रंग')}</span>
+                  <input type="color" value={darkColour} onChange={(e) => update({ darkColour: e.target.value })} />
+                </label>
+              ) : null}
+            </>
+          ) : null}
+
+          <h2>{L('What to make', 'क्या बनाएँ')}</h2>
+          <Segmented
+            label={L('Icons for', 'किसके लिए')}
+            value={kind}
+            onChange={setKind}
+            block
+            options={[
+              { value: 'web', label: L('Website only', 'सिर्फ़ वेबसाइट') },
+              { value: 'all', label: L('Website and apps', 'वेबसाइट और ऐप') },
+            ]}
+          />
+          {kind === 'all' ? (
+            <div className="stack soc-checks">
+              {(
+                [
+                  ['web', L('Website: favicon, home screen and manifest', 'वेबसाइट: favicon, होम स्क्रीन और manifest')],
+                  ['ios', L('iPhone and iPad: AppIcon.appiconset', 'iPhone और iPad: AppIcon.appiconset')],
+                  ['android', L('Android: mipmaps and adaptive layers', 'Android: mipmap और adaptive परतें')],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key} className="row soc-check">
+                  <input
+                    type="checkbox"
+                    checked={settings[key]}
+                    onChange={(e) => update({ [key]: e.target.checked })}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          ) : null}
+          <div className="ico-names">
+            <label className="field">
+              <span>{L('App or site name', 'ऐप या साइट का नाम')}</span>
+              <input
+                className="text-input"
+                value={settings.appName}
+                maxLength={80}
+                placeholder={L('My app', 'मेरा ऐप')}
+                onChange={(e) => update({ appName: e.target.value })}
+              />
             </label>
-            <label className="row soc-check">
-              <input type="checkbox" checked={wantAndroid} onChange={(e) => setWantAndroid(e.target.checked)} />
-              Android mipmaps and adaptive layers
+            <label className="field">
+              <span>{L('Short name under the icon', 'आइकन के नीचे छोटा नाम')}</span>
+              <input
+                className="text-input"
+                value={settings.shortName}
+                maxLength={30}
+                placeholder={settings.appName || L('My app', 'मेरा ऐप')}
+                onChange={(e) => update({ shortName: e.target.value })}
+              />
             </label>
-            <label className="row soc-check">
-              <input type="checkbox" checked={wantWeb} onChange={(e) => setWantWeb(e.target.checked)} />
-              Web: favicon, PWA and apple-touch icons
-            </label>
+            {settings.shortName.trim().length > 12 ? (
+              <p className="hint">
+                {L('Phones often cut names after 12 letters.', 'फ़ोन अक्सर 12 अक्षरों के बाद नाम काट देते हैं।')}
+              </p>
+            ) : null}
           </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-block"
-            disabled={!ready || nothingChosen || (progress !== null && progress.endsWith('…'))}
-            onClick={() => void buildZip()}
-          >
-            <Download size={16} aria-hidden="true" />
-            Download ZIP
-          </button>
-          {progress ? (
-            <p className="hint" role="status">
-              {progress}
-            </p>
+          {web ? (
+            <div className="row">
+              <label className="field soc-color-field">
+                <span>{L('Theme colour', 'थीम का रंग')}</span>
+                <input type="color" value={settings.theme} onChange={(e) => update({ theme: e.target.value })} />
+              </label>
+              <label className="field soc-color-field">
+                <span>{L('Opening screen', 'खुलने वाली स्क्रीन')}</span>
+                <input type="color" value={settings.splash} onChange={(e) => update({ splash: e.target.value })} />
+              </label>
+            </div>
           ) : null}
-          {!ready ? (
-            <p className="hint">{mode === 'image' ? 'Add an image first.' : 'Type a letter or emoji.'}</p>
-          ) : null}
-          {error ? <p className="status-bad">{error}</p> : null}
-          <p className="hint">The 1024 App Store icon is saved without an alpha channel.</p>
+          <SendMade
+            from="appicons"
+            name={`${base}-icon-1024.png`}
+            make={ready ? () => canvasToBlob(renderIcon(spec, 1024, 'tile'), 'image/png') : null}
+          />
+          <SaveBar panel>{buttons}</SaveBar>
         </aside>
       </div>
+
+      {web && ready ? (
+        <section className="panel stack pf-stack">
+          <h2>{L('Put them on your site', 'अपनी साइट पर लगाएँ')}</h2>
+          <p className="hint">
+            {L(
+              'Copy the files from the web folder to the top folder of your site, and put the first piece of code in the head of each page. Both are in the ZIP too.',
+              'web फ़ोल्डर की फ़ाइलें अपनी साइट के सबसे ऊपर वाले फ़ोल्डर में रखें, और पहला कोड हर पेज के head में डालें। दोनों ZIP में भी हैं।',
+            )}
+          </p>
+          <div className="ico-snippets">
+            {[
+              { key: 'head', label: 'HTML head', body: headLinks(!!svg, settings.theme) },
+              { key: 'manifest', label: 'manifest.webmanifest', body: manifestIcons(app) },
+            ].map((snippet) => (
+              <div className="soc-snippet" key={snippet.key}>
+                <div className="toolbar">
+                  <span>{snippet.label}</span>
+                  <button type="button" className="btn btn-sm" onClick={() => void copy(snippet.body, snippet.key)}>
+                    {copied === snippet.key ? (
+                      <Check size={15} aria-hidden="true" />
+                    ) : (
+                      <Copy size={15} aria-hidden="true" />
+                    )}
+                    {copied === snippet.key ? L('Copied', 'कॉपी हो गया') : L('Copy', 'कॉपी करें')}
+                  </button>
+                </div>
+                <pre>{snippet.body}</pre>
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      <SaveBar>{buttons}</SaveBar>
     </ToolLayout>
   )
 }

@@ -1,25 +1,62 @@
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useState, useSyncExternalStore, type ComponentType } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Keyboard, Menu, PanelLeftOpen, Search, X } from 'lucide-react'
+import { Keyboard, Menu, PanelLeftOpen, Search, Settings, X } from 'lucide-react'
+import { Announcer } from './Announcer'
+import { BackToTop } from './BackToTop'
+import { BottomBar } from './BottomBar'
 import { CommandPalette } from './CommandPalette'
 import { Cheatsheet } from './Cheatsheet'
 import { DownloadNameDialog } from '../components/DownloadNameDialog'
+import { LanguageSelect } from '../components/LanguageSelect'
+import { FeedbackLinks } from './FeedbackLinks'
+import { PageDrop } from './PageDrop'
+import { PageHead } from './PageHead'
 import { StatusBar } from './StatusBar'
+import { UpdatedNotice } from './UpdatedNotice'
 import { ToolBoundary } from './ToolBoundary'
+import { ToolLoading } from './ToolLoading'
 import { Logo } from './Brand'
 import { Sidebar } from './Sidebar'
+import { SiteFooter } from './SiteFooter'
 import { ThemeMenu } from './ThemeMenu'
 import { useShellKeys } from './useShellKeys'
+import { bindCheatsheet } from './useRunAction'
 import { toolForPath } from '../registry'
-import { getPref, setPref } from '../lib/db'
+import { jobForPath } from '../lib/jobPages'
 import { setHandoff, suggestPath } from '../lib/handoff'
-import { fileFromPastedText, stageHomeInput } from '../lib/homeStage'
+import { stageHomeInput } from '../lib/homeStage'
 import { SessionTrayBar } from './SessionTray'
 import { useSessionTray } from './useSessionTray'
-import { recordUse } from '../lib/prefs'
-import { LANGUAGES, useI18n } from '../lib/i18n'
+import { recordVisit } from '../lib/prefs'
+import { toolVisit, watchRun } from '../lib/pipelineRun'
+import { watchForOldResults } from '../lib/resultKeeper'
+import { watchToolLinks } from '../lib/toolPrefetch'
+import { useMedia } from '../lib/useMedia'
+import { useSingleKeys } from '../lib/singleKeys'
+import { writesCode } from '../lib/writesCode'
+import { useKeepForOffline } from './useKeepForOffline'
+import { usePageFocus } from '../lib/usePageFocus'
+import { usePageScroll } from '../lib/usePageScroll'
+import { toolText } from '../lib/hiTools'
+import { useI18n } from '../lib/i18n'
 
 const SIDEBAR_KEY = 'bitkit-sidebar'
+
+/** Only for someone who has used Timers, so nobody else downloads it. Without it the page still works. */
+const TimerDock = lazy<ComponentType<{ onTimers: boolean }>>(() =>
+  import('./TimerDock').then(
+    ({ TimerDock }) => ({ default: TimerDock }),
+    () => ({ default: () => null }),
+  ),
+)
+
+function timersSaved(): boolean {
+  try {
+    return localStorage.getItem('bitkit-timers') !== null
+  } catch {
+    return false
+  }
+}
 
 function readSidebarHidden(): boolean {
   try {
@@ -32,16 +69,32 @@ function readSidebarHidden(): boolean {
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 
 export function AppShell() {
-  const { t, language, setLanguage } = useI18n()
+  const { t, language } = useI18n()
   const location = useLocation()
   const navigate = useNavigate()
   const [sheetOpen, setSheetOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
   const [sidebarHidden, setSidebarHidden] = useState(readSidebarHidden)
+  const visit = useSyncExternalStore(watchRun, toolVisit)
+  const singleKeys = useSingleKeys()
+
+  usePageScroll()
+  usePageFocus()
 
   const activeTool = toolForPath(location.pathname)
   const tray = useSessionTray()
+  const onTimers = activeTool?.id === 'timers'
+  const [usesTimers, setUsesTimers] = useState(timersSaved)
+  useEffect(() => {
+    if (onTimers) setUsesTimers(true)
+  }, [onTimers])
+  // The first timer may be set in another tab, which may then be closed.
+  useEffect(() => {
+    const look = () => setUsesTimers((known) => known || timersSaved())
+    window.addEventListener('storage', look)
+    return () => window.removeEventListener('storage', look)
+  }, [])
 
   const toggleSidebar = useCallback(() => {
     // On a narrow screen the sidebar is a drawer, so the same key opens that.
@@ -67,21 +120,38 @@ export function AppShell() {
     closeOverlays: () => setNavOpen(false),
   })
 
+  // Chosen from a search box. The palette closes first, so focus goes back to the page and not to it.
+  useEffect(
+    () =>
+      bindCheatsheet(() => {
+        setPaletteOpen(false)
+        setSheetOpen(true)
+      }),
+    [],
+  )
+
   // Track recents and usage for the home page and the palette.
   useEffect(() => {
-    if (!activeTool) return
-    void (async () => {
-      const recents = await getPref<string[]>('recents', [])
-      const next = [activeTool.id, ...recents.filter((id) => id !== activeTool.id)].slice(0, 8)
-      await setPref('recents', next)
-      await recordUse(activeTool.id)
-    })()
+    if (activeTool) void recordVisit(activeTool.id).catch(() => undefined)
   }, [activeTool])
 
-  // Close the mobile drawer whenever navigation happens.
+  useKeepForOffline(activeTool?.id)
+  useEffect(watchForOldResults, [])
+  useEffect(() => watchToolLinks(), [])
+
+  // The menu is a drawer over the page only on a narrow screen. Widening the
+  // window puts it back beside the page, so it must stop blocking it.
+  const narrow = useMedia('(max-width: 960px)')
+  const drawerOpen = navOpen && narrow
+  useEffect(() => {
+    if (!narrow) setNavOpen(false)
+  }, [narrow])
+
+  // Close the mobile drawer whenever navigation happens, including a tap on the
+  // page you are already on.
   useEffect(() => {
     setNavOpen(false)
-  }, [location.pathname])
+  }, [location])
 
   // Files opened with the installed PWA ("Open with BitKit").
   useEffect(() => {
@@ -96,7 +166,7 @@ export function AppShell() {
     })
   }, [navigate])
 
-  // Pasting an image anywhere on Home routes it to the clipboard tool.
+  // Pasting anything on Home offers the tools that can use it.
   useEffect(() => {
     if (location.pathname !== '/') return
     const onPaste = (event: ClipboardEvent) => {
@@ -110,11 +180,9 @@ export function AppShell() {
         }
       }
       const text = event.clipboardData?.getData('text/plain') ?? ''
-      if (!files.length && text.trim()) files.push(fileFromPastedText(text))
-      if (!files.length) return
+      if (!files.length && !text.trim()) return
       event.preventDefault()
-      stageHomeInput(files, text)
-      tray.add(files)
+      tray.add(stageHomeInput(files, text))
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
@@ -125,18 +193,31 @@ export function AppShell() {
       className="shell"
       data-sidebar={sidebarHidden ? 'hidden' : 'shown'}
       data-immersive={activeTool?.id === 'live' ? 'true' : 'false'}
+      data-single-keys={singleKeys ? 'on' : 'off'}
+      data-writes={writesCode(activeTool) ? 'code' : undefined}
     >
-      <a className="skip-link" href="#main">
+      <PageHead pathname={location.pathname} />
+
+      <a className="skip-link" href="#main" inert={drawerOpen}>
         {t('nav.skip')}
       </a>
 
-      {navOpen ? (
-        <button type="button" className="scrim" aria-label={t('nav.closeMenu')} onClick={() => setNavOpen(false)} />
+      {drawerOpen ? (
+        // The menu has its own Close button, so this one is for taps only.
+        // Pressing it must not take focus, or the menu could not hand it back.
+        <button
+          type="button"
+          className="scrim"
+          tabIndex={-1}
+          aria-hidden="true"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setNavOpen(false)}
+        />
       ) : null}
 
-      <Sidebar open={navOpen} activeTool={activeTool} onHide={toggleSidebar} />
+      <Sidebar open={drawerOpen} activeTool={activeTool} onHide={toggleSidebar} />
 
-      <div className="main-col">
+      <div className="main-col" inert={drawerOpen}>
         <header className="topbar no-print">
           <button
             type="button"
@@ -152,92 +233,94 @@ export function AppShell() {
               type="button"
               className="icon-btn sidebar-toggle-desktop"
               aria-label={t('nav.showSidebar')}
-              title={`${t('nav.showSidebar')} — [`}
+              title={singleKeys ? `${t('nav.showSidebar')} — [` : t('nav.showSidebar')}
               onClick={toggleSidebar}
             >
               <PanelLeftOpen size={18} aria-hidden="true" />
             </button>
           ) : null}
 
-          <Link className="brand" to="/" aria-label="BitKit home">
+          <Link className="brand" to="/" aria-label={language === 'hi' ? 'BitKit होम' : 'BitKit home'}>
             <Logo size={28} />
             <span className="brand-name">
               Bit<span>Kit</span>
             </span>
           </Link>
 
-          <button
-            type="button"
-            className="search-trigger"
-            aria-label={t('nav.search')}
-            aria-haspopup="dialog"
-            onClick={() => setPaletteOpen(true)}
-          >
+          <button type="button" className="search-trigger" aria-haspopup="dialog" onClick={() => setPaletteOpen(true)}>
             <Search size={16} aria-hidden="true" />
-            <span>{t('nav.search')}</span>
-            <kbd>{isMac ? '⌘K' : 'Ctrl K'}</kbd>
+            <span className="search-trigger-long">{t('nav.search')}</span>
+            <span className="search-trigger-short">{language === 'hi' ? 'खोजें' : 'Search'}</span>
+            <kbd aria-hidden="true">{isMac ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
 
           <div className="topbar-spacer" />
+
+          {usesTimers ? (
+            <Suspense fallback={null}>
+              <TimerDock onTimers={onTimers} />
+            </Suspense>
+          ) : null}
 
           <button
             type="button"
             className="icon-btn shortcuts-btn"
             onClick={() => setSheetOpen(true)}
             aria-label={t('action.shortcuts')}
-            title={`${t('action.shortcuts')} — ?`}
+            title={singleKeys ? `${t('action.shortcuts')} — ?` : t('action.shortcuts')}
           >
             <Keyboard size={18} aria-hidden="true" />
           </button>
 
-          <select
-            className="lang-select"
-            value={language}
-            aria-label={t('action.language')}
-            onChange={(e) => setLanguage(e.target.value as typeof language)}
-          >
-            {LANGUAGES.map((entry) => (
-              <option key={entry.code} value={entry.code}>
-                {entry.label}
-              </option>
-            ))}
-          </select>
+          <LanguageSelect />
 
           <ThemeMenu />
+
+          <Link
+            className="icon-btn"
+            to="/settings"
+            aria-label={language === 'hi' ? 'डेटा और सेटिंग' : 'Data & settings'}
+            title={language === 'hi' ? 'डेटा और सेटिंग' : 'Data & settings'}
+            aria-current={activeTool?.id === 'settings' ? 'page' : undefined}
+          >
+            <Settings size={18} aria-hidden="true" />
+          </Link>
         </header>
 
         <main id="main" className="main">
           <SessionTrayBar />
           <StatusBar />
-          <ToolBoundary resetKey={location.pathname} toolTitle={activeTool?.title ?? 'This page'}>
-            <Suspense
-              fallback={
-                <div className="empty-state" role="status">
-                  <span className="spinner" aria-hidden="true" />
-                  <p>Loading tool…</p>
-                </div>
-              }
-            >
-              <Outlet />
+          <UpdatedNotice />
+          <ToolBoundary
+            resetKey={location.pathname}
+            toolTitle={activeTool?.title ?? 'This page'}
+            shownTitle={activeTool ? toolText(language, activeTool).title : language === 'hi' ? 'यह पेज' : undefined}
+          >
+            <Suspense fallback={<ToolLoading tool={activeTool} job={jobForPath(location.pathname)} />}>
+              <Outlet key={visit} />
             </Suspense>
           </ToolBoundary>
+          <FeedbackLinks tool={activeTool} />
         </main>
+        <SiteFooter />
+        {activeTool?.id === 'live' ? null : <BackToTop />}
+        {activeTool?.category === 'Games' || activeTool?.id === 'live' ? null : (
+          <BottomBar onSearch={() => setPaletteOpen(true)} />
+        )}
       </div>
 
       {chordHint ? (
         <div className="chord-hint no-print" role="status" aria-live="polite">
           <kbd>{chordHint}</kbd>
-          <span>waiting for the next key…</span>
+          <span>{language === 'hi' ? 'अगली कुंजी का इंतज़ार…' : 'waiting for the next key…'}</span>
         </div>
       ) : null}
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        onOpenCheatsheet={() => setSheetOpen(true)}
-      />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <Cheatsheet open={sheetOpen} onClose={() => setSheetOpen(false)} />
       <DownloadNameDialog />
+      <PageDrop tool={activeTool} />
+      <Announcer />
     </div>
   )
 }

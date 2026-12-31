@@ -1,4 +1,5 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useI18n } from '../lib/i18n'
 
 type Props<T> = {
   items: T[]
@@ -35,6 +36,8 @@ export function SortableGrid<T>({
   cardProps,
   ariaLabel,
 }: Props<T>) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [overIndex, setOverIndex] = useState<number | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -42,7 +45,12 @@ export function SortableGrid<T>({
   const cardRefs = useRef<(HTMLLIElement | null)[]>([])
 
   const announce = (label: string, to: number) =>
-    setAnnouncement(`Moved ${label} to position ${to + 1} of ${items.length}.`)
+    setAnnouncement(
+      L(
+        `Moved ${label} to position ${to + 1} of ${items.length}.`,
+        `${label} अब ${items.length} में से ${to + 1} नंबर पर है।`,
+      ),
+    )
 
   const move = (from: number, to: number, focus = false) => {
     if (to < 0 || to >= items.length || from === to) return
@@ -120,7 +128,10 @@ export function SortableGrid<T>({
               data-dragging={dragIndex === index}
               data-over={overIndex === index && dragIndex !== null && dragIndex !== index}
               tabIndex={0}
-              aria-label={`${label}, position ${index + 1} of ${items.length}. Alt plus arrow keys to move.`}
+              aria-label={L(
+                `${label}, position ${index + 1} of ${items.length}. Alt plus arrow keys to move.`,
+                `${label}, ${items.length} में से ${index + 1} नंबर पर। खिसकाने के लिए Alt और तीर वाली कुंजियाँ।`,
+              )}
               onKeyDown={(event) => onKeyDown(event, index)}
               {...cardProps?.(item, index)}
             >
@@ -137,8 +148,8 @@ export function SortableGrid<T>({
               >
                 {renderMedia(item, index)}
               </div>
-              <label className="thumb-index" title="Move to position">
-                <span className="visually-hidden">Position of {label}</span>
+              <label className="thumb-index" title={L('Move to position', 'किस नंबर पर ले जाएँ')}>
+                <span className="visually-hidden">{L(`Position of ${label}`, `${label} का नंबर`)}</span>
                 <select
                   value={index}
                   onChange={(event) => move(index, Number(event.target.value))}

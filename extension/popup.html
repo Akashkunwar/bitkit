@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en" data-title="name">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Send to BitKit</title>
+    <link rel="stylesheet" href="page.css" />
+  </head>
+  <body class="popup">
+    <main>
+      <label for="search" data-t="searchLabel">Find a tool</label>
+      <input
+        id="search"
+        type="search"
+        role="combobox"
+        aria-controls="found"
+        aria-expanded="false"
+        aria-autocomplete="list"
+        autocomplete="off"
+        spellcheck="false"
+        data-t-hint="searchHint"
+        autofocus
+      />
+      <div id="found" class="list" role="listbox"></div>
+      <p id="note" class="soft" role="status"></p>
+      <div id="page" class="list">
+        <button id="pdf" type="button" class="main" data-t="menuPdf" hidden>Open this PDF in BitKit</button>
+        <button id="qr" type="button" data-t="menuQrPage" hidden>Make a QR code of this page</button>
+        <button id="home" type="button" data-t="openBitkit">Open BitKit</button>
+        <button id="options" type="button" data-t="optionsTitle">Settings</button>
+      </div>
+      <p class="soft" data-t="popupTip">Right-click text, a picture or a link on any page to send it to BitKit.</p>
+    </main>
+    <script src="shared.js"></script>
+    <script src="words.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -3,13 +3,14 @@ import { Download, FileJson, FileText } from 'lucide-react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { PdfPassword } from '../../components/PdfPassword'
-import { downloadNamed, triggerDownload } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
+import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
 import { useHandoff } from '../../lib/useHandoff'
-import { pdfjs } from '../../lib/pdfjsRuntime'
-import { destroyPdfJs, isPdfPasswordError, openPdfJs } from '../../lib/pdfJs'
+import { useWarmEngine } from '../../lib/useWarmEngine'
+import { destroyPdfJs, isPdfPasswordError, openPdf, warmPdfEngines } from '../../lib/pdfJs'
 import {
-  inspectPdfBytes,
   percentages,
   reportForExport,
   reportToMarkdown,
@@ -17,7 +18,8 @@ import {
   type AttachmentInfo,
   type InspectReport,
   type TextStats,
-} from '../../lib/pdfInspect'
+} from '../../lib/pdfInspectReport'
+import { showNumber } from '../../lib/numberStyle'
 
 type Loaded = { file: File; bytes: Uint8Array; report: InspectReport }
 
@@ -53,9 +55,9 @@ export default function PdfInspectTool() {
 
   /** Text layer (and, for encrypted files, metadata) through pdf.js, which can decrypt. */
   const readText = async (bytes: Uint8Array, token: number, pass?: string) => {
-    let doc: Awaited<ReturnType<typeof openPdfJs>> | null = null
+    let doc: Awaited<ReturnType<typeof openPdf>> | null = null
     try {
-      doc = await openPdfJs(pdfjs, bytes, pass)
+      doc = await openPdf(bytes, pass)
       const pages: string[] = []
       for (let n = 1; n <= doc.numPages; n += 1) {
         const page = await doc.getPage(n)
@@ -94,7 +96,7 @@ export default function PdfInspectTool() {
   const take = async (files: File[]) => {
     const pdf = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'))
     if (!pdf) {
-      setError('Drop a PDF file.')
+      setError('That is not a PDF. Choose a PDF file.')
       return
     }
     const token = ++runId.current
@@ -106,6 +108,7 @@ export default function PdfInspectTool() {
     setPassword('')
     try {
       const bytes = new Uint8Array(await pdf.arrayBuffer())
+      const { inspectPdfBytes } = await import('../../lib/pdfInspect')
       const report = await inspectPdfBytes(bytes)
       if (runId.current !== token) return
       setLoaded({ file: pdf, bytes, report })
@@ -120,6 +123,8 @@ export default function PdfInspectTool() {
     }
   }
 
+  useWarmEngine(warmPdfEngines)
+
   useHandoff((payload) => {
     if (payload.files?.length) void take(payload.files)
   })
@@ -130,6 +135,13 @@ export default function PdfInspectTool() {
     setBusy('Reading text…')
     setError(null)
     await readText(loaded.bytes, token, password)
+    try {
+      const { inspectPdfBytes } = await import('../../lib/pdfInspect')
+      const report = await inspectPdfBytes(loaded.bytes, password)
+      if (runId.current === token && !report.scrambled) setLoaded({ ...loaded, report })
+    } catch (err) {
+      console.warn('Could not read the structure again', err)
+    }
     if (runId.current === token) setBusy(null)
   }
 
@@ -149,7 +161,7 @@ export default function PdfInspectTool() {
 
   const exportJson = () => {
     if (!report || !loaded) return
-    triggerDownload(
+    void downloadNamed(
       new Blob([JSON.stringify(reportForExport(report, text), null, 2)], { type: 'application/json' }),
       `${baseName(loaded.file.name)}-report.json`,
     )
@@ -157,7 +169,7 @@ export default function PdfInspectTool() {
 
   const exportMd = () => {
     if (!report || !loaded) return
-    triggerDownload(
+    void downloadNamed(
       new Blob([reportToMarkdown(report, loaded.file.name, text)], { type: 'text/markdown;charset=utf-8' }),
       `${baseName(loaded.file.name)}-report.md`,
     )
@@ -172,15 +184,11 @@ export default function PdfInspectTool() {
       <DropZone
         accept="application/pdf,.pdf"
         label="Drop a PDF to inspect."
-        hint="The file is read in this tab. Nothing is rendered or uploaded."
+        hint="Shows what is inside the file. The pages are not drawn."
         onFiles={(files) => void take(files)}
       />
-      {busy ? <p className="hint">{busy}</p> : null}
-      {error ? (
-        <p className="status-bad" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <StatusText busy={busy}>{report && loaded ? `Read ${loaded.file.name}. The report is below.` : null}</StatusText>
+      {error ? <ErrorText>{error}</ErrorText> : null}
 
       {report && loaded ? (
         <div className="pin">
@@ -198,12 +206,12 @@ export default function PdfInspectTool() {
                 </button>
               </div>
             </div>
-            <div className="stat-grid">
+            <div className="stat-grid pin-stats">
               <Stat label="File size" value={formatBytes(report.fileSize)} />
               <Stat label="PDF version" value={report.version ?? '?'} />
               <Stat label="Pages" value={report.pageCount} />
-              <Stat label="Words" value={text ? text.words.toLocaleString() : '—'} />
-              <Stat label="Characters" value={text ? text.characters.toLocaleString() : '—'} />
+              <Stat label="Words" value={text ? showNumber(text.words) : '—'} />
+              <Stat label="Characters" value={text ? showNumber(text.characters) : '—'} />
               <Stat
                 label="Encryption"
                 value={report.encryption.encrypted ? (report.encryption.method ?? 'Yes') : 'None'}
@@ -415,7 +423,7 @@ export default function PdfInspectTool() {
               ) : (
                 <p className="muted">No embedded files.</p>
               )}
-              {report.encryption.encrypted && report.attachments.length ? (
+              {report.scrambled && report.attachments.length ? (
                 <p className="hint">The file is encrypted, so attachments may download scrambled.</p>
               ) : null}
             </section>
@@ -466,7 +474,7 @@ export default function PdfInspectTool() {
           </section>
 
           <section className="panel">
-            <h2>Objects ({report.objectTotal.toLocaleString()})</h2>
+            <h2>Objects ({showNumber(report.objectTotal)})</h2>
             <div className="table-wrap">
               <table className="data-table">
                 <thead>
@@ -479,7 +487,7 @@ export default function PdfInspectTool() {
                   {report.objects.map((o) => (
                     <tr key={o.type}>
                       <td>{o.type}</td>
-                      <td>{o.count.toLocaleString()}</td>
+                      <td>{showNumber(o.count)}</td>
                     </tr>
                   ))}
                 </tbody>

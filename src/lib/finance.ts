@@ -6,6 +6,8 @@
  *   compounded monthly at annual / 12 — the formula AMFI calculators use.
  * - Compound interest: A = P (1 + r / n)^(n t).
  */
+import type { Language } from './i18n'
+import { MoneyError } from './moneyError'
 
 export type EmiResult = {
   emi: number
@@ -16,10 +18,12 @@ export type EmiResult = {
 }
 
 export function emi(principal: number, annualRatePct: number, months: number): EmiResult {
-  if (!(principal > 0) || !(months > 0)) throw new Error('Enter a loan amount and a tenure above zero.')
-  if (annualRatePct < 0) throw new Error('The interest rate cannot be negative.')
+  if (!(principal > 0) || !(months > 0))
+    throw new MoneyError('Enter a loan amount and a tenure above zero.', 'लोन की रकम और समय शून्य से ज़्यादा भरें।')
+  if (annualRatePct < 0)
+    throw new MoneyError('The interest rate cannot be negative.', 'ब्याज दर शून्य से कम नहीं हो सकती।')
   const n = Math.round(months)
-  if (n < 1) throw new Error('Enter a tenure of at least one month.')
+  if (n < 1) throw new MoneyError('Enter a tenure of at least one month.', 'कम से कम एक महीने का समय भरें।')
   const r = annualRatePct / 12 / 100
   const payment = r === 0 ? principal / n : (principal * r * (1 + r) ** n) / ((1 + r) ** n - 1)
 
@@ -53,10 +57,11 @@ export type GrowthResult = {
 }
 
 export function sip(monthly: number, annualReturnPct: number, years: number): GrowthResult {
-  if (!(monthly > 0) || !(years > 0)) throw new Error('Enter a monthly amount and a period above zero.')
+  if (!(monthly > 0) || !(years > 0))
+    throw new MoneyError('Enter a monthly amount and a period above zero.', 'मासिक रकम और समय शून्य से ज़्यादा भरें।')
   const i = annualReturnPct / 12 / 100
   const months = Math.round(years * 12)
-  if (months < 1) throw new Error('Enter a period of at least one month.')
+  if (months < 1) throw new MoneyError('Enter a period of at least one month.', 'कम से कम एक महीने का समय भरें।')
   let value = 0
   const yearly: GrowthResult['yearly'] = []
   for (let m = 1; m <= months; m += 1) {
@@ -76,7 +81,8 @@ export function compound(
   years: number,
   frequency: Compounding = 'yearly',
 ): GrowthResult {
-  if (!(principal > 0) || !(years > 0)) throw new Error('Enter an amount and a period above zero.')
+  if (!(principal > 0) || !(years > 0))
+    throw new MoneyError('Enter an amount and a period above zero.', 'रकम और समय शून्य से ज़्यादा भरें।')
   const n = COMPOUNDING[frequency]
   const r = annualRatePct / 100
   const at = (t: number) => principal * (1 + r / n) ** (n * t)
@@ -95,7 +101,8 @@ export function simpleInterest(principal: number, annualRatePct: number, years: 
 
 /** Compound annual growth rate, as a percentage. */
 export function cagr(start: number, end: number, years: number): number {
-  if (!(start > 0) || !(end > 0) || !(years > 0)) throw new Error('Values and years must be above zero.')
+  if (!(start > 0) || !(end > 0) || !(years > 0))
+    throw new MoneyError('Values and years must be above zero.', 'रकम और साल शून्य से ज़्यादा होने चाहिए।')
   return ((end / start) ** (1 / years) - 1) * 100
 }
 
@@ -103,7 +110,7 @@ export type DiscountResult = { final: number; saved: number; effectivePct: numbe
 
 /** Stacked discounts apply one after another: 20% then 10% is 28% off, not 30%. */
 export function discount(price: number, firstPct: number, secondPct = 0): DiscountResult {
-  if (!(price >= 0)) throw new Error('Enter a price.')
+  if (!(price >= 0)) throw new MoneyError('Enter a price.', 'कीमत लिखें।')
   const final = price * (1 - firstPct / 100) * (1 - secondPct / 100)
   const saved = price - final
   return { final, saved, effectivePct: price ? (saved / price) * 100 : 0 }
@@ -125,16 +132,19 @@ export function formatMoney(value: number, format: MoneyFormat, fractionDigits =
   return new Intl.NumberFormat(format.locale, options).format(value)
 }
 
-/** "12.5 lakh", "3.2 crore", "1.4 million" — how people say big amounts. */
-export function amountInWords(value: number, locale: string): string {
+/** "12.5 lakh", "3.2 crore", "1.4 million": how people say big amounts. */
+export function amountInWords(value: number, locale: string, language: Language = 'en'): string {
   const abs = Math.abs(value)
-  const trim = (n: number) => Number(n.toFixed(2)).toString()
+  // Past this the words are as long as the number and help nobody.
+  if (!(abs < 1e14)) return ''
+  const say = (unit: number, en: string, hi: string) =>
+    `${new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value / unit)} ${language === 'hi' ? hi : en}`
   if (locale === 'en-IN') {
-    if (abs >= 1e7) return `${trim(value / 1e7)} crore`
-    if (abs >= 1e5) return `${trim(value / 1e5)} lakh`
+    if (abs >= 1e7) return say(1e7, 'crore', 'करोड़')
+    if (abs >= 1e5) return say(1e5, 'lakh', 'लाख')
     return ''
   }
-  if (abs >= 1e9) return `${trim(value / 1e9)} billion`
-  if (abs >= 1e6) return `${trim(value / 1e6)} million`
+  if (abs >= 1e9) return say(1e9, 'billion', 'अरब')
+  if (abs >= 1e6) return say(1e6, 'million', 'मिलियन')
   return ''
 }

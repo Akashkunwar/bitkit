@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
 import { triggerDownload, saveAs } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
+import { useI18n } from '../../lib/i18n'
 import { useUndo } from '../../lib/undo'
 import { useCopied } from '../../lib/useCopied'
 import {
@@ -26,6 +28,9 @@ import {
   type SortDir,
   type Table,
 } from '../../lib/table'
+import { useDraft } from '../../lib/drafts'
+import { useUnsavedWork } from '../../lib/unsaved'
+import { showNumber } from '../../lib/numberStyle'
 
 const SAMPLE = `name,city,orders,joined
 Asha Shah,Mumbai,12,2024-03-04
@@ -37,6 +42,10 @@ const PAGE_SIZE = 50
 
 export default function TableTool() {
   const [table, setTable] = useState<Table>(() => tableFromCsv(SAMPLE))
+  // Turning a very large table into text after every edit would slow the page down.
+  useDraft<Table | null>('table', table.rows.length > 5000 ? null : table, (saved) => saved && setTable(saved))
+  const [edited, setEdited] = useState(false)
+  useUnsavedWork(edited && table.rows.length > 5000 ? table : null)
   const [query, setQuery] = useState('')
   const [scope, setScope] = useState<number | null>(null)
   const [sort, setSort] = useState<{ index: number; dir: SortDir } | null>(null)
@@ -47,6 +56,8 @@ export default function TableTool() {
   const [sheetName, setSheetName] = useState<string | null>(null)
   const { copied, copy } = useCopied()
   const undo = useUndo()
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
 
   const load = async (files: File[]) => {
     const file = files[0]
@@ -63,6 +74,7 @@ export default function TableTool() {
         setSheetName(null)
         setTable(await tableFromFile(file))
       }
+      setEdited(false)
       setSort(null)
       setPage(0)
       setSelected(null)
@@ -97,6 +109,7 @@ export default function TableTool() {
   const apply = (next: Table, label?: string) => {
     const before = table
     setTable(next)
+    setEdited(true)
     setSelected(null)
     if (label) {
       undo.push({
@@ -133,17 +146,14 @@ export default function TableTool() {
   }
 
   return (
-    <ToolLayout
-      title="Data table"
-      lede="Open a CSV, TSV, JSON, or Excel file. Sort, filter, clean, and export — all in this tab."
-    >
+    <ToolLayout title="Data table" lede="Open a CSV, TSV, JSON, or Excel file. Sort, filter, clean, and export it.">
       <DropZone
         accept=".csv,.tsv,.txt,.json,.xlsx,text/csv,application/json"
         label="Drop a CSV, TSV, JSON, or .xlsx file."
         hint="Delimiter is detected automatically."
         onFiles={(files) => void load(files)}
       />
-      {error ? <p className="status-bad">{error}</p> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {sheets && sheets.length > 1 ? (
         <label className="field" style={{ marginTop: '0.8rem' }}>
           <span>Sheet</span>
@@ -175,7 +185,8 @@ export default function TableTool() {
         <input
           className="text-input"
           style={{ flex: '1 1 14rem' }}
-          placeholder="Filter rows…"
+          placeholder={L('Filter rows…', 'पंक्तियाँ छाँटें…')}
+          aria-label={L('Filter rows', 'पंक्तियाँ छाँटें')}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -246,31 +257,49 @@ export default function TableTool() {
                     {sort?.index === i ? <span aria-hidden="true">{sort.dir === 'asc' ? ' ↑' : ' ↓'}</span> : null}
                   </button>
                   <div className="th-tools">
-                    <button type="button" title="Column stats" onClick={() => setSelected(selected === i ? null : i)}>
-                      ⓘ
-                    </button>
-                    <button type="button" title="Move left" onClick={() => apply(moveColumn(table, i, -1))}>
-                      ←
-                    </button>
-                    <button type="button" title="Move right" onClick={() => apply(moveColumn(table, i, 1))}>
-                      →
+                    <button
+                      type="button"
+                      title={L('Column stats', 'कॉलम के आँकड़े')}
+                      aria-label={L(`Stats for ${header}`, `${header} के आँकड़े`)}
+                      aria-pressed={selected === i}
+                      onClick={() => setSelected(selected === i ? null : i)}
+                    >
+                      <span aria-hidden="true">ⓘ</span>
                     </button>
                     <button
                       type="button"
-                      title="Rename column"
+                      title={L('Move left', 'बाएँ ले जाएँ')}
+                      aria-label={L(`Move ${header} left`, `${header} को बाएँ ले जाएँ`)}
+                      onClick={() => apply(moveColumn(table, i, -1))}
+                    >
+                      <span aria-hidden="true">←</span>
+                    </button>
+                    <button
+                      type="button"
+                      title={L('Move right', 'दाएँ ले जाएँ')}
+                      aria-label={L(`Move ${header} right`, `${header} को दाएँ ले जाएँ`)}
+                      onClick={() => apply(moveColumn(table, i, 1))}
+                    >
+                      <span aria-hidden="true">→</span>
+                    </button>
+                    <button
+                      type="button"
+                      title={L('Rename column', 'कॉलम का नाम बदलें')}
+                      aria-label={L(`Rename ${header}`, `${header} का नाम बदलें`)}
                       onClick={() => {
                         const name = window.prompt('Rename column', header)
                         if (name) apply(renameColumn(table, i, name))
                       }}
                     >
-                      ✎
+                      <span aria-hidden="true">✎</span>
                     </button>
                     <button
                       type="button"
-                      title="Delete column"
+                      title={L('Delete column', 'कॉलम हटाएँ')}
+                      aria-label={L(`Delete ${header}`, `${header} हटाएँ`)}
                       onClick={() => apply(removeColumn(table, i), `Deleted column “${header}”`)}
                     >
-                      ✕
+                      <span aria-hidden="true">✕</span>
                     </button>
                   </div>
                 </th>
@@ -318,7 +347,7 @@ export default function TableTool() {
             <span className="pill">{stats.filled} filled</span>
             <span className="pill">{stats.empty} empty</span>
             <span className="pill">{stats.unique} unique</span>
-            {stats.sum != null ? <span className="pill">sum {stats.sum.toLocaleString()}</span> : null}
+            {stats.sum != null ? <span className="pill">sum {showNumber(stats.sum)}</span> : null}
             {stats.mean != null ? <span className="pill">mean {stats.mean.toFixed(2)}</span> : null}
             {stats.median != null ? <span className="pill">median {stats.median}</span> : null}
             {stats.min != null ? <span className="pill">min {stats.min}</span> : null}

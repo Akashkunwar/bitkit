@@ -90,21 +90,36 @@ export function adaptiveIconXml(): string {
 
 // ---------------------------------------------------------------- Web
 
-export function manifestIcons(): string {
+/** What a web app calls itself, for the manifest and the browser's own bars. */
+export type AppDetails = { name: string; shortName: string; theme: string; background: string }
+
+export function manifestIcons(app?: AppDetails): string {
   const icons = [
     { src: '/icon-192.png', sizes: '192x192', type: 'image/png' },
     { src: '/icon-512.png', sizes: '512x512', type: 'image/png' },
     { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ]
-  return `${JSON.stringify({ icons }, null, 2)}\n`
+  if (!app) return `${JSON.stringify({ icons }, null, 2)}\n`
+  const name = app.name.trim() || app.shortName.trim() || 'My app'
+  const details = {
+    name,
+    short_name: app.shortName.trim() || name,
+    start_url: '/',
+    display: 'standalone',
+    theme_color: app.theme,
+    background_color: app.background,
+    icons,
+  }
+  return `${JSON.stringify(details, null, 2)}\n`
 }
 
-export function headLinks(withSvg: boolean): string {
+export function headLinks(withSvg: boolean, theme?: string): string {
   return [
     '<link rel="icon" href="/favicon.ico" sizes="48x48">',
     ...(withSvg ? ['<link rel="icon" href="/favicon.svg" type="image/svg+xml">'] : []),
     '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
     '<link rel="manifest" href="/manifest.webmanifest">',
+    ...(theme ? [`<meta name="theme-color" content="${escapeXml(theme)}">`] : []),
   ].join('\n')
 }
 

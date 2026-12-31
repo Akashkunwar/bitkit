@@ -1,14 +1,22 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
+import { ErrorText } from '../../components/ErrorText'
+import { SeeOnSite } from '../../components/SeeOnSite'
+import { SendMade } from '../../components/SendMade'
+import { useI18n } from '../../lib/i18n'
+import { usePreviewUrl } from '../../lib/image/usePreviewUrl'
+import { useRemembered } from '../../lib/useRemembered'
+import { within } from '../../lib/shareLink'
 import { decodeImage } from '../../lib/image/compress'
 import { downloadNamed } from '../../lib/download'
 import { useCopied } from '../../lib/useCopied'
 import { useHandoff } from '../../lib/useHandoff'
 import { usePasteFiles } from '../../lib/usePasteFiles'
 import { contrastRatio, wcagLevel } from '../../lib/contrast'
+import { CopyImageButton } from '../../components/CopyImageButton'
 import {
   colorString,
   extractPalette,
@@ -27,7 +35,7 @@ type Exporter = 'css' | 'tailwind' | 'scss' | 'json' | 'gpl'
 
 const EXPORTS: { value: Exporter; label: string; ext: string; type: string }[] = [
   { value: 'css', label: 'CSS variables', ext: 'css', type: 'text/css' },
-  { value: 'tailwind', label: 'Tailwind colors', ext: 'js', type: 'text/javascript' },
+  { value: 'tailwind', label: 'Tailwind colours', ext: 'js', type: 'text/javascript' },
   { value: 'scss', label: 'SCSS', ext: 'scss', type: 'text/x-scss' },
   { value: 'json', label: 'JSON', ext: 'json', type: 'application/json' },
   { value: 'gpl', label: 'GIMP palette (.gpl)', ext: 'gpl', type: 'text/plain' },
@@ -76,8 +84,10 @@ function stripPng(colors: PaletteColor[], format: ColorFormat): Promise<Blob> {
 }
 
 export default function PaletteTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [file, setFile] = useState<File | null>(null)
-  const [url, setUrl] = useState<string | null>(null)
+  const { url } = usePreviewUrl(file)
   const [pixels, setPixels] = useState<Uint8ClampedArray | null>(null)
   const [count, setCount] = useState(6)
   const [sort, setSort] = useState<PaletteSort>('share')
@@ -85,24 +95,29 @@ export default function PaletteTool() {
   const [exporter, setExporter] = useState<Exporter>('css')
   const [error, setError] = useState<string | null>(null)
   const { copied, copy } = useCopied()
+  useRemembered('palette', {
+    count: [count, setCount, within(3, 12)],
+    sort: [sort, setSort, ['share', 'hue', 'lightness']],
+    format: [format, setFormat, ['hex', 'rgb', 'hsl', 'oklch']],
+    exporter: [exporter, setExporter, EXPORTS.map((item) => item.value)],
+  })
 
   const open = (files: File[]) => {
     const image = files.find((f) => f.type.startsWith('image/') || /\.(heic|heif|avif)$/i.test(f.name))
     if (!image) {
-      setError('That is not an image. Try a PNG, JPEG, WebP, or GIF.')
+      setError(L('That is not a picture. Try a PNG or JPG.', 'यह तस्वीर नहीं है। PNG या JPG आज़माएँ।'))
       return
     }
     setError(null)
     setFile(image)
-    setUrl((old) => {
-      if (old) URL.revokeObjectURL(old)
-      return URL.createObjectURL(image)
-    })
     pixelsOf(image)
       .then(setPixels)
-      .catch((err: unknown) => {
+      .catch(() => {
         setPixels(null)
-        setError(err instanceof Error ? err.message : 'Could not read this image.')
+        setFile(null)
+        setError(
+          L('This picture could not be opened. Try a PNG or JPG.', 'यह तस्वीर नहीं खुल सकी। PNG या JPG आज़माएँ।'),
+        )
       })
   }
 
@@ -110,13 +125,6 @@ export default function PaletteTool() {
   useHandoff((payload) => {
     if (payload.files?.length) open(payload.files)
   })
-
-  useEffect(
-    () => () => {
-      if (url) URL.revokeObjectURL(url)
-    },
-    [url],
-  )
 
   const palette = useMemo(() => (pixels ? extractPalette(pixels, count) : []), [pixels, count])
   const sorted = useMemo(() => sortPalette(palette, sort), [palette, sort])
@@ -130,18 +138,32 @@ export default function PaletteTool() {
     return paletteGpl(sorted, file?.name.replace(/\.[^.]+$/, '') || 'Image palette')
   }, [sorted, exporter, format, file])
 
+  const level = (ratio: number) => {
+    const found = wcagLevel(ratio, false)
+    return found === 'fail' ? L('fails', 'फ़ेल') : found
+  }
+
   const base = file?.name.replace(/\.[^.]+$/, '') || 'palette'
   const exportMeta = EXPORTS.find((item) => item.value === exporter) ?? EXPORTS[0]
 
   return (
-    <ToolLayout title="Image palette" lede="The main colors in a photo, as CSS, Tailwind, or JSON.">
-      <DropZone onFiles={open} label="Drop an image here, or paste one." />
-      {error ? <p className="status-bad">{error}</p> : null}
-      {url ? (
+    <ToolLayout title="Image palette" lede="The main colours in a photo, as CSS, Tailwind, or JSON.">
+      <DropZone
+        accept="image/*,.heic,.heif,.avif"
+        compact={Boolean(file)}
+        onFiles={open}
+        label={
+          file
+            ? L('Use another picture', 'दूसरी तस्वीर चुनें')
+            : L('Drop a picture here, or paste one', 'तस्वीर यहाँ डालें या पेस्ट करें')
+        }
+      />
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      {file ? (
         <div className="split">
           <section className="panel stack">
-            <img className="pal-image" src={url} alt="The image being sampled" />
-            <h2 className="dz-heading">Colors</h2>
+            {url ? <img className="pal-image" src={url} alt={L('Your picture', 'आपकी तस्वीर')} /> : null}
+            <h2 className="dz-heading">{L('Colours', 'रंग')}</h2>
             <ul className="pal-grid">
               {sorted.map((color) => {
                 const value = colorString(color, format)
@@ -153,17 +175,17 @@ export default function PaletteTool() {
                       type="button"
                       className="pal-swatch"
                       style={{ background: color.hex }}
-                      aria-label={`Copy ${value}`}
+                      aria-label={L(`Copy ${value}`, `${value} कॉपी करें`)}
                       onClick={() => void copy(value, color.hex)}
                     >
                       <span className="pal-share">
-                        {copied === color.hex ? 'Copied' : `${Math.round(color.share * 100)}%`}
+                        {copied === color.hex ? L('Copied', 'कॉपी हो गया') : `${Math.round(color.share * 100)}%`}
                       </span>
                     </button>
                     <code className="pal-value">{value}</code>
                     <span className="pal-contrast">
-                      White {onWhite.toFixed(2)} {wcagLevel(onWhite, false)} · Black {onBlack.toFixed(2)}{' '}
-                      {wcagLevel(onBlack, false)}
+                      {L('White', 'सफ़ेद')} {onWhite.toFixed(2)} {level(onWhite)} · {L('Black', 'काला')}{' '}
+                      {onBlack.toFixed(2)} {level(onBlack)}
                     </span>
                   </li>
                 )
@@ -175,24 +197,26 @@ export default function PaletteTool() {
               ))}
             </div>
             <p className="hint">
-              Click a color to copy it. The bar shows each color’s share of the picture. Contrast is the WCAG ratio
-              against white and black text.
+              {L(
+                'Press a colour to copy it. The bar shows how much of the picture each one fills, and the numbers say how easy it is to read next to white and black.',
+                'कॉपी करने के लिए रंग दबाएँ। पट्टी बताती है कि हर रंग तस्वीर में कितना है, और अंक बताते हैं कि सफ़ेद और काले के साथ वह कितना साफ़ दिखता है।',
+              )}
             </p>
           </section>
           <aside className="panel stack">
-            <NumberSlider label="Colors" value={count} min={3} max={12} onChange={setCount} />
+            <NumberSlider label={L('Colours', 'रंग')} value={count} min={3} max={12} onChange={setCount} />
             <Segmented
-              label="Sort by"
+              label={L('Sort by', 'क्रम')}
               value={sort}
               onChange={setSort}
               options={[
-                { value: 'share', label: 'Share' },
-                { value: 'hue', label: 'Hue' },
-                { value: 'lightness', label: 'Lightness' },
+                { value: 'share', label: L('Share', 'मात्रा') },
+                { value: 'hue', label: L('Hue', 'रंग') },
+                { value: 'lightness', label: L('Lightness', 'हल्कापन') },
               ]}
             />
             <Segmented
-              label="Format"
+              label={L('Format', 'लिखने का तरीका')}
               value={format}
               onChange={setFormat}
               options={[
@@ -203,7 +227,7 @@ export default function PaletteTool() {
               ]}
             />
             <label className="field">
-              <span>Export as</span>
+              <span>{L('Export as', 'किस रूप में')}</span>
               <select className="text-input" value={exporter} onChange={(e) => setExporter(e.target.value as Exporter)}>
                 {EXPORTS.map((item) => (
                   <option key={item.value} value={item.value}>
@@ -212,10 +236,16 @@ export default function PaletteTool() {
                 ))}
               </select>
             </label>
-            <textarea className="code-area" rows={10} readOnly value={exported} aria-label="Exported palette" />
+            <textarea
+              className="code-area"
+              rows={10}
+              readOnly
+              value={exported}
+              aria-label={L('Your palette', 'आपका पैलेट')}
+            />
             <div className="row">
               <button type="button" className="btn btn-primary" onClick={() => void copy(exported, 'export')}>
-                {copied === 'export' ? 'Copied' : 'Copy'}
+                {copied === 'export' ? L('Copied', 'कॉपी हो गया') : L('Copy', 'कॉपी करें')}
               </button>
               <button
                 type="button"
@@ -227,7 +257,7 @@ export default function PaletteTool() {
                   )
                 }
               >
-                Download
+                {L('Download', 'डाउनलोड करें')}
               </button>
               <button
                 type="button"
@@ -235,20 +265,19 @@ export default function PaletteTool() {
                 onClick={() =>
                   void stripPng(sorted, format)
                     .then((blob) => downloadNamed(blob, `${base}-palette.png`))
-                    .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not save the PNG.'))
+                    .catch(() => setError(L('The picture could not be made.', 'तस्वीर नहीं बन सकी।')))
                 }
               >
-                Swatch PNG
+                {L('Colours as PNG', 'रंग PNG में')}
               </button>
+              <CopyImageButton image={() => stripPng(sorted, format)} />
             </div>
-            <p className="hint">
-              Colors come from k-means clustering in OKLab on a 200 px copy of the image, so the same image always gives
-              the same palette.
-            </p>
+            <SeeOnSite from="palette" text={paletteCssVars(sorted)} />
+            <SendMade from="palette" name={`${base}-palette.png`} make={() => stripPng(sorted, format)} />
           </aside>
         </div>
       ) : (
-        <p className="hint">The image stays in this tab. Transparent pixels are ignored.</p>
+        <p className="hint">{L('See-through parts are left out.', 'पारदर्शी हिस्से नहीं गिने जाते।')}</p>
       )}
     </ToolLayout>
   )

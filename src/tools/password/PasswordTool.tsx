@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { PresetBar } from '../../components/PresetBar'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
 import { useToolPreset } from '../../lib/actions'
 import { passwordStateFromPreset } from '../../lib/toolPresets'
 import {
@@ -20,8 +22,12 @@ import {
   scoreStrength,
   type CharsetKey,
 } from '../../lib/password'
+import { useI18n } from '../../lib/i18n'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { showNumber } from '../../lib/numberStyle'
 
-type Mode = 'password' | 'token' | 'pin'
+const MODE_IDS = ['password', 'token', 'pin'] as const
+type Mode = (typeof MODE_IDS)[number]
 type TokenFormat = 'hex' | 'base64url' | 'uuid' | 'uuid7' | 'uuid1' | 'nanoid'
 
 const UUID_BITS: Partial<Record<TokenFormat, number>> = { uuid: 122, uuid7: 74, uuid1: 61 }
@@ -34,7 +40,9 @@ const SET_LABELS: Record<CharsetKey, string> = {
 }
 
 export default function PasswordTool() {
-  const [mode, setMode] = useState<Mode>('password')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'password')
   const [length, setLength] = useState(20)
   const [sets, setSets] = useState<CharsetKey[]>(['lower', 'upper', 'digits', 'symbols'])
   const [excludeAmbiguous, setExcludeAmbiguous] = useState(false)
@@ -49,12 +57,16 @@ export default function PasswordTool() {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  const applyPreset = useCallback((preset: Record<string, unknown>) => {
-    const next = passwordStateFromPreset(preset)
-    if (next.mode) setMode(next.mode)
-    if (next.length) setLength(next.length)
-    if (next.tokenFormat) setTokenFormat(next.tokenFormat)
-  }, [])
+  const applyPreset = useCallback(
+    (preset: Record<string, unknown>) => {
+      const next = passwordStateFromPreset(preset)
+      if (next.mode) setMode(next.mode)
+      if (next.length) setLength(next.length)
+      if (next.pinLength) setPinLength(next.pinLength)
+      if (next.tokenFormat) setTokenFormat(next.tokenFormat)
+    },
+    [setMode],
+  )
   useToolPreset('password', applyPreset)
 
   const alphabetSize = useMemo(() => buildAlphabet(sets, excludeAmbiguous).length, [sets, excludeAmbiguous])
@@ -125,7 +137,7 @@ export default function PasswordTool() {
   return (
     <ToolLayout
       title="Password generator"
-      lede="Cryptographically secure passwords, API tokens, and PINs from the Web Crypto API. Nothing is stored or transmitted."
+      lede="Cryptographically secure passwords, API tokens, and PINs from your browser’s secure random numbers."
     >
       <div className="split">
         <section className="panel">
@@ -135,7 +147,7 @@ export default function PasswordTool() {
               Regenerate
             </button>
           </div>
-          {error ? <p className="status-bad">{error}</p> : null}
+          {error ? <ErrorText>{error}</ErrorText> : null}
           <div className="result-list">
             {results.map((value, index) => (
               <div key={`${index}-${value}`} className="result-row">
@@ -187,29 +199,37 @@ export default function PasswordTool() {
                   onChange={(e) => setLength(Number(e.target.value))}
                 />
               </label>
-              {(Object.keys(CHARSETS) as CharsetKey[]).map((key) => (
-                <label key={key} className="row" style={{ marginBottom: '0.4rem' }}>
+              <div className="pw-checks" role="group" aria-label="Characters">
+                {(Object.keys(CHARSETS) as CharsetKey[]).map((key) => (
+                  <label key={key} className="pw-check">
+                    <input
+                      type="checkbox"
+                      checked={sets.includes(key)}
+                      disabled={sets.length === 1 && sets.includes(key)}
+                      onChange={() => toggleSet(key)}
+                    />
+                    {SET_LABELS[key]}
+                  </label>
+                ))}
+              </div>
+              <div className="pw-checks">
+                <label className="pw-check">
                   <input
                     type="checkbox"
-                    checked={sets.includes(key)}
-                    disabled={sets.length === 1 && sets.includes(key)}
-                    onChange={() => toggleSet(key)}
+                    checked={excludeAmbiguous}
+                    onChange={(e) => setExcludeAmbiguous(e.target.checked)}
                   />
-                  {SET_LABELS[key]}
+                  Exclude look-alikes (0 O 1 l I 5 S…)
                 </label>
-              ))}
-              <label className="row" style={{ margin: '0.75rem 0 0.4rem' }}>
-                <input
-                  type="checkbox"
-                  checked={excludeAmbiguous}
-                  onChange={(e) => setExcludeAmbiguous(e.target.checked)}
-                />
-                Exclude ambiguous (0 O 1 l I 5 S…)
-              </label>
-              <label className="row" style={{ marginBottom: '0.75rem' }}>
-                <input type="checkbox" checked={requireEachSet} onChange={(e) => setRequireEachSet(e.target.checked)} />
-                Require at least one of each set
-              </label>
+                <label className="pw-check">
+                  <input
+                    type="checkbox"
+                    checked={requireEachSet}
+                    onChange={(e) => setRequireEachSet(e.target.checked)}
+                  />
+                  Require at least one of each set
+                </label>
+              </div>
             </>
           ) : null}
           {mode === 'token' ? (
@@ -310,6 +330,24 @@ export default function PasswordTool() {
           <p className="hint">
             Values come from crypto.getRandomValues with rejection sampling, so every character is an unbiased draw.
           </p>
+          <PresetBar
+            toolId="password"
+            example={L('Office login, 16 characters', 'ऑफ़िस लॉगिन, 16 अक्षर')}
+            note={L('Only the settings are kept, never a password.', 'सिर्फ़ सेटिंग सहेजी जाती है, पासवर्ड कभी नहीं।')}
+            fields={{
+              mode: [mode, setMode, MODE_IDS],
+              length: [length, setLength],
+              sets: [sets, setSets],
+              excludeAmbiguous: [excludeAmbiguous, setExcludeAmbiguous],
+              requireEachSet: [requireEachSet, setRequireEachSet],
+              tokenFormat: [tokenFormat, setTokenFormat],
+              tokenBytes: [tokenBytes, setTokenBytes],
+              pinLength: [pinLength, setPinLength],
+              batch: [batch, setBatch],
+              nanoSize: [nanoSize, setNanoSize],
+              nanoAlphabet: [nanoAlphabet, setNanoAlphabet],
+            }}
+          />
         </aside>
       </div>
     </ToolLayout>
@@ -326,7 +364,7 @@ const UNITS: [number, string][] = [
 function readable(n: number): string {
   if (n >= 1e15) return n.toExponential(1).replace('e+', ' × 10^')
   for (const [size, word] of UNITS) if (n >= size) return `${(n / size).toFixed(n / size < 10 ? 1 : 0)} ${word}`
-  return Math.max(1, Math.round(n)).toLocaleString()
+  return showNumber(Math.max(1, Math.round(n)))
 }
 
 function nanoCollisionHint(size: number, alphabetSize: number): string {
@@ -338,9 +376,9 @@ function nanoCollisionHint(size: number, alphabetSize: number): string {
     years >= 1
       ? `${readable(years)} years`
       : safe / perSecond >= 86_400
-        ? `${Math.round(safe / perSecond / 86_400).toLocaleString()} days`
+        ? `${showNumber(Math.round(safe / perSecond / 86_400))} days`
         : safe / perSecond >= 3600
-          ? `${Math.round(safe / perSecond / 3600).toLocaleString()} hours`
-          : `${Math.max(1, Math.round(safe / perSecond)).toLocaleString()} seconds`
+          ? `${showNumber(Math.round(safe / perSecond / 3600))} hours`
+          : `${showNumber(Math.max(1, Math.round(safe / perSecond)))} seconds`
   return `${alphabetSize} symbols. About ${readable(safe)} ids before a 1% chance that two match, or ${time} at 1,000 ids a second.`
 }

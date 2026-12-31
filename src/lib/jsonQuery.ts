@@ -1,5 +1,15 @@
+import {
+  compareNumbers,
+  isJsonNumber,
+  isJsonObject,
+  isNumberValue,
+  stringifyExact,
+  toExactNumber,
+  type ExactNumber,
+} from './exactJson'
+
 type FilterOp = '==' | '!=' | '<' | '<=' | '>' | '>='
-type Literal = string | number | boolean | null
+type Literal = string | number | ExactNumber | boolean | null
 
 type Segment =
   | { kind: 'prop'; key: string }
@@ -16,7 +26,7 @@ function parseLiteral(raw: string): Literal {
   if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
     return raw.slice(1, -1)
   }
-  if (/^-?\d+(\.\d+)?$/.test(raw)) return Number(raw)
+  if (isJsonNumber(raw)) return toExactNumber(raw)
   throw new Error(`Cannot read the value ${raw}. Quote text, or use a number, true, false, or null.`)
 }
 
@@ -63,30 +73,32 @@ export function parseJsonPath(path: string): Segment[] {
 }
 
 function matches(item: unknown, segment: Extract<Segment, { kind: 'filter' }>): boolean {
-  if (!item || typeof item !== 'object') return false
-  const left = (item as Record<string, unknown>)[segment.key]
+  if (!isJsonObject(item)) return false
+  const left = item[segment.key]
   const right = segment.value
-  if (segment.op === '==') return left === right
-  if (segment.op === '!=') return left !== right
-  if (typeof left !== 'number' || typeof right !== 'number') return false
-  if (segment.op === '<') return left < right
-  if (segment.op === '<=') return left <= right
-  if (segment.op === '>') return left > right
-  return left >= right
+  if (!isNumberValue(left) || !isNumberValue(right)) {
+    if (segment.op === '==') return left === right
+    return segment.op === '!=' && left !== right
+  }
+  const order = compareNumbers(left, right)
+  if (segment.op === '==') return order === 0
+  if (segment.op === '!=') return order !== 0
+  if (segment.op === '<') return order < 0
+  if (segment.op === '<=') return order <= 0
+  if (segment.op === '>') return order > 0
+  return order >= 0
 }
 
 function step(values: unknown[], segment: Segment): unknown[] {
   const next: unknown[] = []
   for (const value of values) {
     if (segment.kind === 'prop') {
-      if (value && typeof value === 'object' && !Array.isArray(value) && segment.key in value) {
-        next.push((value as Record<string, unknown>)[segment.key])
-      }
+      if (isJsonObject(value) && segment.key in value) next.push(value[segment.key])
     } else if (segment.kind === 'index') {
       if (Array.isArray(value) && segment.index < value.length) next.push(value[segment.index])
     } else if (segment.kind === 'wild') {
       if (Array.isArray(value)) next.push(...value)
-      else if (value && typeof value === 'object') next.push(...Object.values(value))
+      else if (isJsonObject(value)) next.push(...Object.values(value))
     } else if (Array.isArray(value)) {
       for (const item of value) if (matches(item, segment)) next.push(item)
     }
@@ -102,5 +114,5 @@ export function queryJson(data: unknown, path: string): unknown[] {
 export function formatQueryResult(matches: unknown[]): string {
   if (!matches.length) return ''
   const value = matches.length === 1 ? matches[0] : matches
-  return JSON.stringify(value, null, 2) ?? ''
+  return stringifyExact(value, 2)
 }

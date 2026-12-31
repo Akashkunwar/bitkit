@@ -1,0 +1,264 @@
+.site-frames {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.site-frames figure {
+  min-width: 0;
+  margin: 0;
+}
+
+.site-frames figcaption {
+  margin-bottom: 0.4rem;
+  font-weight: 600;
+}
+
+/* Everything inside takes the visitor's colours, never the theme's. */
+.site-page {
+  container: site / inline-size;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--s-back);
+  color: var(--s-text);
+  font-family: var(--s-body);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  user-select: none;
+}
+
+.site-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.8rem 1.1rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--s-text) 14%, transparent);
+}
+
+.site-logo {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--s-heading);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.site-logo i {
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 0 60% 0 60%;
+  background: var(--s-main);
+}
+
+.site-nav {
+  display: flex;
+  gap: 1rem;
+  font-size: 0.88rem;
+}
+
+.site-link {
+  color: var(--s-main);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.site-hero {
+  display: grid;
+  gap: 0.7rem;
+  padding: 1.8rem 1.1rem 1.6rem;
+}
+
+.site-title {
+  font-family: var(--s-heading);
+  font-size: 1.7rem;
+  line-height: 1.2;
+}
+
+.site-lede {
+  max-width: 34rem;
+}
+
+.site-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.site-button {
+  padding: 0.5rem 1rem;
+  border: 1.5px solid var(--s-main);
+  border-radius: 8px;
+  color: var(--s-main);
+  font-weight: 600;
+}
+
+.site-button[data-main] {
+  background: var(--s-main);
+  color: var(--s-on-main);
+}
+
+.site-cards {
+  display: grid;
+  gap: 0.8rem;
+  padding: 0 1.1rem 1.2rem;
+}
+
+.site-card {
+  display: grid;
+  gap: 0.45rem;
+  align-content: start;
+  padding: 0.9rem;
+  border: 1px solid color-mix(in srgb, var(--s-text) 14%, transparent);
+  border-radius: 10px;
+  background: var(--s-card);
+}
+
+.site-card > strong {
+  font-family: var(--s-heading);
+}
+
+.site-quiet,
+.site-key {
+  color: var(--s-quiet);
+  font-size: 0.85rem;
+}
+
+.site-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.site-tag {
+  padding: 0 0.5rem;
+  border: 1.5px solid var(--s-accent);
+  border-radius: 99px;
+  font-size: 0.78rem;
+}
+
+.site-chart {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 5rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--s-text) 30%, transparent);
+}
+
+.site-chart i {
+  flex: 1;
+  border-radius: 3px 3px 0 0;
+  background: var(--s-main);
+}
+
+.site-chart .site-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.site-key i {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 2px;
+  background: var(--s-main);
+}
+
+.site-key i:nth-of-type(2) {
+  margin-inline-start: 0.6rem;
+}
+
+.site-page i[data-second] {
+  background: var(--s-accent);
+}
+
+.site-field {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--s-quiet);
+  border-radius: 8px;
+  color: var(--s-quiet);
+  font-size: 0.88rem;
+}
+
+.site-check {
+  display: grid;
+  place-items: center;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 4px;
+  background: var(--s-main);
+  color: var(--s-on-main);
+}
+
+.site-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  margin-inline-start: 0.35rem;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: #b3261e;
+  color: #ffffff;
+  font:
+    700 0.72rem / 1 system-ui,
+    sans-serif;
+  vertical-align: middle;
+}
+
+@container site (min-width: 34rem) {
+  .site-hero {
+    padding-block: 2.4rem 2rem;
+  }
+
+  .site-title {
+    font-size: 2.2rem;
+  }
+
+  .site-cards {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.site-warnings {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-warnings li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.4rem 0.6rem;
+  align-items: start;
+}
+
+.site-warnings .site-mark {
+  margin: 0.1rem 0 0;
+}
+
+.site-warnings .btn {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.site-dot {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+}
+
+.site-fonts {
+  margin: 0;
+}

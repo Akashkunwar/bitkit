@@ -1,0 +1,231 @@
+.tw-scale {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.tw-scale + .tw-scale {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.tw-scale-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 0.6rem;
+  align-items: start;
+}
+
+.tw-scale-head .field,
+.tw-scale-head .field-label {
+  margin: 0;
+}
+
+/* In line with the boxes, not with their labels. */
+.tw-scale-head > .btn-ghost {
+  min-height: 2.75rem;
+  margin-top: 1.6rem;
+}
+
+.tw-exact {
+  margin: 0;
+}
+
+.tw-steps {
+  display: grid;
+  grid-template-columns: repeat(11, minmax(0, 1fr));
+  gap: 0.15rem;
+}
+
+.tw-step {
+  display: grid;
+  gap: 0.15rem;
+  justify-items: center;
+  min-width: 0;
+  padding: 0.2rem 0 0.35rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.tw-step:hover {
+  background: var(--bg-mute);
+}
+
+.tw-step:focus-visible {
+  outline: var(--focus);
+  outline-offset: 1px;
+}
+
+.tw-step[data-exact] {
+  border-color: var(--ink);
+}
+
+.tw-step-colour {
+  width: calc(100% - 0.4rem);
+  height: 2.6rem;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius-sm) - 2px);
+  forced-color-adjust: none;
+}
+
+.tw-step-hex {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@container tool (max-width: 60rem) {
+  .tw-steps {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+@container tool (max-width: 26rem) {
+  .tw-scale-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .tw-scale-head > .colour-input {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  .tw-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.tw-mix > summary {
+  min-height: 2.75rem;
+  align-content: center;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tw-ranges {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.5rem 1rem;
+}
+
+.tw-ranges .field {
+  margin: 0;
+}
+
+.tw-contrast {
+  margin-top: var(--space-4);
+}
+
+.tw-contrast h2,
+.tw-contrast > p {
+  margin: 0;
+}
+
+.tw-contrast-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.tw-contrast-picks > * {
+  margin: 0;
+}
+
+.tw-contrast-picks > label {
+  flex: 0 1 11rem;
+}
+
+.tw-grid-wrap {
+  /* Keeps the words only a screen reader hears inside the box that scrolls. */
+  position: relative;
+  overflow: auto;
+  max-height: min(46rem, 80dvh);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.tw-grid-wrap:focus-visible {
+  outline: var(--focus);
+}
+
+.tw-grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.tw-grid th {
+  position: sticky;
+  z-index: 1;
+  padding: 0.35rem 0.4rem;
+  background: var(--bg-elev);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.tw-grid thead th {
+  top: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tw-grid :is(tbody th, thead th:first-child) {
+  left: 0;
+  border-inline-end: 1px solid var(--line);
+}
+
+.tw-grid thead th:first-child {
+  z-index: 2;
+  max-width: 5rem;
+  color: var(--muted);
+  font-weight: 500;
+  white-space: normal;
+}
+
+.tw-grid th i {
+  display: block;
+  height: 0.55rem;
+  min-width: 2rem;
+  margin-bottom: 0.2rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  forced-color-adjust: none;
+}
+
+.tw-grid td {
+  min-width: 3.9rem;
+  padding: 2px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.tw-grid-sample {
+  display: block;
+  padding: 0.3rem 0;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 1rem;
+  font-weight: 600;
+  forced-color-adjust: none;
+}
+
+.tw-grid td[data-pass='true'] .tw-grid-ratio {
+  color: var(--ok);
+  font-weight: 700;
+}
+
+/* The same height and place as the colour boxes beside it. */
+.tw-scale-head > label.field > .text-input {
+  min-height: 44px;
+}

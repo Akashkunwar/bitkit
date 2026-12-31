@@ -1,0 +1,177 @@
+.health-tool {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.health-tool > * {
+  margin: 0;
+  min-width: 0;
+}
+
+.health-tool > .field > .segmented-block {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7.2rem), 1fr));
+}
+
+.health-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: var(--space-4) var(--space-3);
+  align-items: end;
+  margin-bottom: var(--space-4);
+}
+
+.health-fields > .field {
+  margin: 0;
+}
+
+.health-fields[data-mode='pace'] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.health-fields[data-mode='pace'] > :first-child {
+  grid-column: 1 / -1;
+}
+
+/* An error line grows its own box, so boxes in one row keep their tops level instead. */
+.health-fields:has([aria-invalid]) {
+  align-items: start;
+}
+
+.health-feet {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem 0.5rem;
+  align-items: end;
+}
+
+.health-feet > .field {
+  margin: 0;
+}
+
+.health-feet > .health-error {
+  grid-column: 1 / -1;
+}
+
+.health-box {
+  align-content: start;
+}
+
+.health-box .field-label {
+  margin: 0;
+}
+
+.health-unit {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.health-tool .field [aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.field > .health-error,
+.health-error {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--danger);
+}
+
+.health-result {
+  container-type: inline-size;
+}
+
+.health-result .big-answer {
+  margin-top: 0.4rem;
+}
+
+.health-scale-name {
+  margin: 0 0 0.6rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.health-result .bmi-band {
+  min-width: 0;
+  padding-inline: 0.2rem;
+  font-size: 0.75rem;
+}
+
+/* Full strength, because faded band names are hard to read. The outline marks the current one. */
+.health-result .bmi-band[data-current='false'] {
+  opacity: 1;
+}
+
+.health-result .bmi-band small {
+  display: block;
+  margin-top: 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+@container (max-width: 21rem) {
+  .health-result .bmi-scale {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.health-caution {
+  margin: 0.8rem 0;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warn) 9%, transparent);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.health-stats {
+  margin-top: 0.4rem;
+}
+
+.health-stats .stat-value {
+  font-size: 1.1rem;
+}
+
+.health-goal {
+  margin-top: var(--space-4);
+}
+
+.health-rows {
+  display: grid;
+  margin: 0.8rem 0;
+}
+
+.health-rows > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.55rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.health-rows dt {
+  color: var(--muted);
+}
+
+.health-rows dd {
+  margin: 0;
+  font-weight: 650;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.health-tool .health-check {
+  min-height: 2.75rem;
+  align-items: center;
+}
+
+@media (pointer: coarse) {
+  .health-tool .segmented-option,
+  .health-tool .text-input,
+  .health-tool .chip {
+    min-height: 2.75rem;
+  }
+}

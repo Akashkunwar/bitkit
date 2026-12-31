@@ -1,0 +1,73 @@
+.peek-bar {
+  display: none;
+}
+
+@media (max-width: 960px) {
+  .peek-bar:has(.peek-text > *) {
+    position: sticky;
+    top: calc(var(--header-h) + 0.35rem);
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    width: 100%;
+    min-height: 44px;
+    margin: 0 0 var(--space-4);
+    padding: 0.4rem 0.75rem;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+    border-radius: var(--radius);
+    background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-elev);
+    box-shadow: var(--shadow);
+    color: var(--ink);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+
+  .peek-text {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 0.75rem;
+    min-width: 0;
+  }
+
+  .peek-label {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--muted);
+  }
+
+  .peek-text > strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--accent-strong);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .peek-bar > svg {
+    flex: none;
+    color: var(--muted);
+  }
+
+  /* A field reached with the keyboard must not end up under the bar. The page keeps clear of its header itself. */
+  .peek-area :is(input, select, button, summary) {
+    scroll-margin-top: 4rem;
+  }
+}
+
+/* On a phone held sideways the top bar scrolls away. */
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .peek-bar:has(.peek-text > *) {
+    top: 0.35rem;
+    padding-block: 0.15rem;
+  }
+}
+
+.embed .peek-bar:has(.peek-text > *) {
+  top: 0.35rem;
+}

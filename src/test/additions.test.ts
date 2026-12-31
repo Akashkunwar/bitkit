@@ -1,20 +1,20 @@
-import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
 import { describe, expect, it } from 'vitest'
 import { compareTax, hraExemption } from '../lib/tax'
 import { parseSubnet } from '../lib/subnet'
 import { toDevanagari, toRoman } from '../lib/transliterate'
 import { findReplace, transformLines } from '../lib/lines'
 import { jsonToTypeScript, jsonToZod } from '../lib/jsonTypes'
-import { formatCss, formatHtml, formatSql, htmlToMarkdown } from '../lib/codeFormat'
+import { htmlToMarkdown } from '../lib/codeFormat'
 import { paletteFromPixels, swatchHex } from '../lib/palette'
 import { diffPixels } from '../lib/pixels'
 import { labelGrid } from '../lib/labelSheet'
 import { decodeGif, encodeGif } from '../lib/gif'
-import { rectsOverlap, redactPdf } from '../lib/pdfRedact'
+import { exportPdf } from '../lib/pdfEdit'
+import { rectsOverlap } from '../lib/pdfRedact'
 import { deleteNamedPreset, readNamedPresets, saveNamedPreset } from '../lib/namedPresets'
 import { fileFromPastedText } from '../lib/homeStage'
 import { amountToWords, integerToWords } from '../lib/numwords'
-import { wrapLines } from '../lib/cards'
 import { normalizeRect } from '../lib/markup'
 
 const TINY_PNG = Uint8Array.from(
@@ -108,10 +108,7 @@ describe('line and code tools', () => {
     expect(jsonToZod([{ a: 1 }, { a: 2, b: true }])).toContain('optional()')
   })
 
-  it('formats sql, css, and html, and turns html into markdown', () => {
-    expect(formatSql('select a from t where b = 1')).toContain('\nFROM')
-    expect(formatCss('a{color:red;}')).toContain('color: red;')
-    expect(formatHtml('<p>Hi</p>')).toContain('<p>Hi</p>')
+  it('turns html into markdown', () => {
     expect(htmlToMarkdown('<h1>Title</h1><p>Hello <strong>there</strong></p>')).toBe('# Title\n\nHello **there**')
   })
 })
@@ -154,11 +151,13 @@ describe('images and pdf helpers', () => {
     const font = await doc.embedFont(StandardFonts.Helvetica)
     page.drawText('SECRET', { x: 72, y: 720, size: 24, font })
     const source = await doc.save()
-    const out = await redactPdf(
-      source,
-      [{ sourceIndex: 0, boxes: [{ x: 60, y: 40, w: 200, h: 40 }] }],
-      async () => TINY_PNG,
-    )
+    const box = { id: 'b', kind: 'redact' as const, x: 60, y: 40, w: 200, h: 40, color: '#111111', opacity: 1 }
+    const out = await exportPdf(source, [{ id: 'p', sourceIndex: 0, rotation: 0, annotations: [box] }], async () => ({
+      bytes: TINY_PNG,
+      type: 'png' as const,
+      width: 595,
+      height: 842,
+    }))
     expect(new TextDecoder().decode(out)).not.toContain('SECRET')
     expect(rectsOverlap({ x: 0, y: 0, w: 10, h: 10 }, { x: 9, y: 9, w: 2, h: 2 })).toBe(true)
   })
@@ -183,8 +182,7 @@ describe('presets, paste routing, and hindi amounts', () => {
     expect(amountToWords(101, { language: 'hi' })).toBe('एक सौ एक रुपये मात्र')
   })
 
-  it('wraps quote lines and normalises a drag rectangle', () => {
-    expect(wrapLines('one two three', 7)).toEqual(['one two', 'three'])
+  it('normalises a drag rectangle', () => {
     expect(normalizeRect(4, 1, 1, 5)).toEqual({ x: 1, y: 1, w: 3, h: 4 })
   })
 })

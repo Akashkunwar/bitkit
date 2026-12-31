@@ -1,3 +1,4 @@
+import { ExactNumber, isJsonNumber, toExactNumber } from './exactJson'
 import { csvToJson } from './textbench'
 
 function escapeXml(value: string): string {
@@ -10,24 +11,34 @@ function escapeXml(value: string): string {
   })
 }
 
+/** ª, µ and º count as letters elsewhere, but not in XML. */
+const NOT_IN_NAME = /[^\u200c\u200d\p{L}\p{M}\p{Nd}_.-]|[ªµº]/gu
+
+/** A key as a tag name. XML allows letters of every script, but no spaces and no digit in front. */
 function tagName(name: string): string {
-  const clean = name.replace(/[^A-Za-z0-9_.-]/g, '_').replace(/^[^A-Za-z_]+/, '')
-  return clean || 'item'
+  const clean = name.replace(NOT_IN_NAME, '_')
+  if (!clean) return 'item'
+  return /^[\p{L}_]/u.test(clean) ? clean : `_${clean}`
 }
 
 function node(value: unknown, tag: string, pad: string): string {
   const name = tagName(tag)
   if (value === null || value === undefined) return `${pad}<${name}></${name}>`
-  if (Array.isArray(value)) {
-    return value.map((item) => node(item, 'item', pad)).join('\n')
-  }
-  if (typeof value === 'object') {
-    const inner = Object.entries(value as Record<string, unknown>)
-      .map(([key, child]) => node(child, key, `${pad}  `))
-      .join('\n')
+  if (typeof value === 'object' && !(value instanceof ExactNumber)) {
+    const inner = Array.isArray(value)
+      ? value.map((item) => node(item, 'item', `${pad}  `)).join('\n')
+      : Object.entries(value)
+          .map(([key, child]) => field(key, child, `${pad}  `))
+          .join('\n')
     return inner ? `${pad}<${name}>\n${inner}\n${pad}</${name}>` : `${pad}<${name}></${name}>`
   }
   return `${pad}<${name}>${escapeXml(String(value))}</${name}>`
+}
+
+/** A list under a key repeats the key's tag, which is how `xmlToJson` knows it is a list. */
+function field(key: string, value: unknown, pad: string): string {
+  if (!Array.isArray(value) || !value.length) return node(Array.isArray(value) ? null : value, key, pad)
+  return value.map((item) => node(item, key, pad)).join('\n')
 }
 
 export function jsonToXml(value: unknown): string {
@@ -38,7 +49,7 @@ function scalar(text: string): unknown {
   const value = text.trim()
   if (value === 'true') return true
   if (value === 'false') return false
-  if (value !== '' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(value)) return Number(value)
+  if (isJsonNumber(value) && !/[eE]/.test(value)) return toExactNumber(value)
   return text
 }
 
@@ -49,7 +60,7 @@ function elementValue(el: Element): unknown {
   for (const child of children) {
     const key = child.tagName
     const value = elementValue(child)
-    if (key in map) {
+    if (Object.hasOwn(map, key)) {
       const prev = map[key]
       map[key] = Array.isArray(prev) ? [...prev, value] : [prev, value]
     } else {

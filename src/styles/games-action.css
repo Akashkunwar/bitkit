@@ -1,0 +1,24 @@
+/* Games: action group (Hurdles, Stack, Catch, Moon Landing, Mole Bop, Sky Bounce, Light Trails, Road Hopper). */
+
+.game-pad-btn.action-pad-wide {
+  min-width: 7.5rem;
+  height: calc(var(--pad) * 1.12);
+  font-size: 0.95rem;
+}
+
+.game-stage.is-canvas > canvas.action-pointer {
+  cursor: pointer;
+}
+
+.game-stage.is-canvas > canvas.action-none {
+  cursor: none;
+}
+
+.action-pad-row {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.action-pad-row .game-pad-btn {
+  width: calc(var(--pad) * 1.235);
+}

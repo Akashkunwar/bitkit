@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { NumberSlider } from '../../components/NumberSlider'
+import { useI18n } from '../../lib/i18n'
 import { downloadNamed } from '../../lib/download'
 import { DTMF_KEYS, dtmfFrequencies, dtmfTokens, renderDtmf } from '../../lib/beatTones'
 import { wavBlob } from '../../lib/wav'
+import { useRemoval } from '../../lib/useRemoval'
 import { hasWebAudio, playSamples, useToneContext } from './useToneContext'
 
 const RATE = 8000 * 4
@@ -10,6 +12,9 @@ const RATE = 8000 * 4
 type Held = { key: string; oscs: OscillatorNode[]; gain: GainNode }
 
 export function DtmfPanel() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const takeOut = useRemoval()
   const [sequence, setSequence] = useState('')
   const [toneMs, setToneMs] = useState(100)
   const [gapMs, setGapMs] = useState(80)
@@ -125,8 +130,8 @@ export function DtmfPanel() {
 
   return (
     <section className="panel" aria-labelledby="beat-dtmf">
-      <h2 id="beat-dtmf">DTMF keypad</h2>
-      <div className="beat-keypad" role="group" aria-label="Keypad">
+      <h2 id="beat-dtmf">{L('Phone keypad tones (DTMF)', 'फ़ोन कीपैड की टोन (DTMF)')}</h2>
+      <div className="beat-keypad" role="group" aria-label={L('Keypad', 'कीपैड')}>
         {DTMF_KEYS.map((key) => {
           const pair = dtmfFrequencies(key)!
           return (
@@ -135,7 +140,7 @@ export function DtmfPanel() {
               type="button"
               className="btn beat-key"
               data-active={active === key}
-              aria-label={`${key}, ${pair[0]} and ${pair[1]} hertz`}
+              aria-label={L(`${key}, ${pair[0]} and ${pair[1]} hertz`, `${key}, ${pair[0]} और ${pair[1]} हर्ट्ज़`)}
               disabled={!hasWebAudio()}
               onPointerDown={(event) => {
                 event.currentTarget.setPointerCapture(event.pointerId)
@@ -156,21 +161,42 @@ export function DtmfPanel() {
           )
         })}
       </div>
-      <p className="hint">Each key plays its two tones while held. Pressed keys are added to the sequence below.</p>
+      <p className="hint">
+        {L(
+          'Each key plays its two tones while you hold it, and is added to the sequence below.',
+          'हर बटन दबाए रखने तक अपने दो सुर बजाता है, और नीचे की कतार में जुड़ जाता है।',
+        )}
+      </p>
       <label className="field">
-        <span>Sequence</span>
+        <span>{L('Sequence', 'कतार')}</span>
         <input
           className="text-input"
           value={sequence}
           inputMode="tel"
-          placeholder="0123456789*#ABCD, a comma is a pause"
+          placeholder={L('0123456789*#ABCD, a comma is a pause', '0123456789*#ABCD, कॉमा यानी थोड़ी चुप्पी')}
           onChange={(e) => setSequence(e.target.value)}
         />
       </label>
       <div className="grid-3">
-        <NumberSlider label="Tone" suffix="ms" value={toneMs} min={40} max={500} step={10} onChange={setToneMs} />
-        <NumberSlider label="Gap" suffix="ms" value={gapMs} min={0} max={500} step={10} onChange={setGapMs} />
-        <NumberSlider label="Volume" suffix="%" value={volume} min={0} max={100} onChange={setVolume} />
+        <NumberSlider
+          label={L('Tone', 'सुर')}
+          suffix="ms"
+          value={toneMs}
+          min={40}
+          max={500}
+          step={10}
+          onChange={setToneMs}
+        />
+        <NumberSlider
+          label={L('Gap', 'चुप्पी')}
+          suffix="ms"
+          value={gapMs}
+          min={0}
+          max={500}
+          step={10}
+          onChange={setGapMs}
+        />
+        <NumberSlider label={L('Volume', 'आवाज़')} suffix="%" value={volume} min={0} max={100} onChange={setVolume} />
       </div>
       <div className="row">
         <button
@@ -179,17 +205,17 @@ export function DtmfPanel() {
           disabled={!hasWebAudio() || !tokens.length}
           onClick={playSequence}
         >
-          {seqPlaying ? 'Stop' : 'Play sequence'}
+          {seqPlaying ? L('Stop', 'रोकें') : L('Play sequence', 'कतार चलाएँ')}
         </button>
         <button type="button" className="btn" disabled={!tokens.length} onClick={() => void download()}>
-          Download WAV
+          {L('Download WAV', 'WAV डाउनलोड करें')}
         </button>
-        <button type="button" className="btn" disabled={!sequence} onClick={() => setSequence('')}>
-          Clear
+        <button type="button" className="btn" disabled={!sequence} onClick={() => takeOut(sequence, setSequence, '')}>
+          {L('Clear', 'साफ़ करें')}
         </button>
         <span className="hint">
-          {tokens.length} {tokens.length === 1 ? 'key' : 'keys'} ·{' '}
-          {((tokens.length * (options.toneMs + options.gapMs)) / 1000).toFixed(2)} s
+          {tokens.length} {tokens.length === 1 ? L('key', 'बटन') : L('keys', 'बटन')} ·{' '}
+          {((tokens.length * (options.toneMs + options.gapMs)) / 1000).toFixed(2)} {L('s', 'से.')}
         </span>
       </div>
     </section>

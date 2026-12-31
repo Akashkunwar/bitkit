@@ -1,9 +1,7 @@
-import { PDFDocument, rgb } from 'pdf-lib'
 import { decodeImage } from './image/compress'
 import { CANVAS_SAFE_MAX } from './image/limits'
 import {
   MARGINS,
-  pageFor,
   placeImage,
   rotatedSize,
   targetPixels,
@@ -13,8 +11,12 @@ import {
   type PageSize,
   type Rotation,
 } from './pageLayout'
+import { loadPdfLib } from './pdfLib'
+import { cardCell, groupSheets, sheetFor, type PerPage } from './pictureSheets'
 
 export type PdfImageInput = { file: Blob; rotation?: Rotation }
+/** A whole PDF between the pictures. `pages`, counted from 0, takes only some of it. */
+export type PdfFileInput = { pdf: Uint8Array; rotation?: Rotation; name?: string; pages?: number[] }
 
 export type ImagesToPdfOptions = {
   pageSize: PageSize
@@ -27,6 +29,12 @@ export type ImagesToPdfOptions = {
   quality: number
   /** Cap embedded resolution; null keeps every source pixel. */
   dpi: number | null
+  /** Pictures on one page. */
+  perPage: PerPage
+  /** Shows every picture as large as an ID card. */
+  card: boolean
+  /** Keeps JPEG files byte for byte where nothing has to be cut off them. */
+  keep: boolean
   title?: string
   onProgress?: (done: number, total: number) => void
 }
@@ -39,6 +47,9 @@ export const DEFAULT_IMAGE_PDF: ImagesToPdfOptions = {
   background: '#ffffff',
   quality: 0.9,
   dpi: 300,
+  perPage: 1,
+  card: false,
+  keep: false,
 }
 
 function hexToRgb(hex: string): { r: number; g: number; b: number } {
@@ -93,21 +104,22 @@ function renderRotated(
 }
 
 /**
- * Builds one PDF from images, one page each, in the order given.
+ * Builds one PDF from pictures and PDF files, in the order given.
  *
- * Every image is decoded (EXIF orientation applied), rotated, cropped for
- * cover, downsampled to the chosen DPI, and re-encoded before embedding.
- * Screenshots (PNG) stay PNG so text in them stays crisp; everything else is
- * JPEG at the chosen quality.
+ * A JPEG goes in with its own bytes when `keep` is set, or when drawing it
+ * afresh would only make the file bigger. Everything else is decoded, turned,
+ * cropped for cover, made no larger than the chosen DPI and encoded again.
+ * Screenshots (PNG) stay PNG so text in them stays crisp.
  */
 export async function imagesToPdf(
-  inputs: (Blob | PdfImageInput)[],
+  inputs: (Blob | PdfImageInput | PdfFileInput)[],
   options: Partial<ImagesToPdfOptions> = {},
 ): Promise<Uint8Array> {
   const opts = { ...DEFAULT_IMAGE_PDF, ...options }
-  const items = inputs.map((input) => (input instanceof Blob ? { file: input, rotation: 0 as Rotation } : input))
+  const items = inputs.map((input) => (input instanceof Blob ? { file: input } : input))
   if (!items.length) throw new Error('Add at least one image.')
 
+  const [{ PDFDocument, rgb }, { drawJpeg, holdJpeg }] = await Promise.all([loadPdfLib(), import('./pdfJpeg')])
   const out = await PDFDocument.create()
   if (opts.title) out.setTitle(opts.title)
   out.setCreator('BitKit')
@@ -115,51 +127,107 @@ export async function imagesToPdf(
   const margin = MARGINS[opts.margin]
   const background = hexToRgb(opts.background)
   const whitePage = opts.background.toLowerCase() === '#ffffff'
-
-  for (let i = 0; i < items.length; i += 1) {
-    const { file, rotation = 0 } = items[i]
-    const source = await decodeImage(file)
-    try {
-      const natural = sourceSize(source)
-      const rotated = rotatedSize(natural.width, natural.height, rotation)
-      const page = pageFor(rotated.width, rotated.height, opts.pageSize, opts.orientation, margin)
-      const { dest, crop } = placeImage(rotated.width, rotated.height, page.width, page.height, margin, opts.fit)
-
-      let pixels = targetPixels(crop, dest, opts.pageSize === 'fit' ? null : opts.dpi)
-      const cap = Math.min(1, CANVAS_SAFE_MAX / Math.max(pixels.width, pixels.height))
-      pixels = {
-        width: Math.max(1, Math.round(pixels.width * cap)),
-        height: Math.max(1, Math.round(pixels.height * cap)),
-      }
-
-      const lossless = file.type === 'image/png' || file.type === 'image/gif'
-      const canvas = renderRotated(
-        source as CanvasImageSource,
-        natural,
-        rotation,
-        crop,
-        pixels,
-        lossless ? null : opts.background,
+  const files = items.some((item) => 'pdf' in item)
+    ? await Promise.all([import('./pdfCarry'), import('./pdfArrange'), import('./pdfLoad')]).then(
+        ([{ carryInto }, { applyLook }, { loadPdf }]) => ({ carry: carryInto(out), applyLook, loadPdf }),
       )
-      const encoded = await toBlob(canvas, lossless ? 'image/png' : 'image/jpeg', opts.quality)
-      const bytes = new Uint8Array(await encoded.arrayBuffer())
-      const image = lossless ? await out.embedPng(bytes) : await out.embedJpg(bytes)
+    : null
 
-      const pdfPage = out.addPage([page.width, page.height])
-      if (!whitePage) {
-        pdfPage.drawRectangle({
-          x: 0,
-          y: 0,
-          width: page.width,
-          height: page.height,
-          color: rgb(background.r, background.g, background.b),
-        })
+  let done = 0
+  for (const group of groupSheets(items, (item) => 'file' in item, opts.perPage)) {
+    const [first] = group
+    if ('pdf' in first) {
+      if (!files) continue
+      const { doc } = await files.loadPdf(first.pdf)
+      const wanted = first.pages ?? doc.getPageIndices()
+      for (const page of await files.carry.copy(doc, wanted, { heading: first.name })) {
+        out.addPage(page)
+        await files.applyLook(page, { turn: (first.rotation ?? 0) / 90 })
       }
-      pdfPage.drawImage(image, dest)
-    } finally {
-      if ('close' in source) source.close()
+      done += 1
+      opts.onProgress?.(done, items.length)
+      continue
     }
-    opts.onProgress?.(i + 1, items.length)
+
+    const pictures = group.flatMap((item) => ('file' in item ? [item] : []))
+    // The page is chosen by the shape of all its pictures, so those are looked at first.
+    const shapes: { width: number; height: number }[] = []
+    if (pictures.length > 1) {
+      for (const { file, rotation = 0 } of pictures) {
+        const source = await decodeImage(file)
+        const { width, height } = sourceSize(source)
+        if ('close' in source) source.close()
+        shapes.push(rotatedSize(width, height, rotation))
+      }
+    }
+    let pdfPage: ReturnType<typeof out.addPage> | null = null
+    let sheet: ReturnType<typeof sheetFor> | null = null
+
+    for (const [slot, { file, rotation = 0 }] of pictures.entries()) {
+      const source = await decodeImage(file)
+      try {
+        const natural = sourceSize(source)
+        const rotated = rotatedSize(natural.width, natural.height, rotation)
+        sheet ??= sheetFor(shapes.length ? shapes : [rotated], { ...opts, margin })
+        if (!pdfPage) {
+          pdfPage = out.addPage([sheet.width, sheet.height])
+          if (!whitePage) {
+            pdfPage.drawRectangle({
+              x: 0,
+              y: 0,
+              width: sheet.width,
+              height: sheet.height,
+              color: rgb(background.r, background.g, background.b),
+            })
+          }
+        }
+        const cell = opts.card ? cardCell(sheet.cells[slot], rotated) : sheet.cells[slot]
+        const { dest: inCell, crop } = placeImage(rotated.width, rotated.height, cell.width, cell.height, 0, opts.fit)
+        const dest = { ...inCell, x: inCell.x + cell.x, y: inCell.y + cell.y }
+
+        const whole = crop.width >= rotated.width - 0.5 && crop.height >= rotated.height - 0.5
+        const own = whole ? new Uint8Array(await file.arrayBuffer()) : null
+        if (own && opts.keep) {
+          const held = await holdJpeg(out, own)
+          if (held) {
+            await drawJpeg(pdfPage, held, rotation, dest)
+            continue
+          }
+        }
+
+        let pixels = targetPixels(crop, dest, opts.pageSize === 'fit' && opts.perPage === 1 ? null : opts.dpi)
+        const cap = Math.min(1, CANVAS_SAFE_MAX / Math.max(pixels.width, pixels.height))
+        pixels = {
+          width: Math.max(1, Math.round(pixels.width * cap)),
+          height: Math.max(1, Math.round(pixels.height * cap)),
+        }
+
+        const lossless = file.type === 'image/png' || file.type === 'image/gif'
+        const canvas = renderRotated(
+          source as CanvasImageSource,
+          natural,
+          rotation,
+          crop,
+          pixels,
+          lossless ? null : opts.background,
+        )
+        const encoded = await toBlob(canvas, lossless ? 'image/png' : 'image/jpeg', opts.quality)
+        canvas.width = 0
+        canvas.height = 0
+        const held = own && own.length <= encoded.size ? await holdJpeg(out, own) : null
+        if (held) {
+          await drawJpeg(pdfPage, held, rotation, dest)
+          continue
+        }
+        const bytes = new Uint8Array(await encoded.arrayBuffer())
+        pdfPage.drawImage(lossless ? await out.embedPng(bytes) : await out.embedJpg(bytes), dest)
+      } finally {
+        if ('close' in source) source.close()
+        done += 1
+        opts.onProgress?.(done, items.length)
+      }
+    }
   }
+  files?.carry.finish()
   return out.save()
 }

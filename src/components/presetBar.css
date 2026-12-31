@@ -1,0 +1,54 @@
+.preset-box {
+  margin-top: var(--space-4);
+  padding: 0 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.preset-box > summary {
+  padding-block: 0.75rem;
+  min-height: 44px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preset-box[open] {
+  padding-bottom: 0.9rem;
+}
+
+.preset-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0 0 0.9rem;
+  padding: 0;
+  list-style: none;
+}
+
+.preset-list .preset-chip {
+  max-width: 100%;
+}
+
+.preset-list .preset-chip > :first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+
+.preset-new {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.preset-new .field {
+  flex: 1 1 11rem;
+  max-width: 24rem;
+  margin: 0;
+}
+
+.preset-box .hint {
+  margin: 0.6rem 0 0;
+}

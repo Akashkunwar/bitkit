@@ -2,15 +2,25 @@ import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
 import { triggerDownload } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { diffLines, diffStats, unifiedPatch } from '../../lib/diff'
 import { formatJson, validateJson } from '../../lib/json'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink } from '../../lib/shareLink'
+import { useRemoval } from '../../lib/useRemoval'
 
 export default function DiffTool() {
+  const takeOut = useRemoval()
   const [left, setLeft] = useState('')
   const [right, setRight] = useState('')
+  useDraft('diff', { left, right }, (saved) => {
+    setLeft(saved.left)
+    setRight(saved.right)
+  })
   const [pretty, setPretty] = useState(false)
+  useShareLink({ left: [left, setLeft], right: [right, setRight], pretty: [pretty, setPretty] })
 
   useHandoff((payload) => {
     if (payload.files?.[0]) {
@@ -42,69 +52,120 @@ export default function DiffTool() {
   return (
     <ToolLayout
       title="Text diff"
-      lede="Line-by-line comparison in this tab. Optional JSON pretty-print before diffing."
+      lede="Compare two texts line by line. JSON can be tidied first, so only real changes show."
     >
       <DropZone
+        sample="text"
+        compact
         accept=".txt,.md,.json,text/plain,application/json"
         multiple
-        label="Drop one or two text files into the panes."
+        label="Drop one or two text files."
+        hint="The first fills Original, the second fills Changed."
         onFiles={async (files) => {
           if (files[0]) setLeft(await files[0].text())
           if (files[1]) setRight(await files[1].text())
         }}
       />
-      <div className="diff-panes">
-        <label className="field">
-          <span>Original</span>
-          <textarea
-            className="code-area editor"
-            rows={14}
-            spellCheck={false}
-            value={left}
-            onChange={(e) => setLeft(e.target.value)}
-          />
-        </label>
-        <label className="field">
-          <span>Changed</span>
-          <textarea
-            className="code-area editor"
-            rows={14}
-            spellCheck={false}
-            value={right}
-            onChange={(e) => setRight(e.target.value)}
-          />
-        </label>
-      </div>
-      <div className="row" style={{ margin: '0.75rem 0' }}>
-        <label className="row">
-          <input type="checkbox" checked={pretty} onChange={(e) => setPretty(e.target.checked)} />
-          Pretty-print JSON first
-        </label>
-        <button
-          type="button"
-          className="btn"
-          disabled={!left && !right}
-          onClick={() =>
-            triggerDownload(new Blob([unifiedPatch(prepared.a, prepared.b)], { type: 'text/plain' }), 'changes.diff')
-          }
-        >
-          Download unified diff
-        </button>
-      </div>
-      {'fail' in prepared && prepared.fail ? <p className="status-bad">{prepared.fail}</p> : null}
-      <p className="hint">
-        +{stats.added} −{stats.removed} · {stats.unchanged} unchanged
-      </p>
-      <pre className="diff-view" aria-label="Diff result">
-        {ops.map((op, i) => (
-          <span key={i} className={`diff-line diff-${op.type}`}>
-            {op.type === 'add' ? '+' : op.type === 'del' ? '-' : ' '}
-            {op.text}
-            {'\n'}
-          </span>
-        ))}
-      </pre>
-      <SendTo from="diff" text={right || left} />
+      <section className="panel">
+        <div className="diff-panes">
+          <label className="field">
+            <span>Original</span>
+            <textarea
+              className="code-area df-pane"
+              rows={14}
+              spellCheck={false}
+              value={left}
+              placeholder="Paste the original text"
+              onChange={(e) => setLeft(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Changed</span>
+            <textarea
+              className="code-area df-pane"
+              rows={14}
+              spellCheck={false}
+              value={right}
+              placeholder="Paste the changed text"
+              onChange={(e) => setRight(e.target.value)}
+            />
+          </label>
+        </div>
+        <div className="row df-toolbar">
+          <label className="row dev-check">
+            <input type="checkbox" checked={pretty} onChange={(e) => setPretty(e.target.checked)} />
+            Pretty-print JSON first
+          </label>
+          <span className="df-spacer" />
+          {left || right ? (
+            <>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setLeft(right)
+                  setRight(left)
+                }}
+              >
+                Swap ⇄
+              </button>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  takeOut(left, setLeft, '', { restore: () => setRight(right) })
+                  setRight('')
+                }}
+              >
+                Clear
+              </button>
+            </>
+          ) : null}
+          {left || right ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() =>
+                triggerDownload(
+                  new Blob([unifiedPatch(prepared.a, prepared.b)], { type: 'text/plain' }),
+                  'changes.diff',
+                )
+              }
+            >
+              Download unified diff
+            </button>
+          ) : null}
+        </div>
+        {'fail' in prepared && prepared.fail ? <ErrorText>{prepared.fail}</ErrorText> : null}
+      </section>
+      <section className="panel">
+        <div className="panel-title">
+          <h3>Changes</h3>
+          {left || right ? (
+            <div className="row df-stats">
+              <span className="pill df-add">+{stats.added}</span>
+              <span className="pill df-del">−{stats.removed}</span>
+              <span className="pill">{stats.unchanged} unchanged</span>
+            </div>
+          ) : null}
+        </div>
+        {!left && !right ? (
+          <p className="hint">Paste text into both panes to compare them line by line.</p>
+        ) : !stats.added && !stats.removed ? (
+          <p className="status-ok">No differences — the two texts match line for line.</p>
+        ) : (
+          <pre className="diff-view df-view" aria-label="Diff result">
+            {ops.map((op, i) => (
+              <span key={i} className={`diff-line diff-${op.type}`} dir="auto">
+                {op.type === 'add' ? '+' : op.type === 'del' ? '-' : ' '}
+                {op.text}
+                {'\n'}
+              </span>
+            ))}
+          </pre>
+        )}
+        <SendTo from="diff" text={right || left} />
+      </section>
     </ToolLayout>
   )
 }

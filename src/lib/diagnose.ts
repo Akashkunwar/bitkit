@@ -673,13 +673,14 @@ export function padSignature(pads: readonly PadReading[]): string {
     .join('|')
 }
 
+/** Red, green and blue are pure: a mixed shade lights all three dots of a pixel and hides one that is dead. */
 export const SCREEN_COLOURS = [
   { id: 'black', label: 'Black', fill: '#000000', ink: '#ffffff' },
   { id: 'white', label: 'White', fill: '#ffffff', ink: '#161616' },
-  { id: 'red', label: 'Red', fill: '#d01212', ink: '#ffffff' },
-  { id: 'green', label: 'Green', fill: '#0c8f3e', ink: '#ffffff' },
-  { id: 'blue', label: 'Blue', fill: '#1248d0', ink: '#ffffff' },
-  { id: 'gray', label: 'Gray', fill: '#808080', ink: '#ffffff' },
+  { id: 'red', label: 'Red', fill: '#ff0000', ink: '#161616' },
+  { id: 'green', label: 'Green', fill: '#00ff00', ink: '#161616' },
+  { id: 'blue', label: 'Blue', fill: '#0000ff', ink: '#ffffff' },
+  { id: 'gray', label: 'Grey', fill: '#808080', ink: '#161616' },
 ] as const
 
 export type DisplayInfo = {

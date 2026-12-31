@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
 import { downloadNamed } from '../../lib/download'
 import { useCopied } from '../../lib/useCopied'
 import { useHandoff } from '../../lib/useHandoff'
@@ -21,8 +22,14 @@ import {
   type LineEnding,
   type QuoteStyle,
 } from '../../lib/csvKit'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink, within } from '../../lib/shareLink'
+import { useRemoval } from '../../lib/useRemoval'
+import { showNumber } from '../../lib/numberStyle'
 
-type Mode = 'convert' | 'split' | 'merge' | 'validate' | 'tidy'
+const MODE_IDS = ['convert', 'split', 'merge', 'validate', 'tidy'] as const
+type Mode = (typeof MODE_IDS)[number]
 
 const SAMPLE = `id;full name;city;phone
 1;"Asha  Shah";Mumbai ; +91 98765 43210
@@ -50,16 +57,19 @@ const ISSUE_LABELS: Record<IssueKind, string> = {
   type: 'Type warnings',
 }
 
+const isColumn = (n: number) => Number.isInteger(n) && n >= 0
+
 export default function CsvKitTool() {
-  const [mode, setMode] = useState<Mode>('convert')
+  const takeOut = useRemoval()
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'convert')
   const [text, setText] = useState(SAMPLE)
+  useDraft('csvkit', text, setText)
   const [name, setName] = useState('data.csv')
   const [inDelim, setInDelim] = useState<'auto' | Delimiter>('auto')
   const [outDelim, setOutDelim] = useState<Delimiter>(',')
   const [quote, setQuote] = useState<QuoteStyle>('minimal')
   const [eol, setEol] = useState<LineEnding>('lf')
   const [bom, setBom] = useState(false)
-
   const [splitCol, setSplitCol] = useState(1)
   const [splitSep, setSplitSep] = useState(' ')
   const [splitRegex, setSplitRegex] = useState(false)
@@ -75,6 +85,27 @@ export default function CsvKitTool() {
   const [mergeSkip, setMergeSkip] = useState(true)
 
   const [tidy, setTidy] = useState({ trim: true, collapseSpaces: true, dropEmptyRows: true, dedupe: false })
+  useShareLink({
+    text: [text, setText],
+    inDelim: [inDelim, setInDelim, ['auto', ',', ';', '\t', '|']],
+    outDelim: [outDelim, setOutDelim, [',', ';', '\t', '|']],
+    quote: [quote, setQuote, ['minimal', 'all']],
+    eol: [eol, setEol, ['lf', 'crlf']],
+    bom: [bom, setBom],
+    splitCol: [splitCol, setSplitCol, isColumn],
+    splitSep: [splitSep, setSplitSep],
+    splitRegex: [splitRegex, setSplitRegex],
+    splitParts: [splitParts, setSplitParts, within(2, 50)],
+    splitNames: [splitNames, setSplitNames],
+    splitKeep: [splitKeep, setSplitKeep],
+    splitTrim: [splitTrim, setSplitTrim],
+    mergeCols: [mergeCols, setMergeCols, (columns) => columns.every(isColumn)],
+    mergeSep: [mergeSep, setMergeSep],
+    mergeName: [mergeName, setMergeName],
+    mergeKeep: [mergeKeep, setMergeKeep],
+    mergeSkip: [mergeSkip, setMergeSkip],
+    tidy: [tidy, setTidy],
+  })
   const { copied, copy } = useCopied()
 
   useHandoff((payload) => {
@@ -101,7 +132,11 @@ export default function CsvKitTool() {
 
   const result = useMemo((): { rows: string[][]; note: string } | { error: string } | null => {
     try {
-      if (mode === 'convert') return { rows: parsed.rows, note: `${parsed.rows.length.toLocaleString('en-US')} rows` }
+      if (mode === 'convert')
+        return {
+          rows: parsed.rows,
+          note: `${showNumber(Math.max(0, parsed.rows.length - 1))} rows + header`,
+        }
       if (mode === 'split') {
         const names = splitNames
           .split(',')
@@ -131,9 +166,9 @@ export default function CsvKitTool() {
       if (mode === 'tidy') {
         const out = tidyRows(parsed.rows, tidy)
         const parts = [
-          `${out.trimmed.toLocaleString('en-US')} cells cleaned`,
-          `${out.emptyRemoved.toLocaleString('en-US')} empty rows removed`,
-          ...(tidy.dedupe ? [`${out.duplicatesRemoved.toLocaleString('en-US')} duplicates removed`] : []),
+          `${showNumber(out.trimmed)} cells cleaned`,
+          `${showNumber(out.emptyRemoved)} empty rows removed`,
+          ...(tidy.dedupe ? [`${showNumber(out.duplicatesRemoved)} duplicates removed`] : []),
         ]
         return { rows: out.rows, note: parts.join(', ') }
       }
@@ -196,7 +231,7 @@ export default function CsvKitTool() {
         <p className="banner">
           {name} is {(text.length / 1_000_000).toFixed(1)} MB of text, too large to edit here. Every tab still works on
           the whole file.{' '}
-          <button type="button" className="btn btn-sm" onClick={() => setText('')}>
+          <button type="button" className="btn btn-sm" onClick={() => takeOut(text, setText, '')}>
             Clear
           </button>
         </p>
@@ -230,7 +265,7 @@ export default function CsvKitTool() {
         </label>
         <div className="pill-row">
           <span className="pill">
-            <strong>{table.rows.length.toLocaleString('en-US')}</strong> rows
+            <strong>{showNumber(table.rows.length)}</strong> rows
           </span>
           <span className="pill">
             <strong>{table.headers.length}</strong> columns
@@ -242,18 +277,20 @@ export default function CsvKitTool() {
         </div>
       </div>
 
-      <Segmented
-        label="Task"
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: 'convert', label: 'Delimiter' },
-          { value: 'split', label: 'Split column' },
-          { value: 'merge', label: 'Merge columns' },
-          { value: 'validate', label: 'Validate' },
-          { value: 'tidy', label: 'Tidy' },
-        ]}
-      />
+      <div className="doc-seg doc-seg-sm">
+        <Segmented
+          label="Task"
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: 'convert', label: 'Delimiter' },
+            { value: 'split', label: 'Split column' },
+            { value: 'merge', label: 'Merge columns' },
+            { value: 'validate', label: 'Validate' },
+            { value: 'tidy', label: 'Tidy' },
+          ]}
+        />
+      </div>
 
       {mode === 'convert' ? (
         <p className="hint">
@@ -364,18 +401,18 @@ export default function CsvKitTool() {
         <section className="csk-panel" aria-label="Validation results">
           <h2 className="csk-heading">
             {validation.total
-              ? `${validation.total.toLocaleString('en-US')} issue${validation.total === 1 ? '' : 's'}`
+              ? `${showNumber(validation.total)} issue${validation.total === 1 ? '' : 's'}`
               : 'No issues found'}
           </h2>
           <p className="hint">
-            {validation.records.toLocaleString('en-US')} records after the header, {validation.columns} columns.
+            {showNumber(validation.records)} records after the header, {validation.columns} columns.
           </p>
           {validation.total ? (
             <>
               <div className="pill-row">
                 {(Object.entries(validation.counts) as [IssueKind, number][]).map(([kind, count]) => (
                   <span className="pill" data-tone="warn" key={kind}>
-                    {ISSUE_LABELS[kind]} <strong>{count.toLocaleString('en-US')}</strong>
+                    {ISSUE_LABELS[kind]} <strong>{showNumber(count)}</strong>
                   </span>
                 ))}
               </div>
@@ -430,12 +467,12 @@ export default function CsvKitTool() {
           </fieldset>
 
           {result && 'error' in result ? (
-            <p className="status-bad" role="alert">
-              {result.error}
-            </p>
+            <ErrorText>{result.error}</ErrorText>
           ) : result ? (
             <>
-              <p className="hint">{result.note}</p>
+              <p className="hint">
+                <strong>Preview</strong> · {result.note}
+              </p>
               <Preview rows={result.rows} />
               <label className="field">
                 <span>Result</span>

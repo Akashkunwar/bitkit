@@ -21,6 +21,7 @@ export function bubbleFrames(input: number[]): SortFrame[] {
 export function parseNumbers(text: string): number[] {
   const values = text
     .split(/[\s,]+/)
+    .filter(Boolean)
     .map((part) => Number(part))
     .filter((n) => Number.isFinite(n))
   if (values.length < 2) throw new Error('Enter at least two numbers.')

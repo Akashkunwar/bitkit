@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bingoCard, maze, secretSanta, wordSearch } from '../lib/party'
+import { bingoCard, maze, secretSanta, solveMaze, wordSearch } from '../lib/party'
 import { bubbleFrames, parseNumbers } from '../lib/sortSteps'
 import { weeksLived } from '../lib/weeks'
 
@@ -32,6 +32,37 @@ describe('party sheets', () => {
     expect(walls[1][0]).toBe(false)
     expect(walls[walls.length - 2][walls[0].length - 1]).toBe(false)
     expect(walls.flat().some((cell) => !cell)).toBe(true)
+  })
+
+  it('keeps listed pairs apart in the draw', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const pairs = secretSanta(['Asha', 'Dev', 'Mina', 'Rohit'], seed, [['asha', 'Dev']])
+      expect(
+        pairs.some(
+          (pair) => (pair.from === 'Asha' && pair.to === 'Dev') || (pair.from === 'Dev' && pair.to === 'Asha'),
+        ),
+      ).toBe(false)
+      expect(pairs.every((pair) => pair.from !== pair.to)).toBe(true)
+    }
+    expect(() => secretSanta(['Asha', 'Dev'], 1, [['Asha', 'Dev']])).toThrow()
+  })
+
+  it('records where each word sits and keeps easy grids forwards', () => {
+    const puzzle = wordSearch(['bitkit', 'local', 'maze'], 10, 5, true)
+    for (const word of puzzle.placed) {
+      const cells = puzzle.spots[word]
+      expect(cells.map(([r, c]) => puzzle.grid[r][c]).join('')).toBe(word)
+      expect(cells[1][0] - cells[0][0]).toBeGreaterThanOrEqual(0)
+      expect(cells[1][1] - cells[0][1]).toBeGreaterThanOrEqual(0)
+    }
+  })
+
+  it('solves the maze from entrance to exit along open cells', () => {
+    const walls = maze(21, 21, 7)
+    const path = solveMaze(walls)
+    expect(path[0]).toEqual([1, 0])
+    expect(path[path.length - 1]).toEqual([19, 20])
+    expect(path.every(([r, c]) => !walls[r][c])).toBe(true)
   })
 })
 

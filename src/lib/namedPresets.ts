@@ -5,8 +5,11 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { getPref, setPref } from './db'
+import type { ShareValue } from './shareLink'
 
-export type PresetValue = Record<string, string | number | boolean>
+export type PresetValue = Record<string, ShareValue>
+
+export const MAX_PRESETS = 12
 
 export type NamedPreset = {
   id: string
@@ -19,7 +22,9 @@ const keyFor = (toolId: string) => `named-presets:${toolId}`
 
 function isValue(value: unknown): value is PresetValue {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
-  return Object.values(value).every((item) => ['string', 'number', 'boolean'].includes(typeof item))
+  return Object.values(value).every(
+    (item) => item !== null && ['string', 'number', 'boolean', 'object'].includes(typeof item),
+  )
 }
 
 export async function readNamedPresets(toolId: string): Promise<NamedPreset[]> {
@@ -34,7 +39,7 @@ export async function saveNamedPreset(toolId: string, name: string, value: Prese
   const next = [
     { id: crypto.randomUUID(), name: trimmed, savedAt: Date.now(), value },
     ...current.filter((preset) => preset.name !== trimmed),
-  ].slice(0, 12)
+  ].slice(0, MAX_PRESETS)
   await setPref(keyFor(toolId), next)
   return next
 }

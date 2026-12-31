@@ -1,0 +1,203 @@
+/* The words over the picture of a page. The rules follow what the text layer of pdf.js expects. */
+.pvw-text {
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+  --scale-round-x: 1px;
+  --scale-round-y: 1px;
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: clip;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: initial;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+}
+
+.pvw-text :is(span, br) {
+  position: absolute;
+  color: transparent;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0 0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pvw-text > :not(.markedContent),
+.pvw-text .markedContent span:not(.markedContent) {
+  --font-height: 0;
+  --scale-x: 1;
+  --rotate: 0deg;
+  z-index: 1;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+
+.pvw-text .markedContent {
+  display: contents;
+}
+
+/* pdf.js turns the layer itself for pages that lie on their side. */
+.pvw-text[data-main-rotation='90'] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.pvw-text[data-main-rotation='180'] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.pvw-text[data-main-rotation='270'] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
+.pvw-text ::selection {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+.pvw-text br::selection {
+  background: transparent;
+}
+
+.pvw-text .pvw-text-end {
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  display: block;
+  transform: none;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pvw-text[data-selecting='true'] .pvw-text-end {
+  top: 0;
+}
+
+.pvw-link {
+  position: absolute;
+  z-index: 2;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.pvw-link:hover {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.pvw-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+a.pvw-outline-item {
+  text-decoration: none;
+}
+
+/* Turned round and back by half the colour wheel, so that red stays red. */
+[data-dark='true'] :is(.pvw-page, .pvw-thumb, &.pvw-present) > canvas {
+  filter: invert(0.92) hue-rotate(180deg);
+}
+
+[data-dark='true'] .pvw-page {
+  background: #141414;
+}
+
+[data-dark='true'] .pvw-hit {
+  mix-blend-mode: screen;
+}
+
+.pvw-bar [aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+/* Two fingers zoom the pages, not the site; one finger scrolls. */
+.pvw-scroll {
+  touch-action: pan-x pan-y;
+}
+
+@media (max-width: 600px) {
+  .pvw-rotate,
+  .pvw-tools {
+    order: 2;
+  }
+
+  .pvw-bar .pvw-search {
+    flex-wrap: nowrap;
+  }
+
+  .pvw-search label {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .pvw-search .text-input {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .pvw-bar {
+    column-gap: 0.3rem;
+  }
+
+  .pvw-bar .pvw-present-btn {
+    order: 2;
+    margin-left: 0;
+  }
+
+  .pvw-present-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (pointer: coarse) {
+  .pvw-bar :is(.btn-sm, .text-input, .select-inline),
+  .pvw-side .btn-sm,
+  .pvw-outline-item {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.pvw-print {
+  display: none;
+}
+
+@media print {
+  body:has(> .pvw-print) > :not(.pvw-print) {
+    display: none !important;
+  }
+
+  .pvw-print {
+    display: block;
+  }
+
+  .pvw-print img {
+    display: block;
+    max-width: none;
+    max-height: none;
+    object-fit: contain;
+    break-after: page;
+  }
+
+  .pvw-print img:last-child {
+    break-after: auto;
+  }
+}

@@ -5,6 +5,8 @@
  * modern browser, and never sends a frame anywhere.
  */
 
+import { cueAt, parseSrt, type Cue } from './captions'
+
 export type MediaKind = 'video' | 'audio'
 
 export type MediaInfo = {
@@ -76,42 +78,8 @@ export function probeMedia(file: File): Promise<MediaInfo> {
   })
 }
 
-export type Cue = { start: number; end: number; text: string }
-
-function stampToSeconds(value: string): number {
-  const match = value.trim().match(/(?:(\d+):)?(\d{2}):(\d{2})[,.](\d{1,3})/)
-  if (!match) throw new Error(`Could not read the time “${value.trim()}”.`)
-  const hours = Number(match[1] ?? 0)
-  const ms = match[4].padEnd(3, '0').slice(0, 3)
-  return hours * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(ms) / 1000
-}
-
-/** SubRip cues. Index lines are ignored. Times may use a comma or a dot. */
-export function parseSrt(input: string): Cue[] {
-  const blocks = input
-    .replaceAll('\r', '')
-    .trim()
-    .split(/\n{2,}/)
-  const cues: Cue[] = []
-  for (const block of blocks) {
-    const lines = block.split('\n').map((line) => line.trimEnd())
-    const time = lines.find((line) => line.includes('-->'))
-    if (!time) continue
-    const [start, end] = time.split('-->')
-    const text = lines
-      .filter((line) => line !== time && !/^\d+$/.test(line.trim()))
-      .join('\n')
-      .trim()
-    if (!text || !start || !end) continue
-    cues.push({ start: stampToSeconds(start), end: stampToSeconds(end), text })
-  }
-  if (!cues.length) throw new Error('No subtitles in that text. Use SubRip times, like 00:00:01,000 --> 00:00:03,000.')
-  return cues
-}
-
-export function cueAt(cues: Cue[], time: number): string {
-  return cues.find((cue) => time >= cue.start && time < cue.end)?.text ?? ''
-}
+export { cueAt, parseSrt }
+export type { Cue }
 
 export type TrimOptions = {
   start: number
@@ -171,6 +139,10 @@ export async function trimMedia(
     if (!(end > start)) throw new Error('The end point must come after the start point.')
 
     const tracks: MediaStreamTrack[] = []
+    // Registered before the first track exists, so a later step that fails still ends them all.
+    cleanup.push(() => {
+      for (const track of tracks) track.stop()
+    })
 
     let draw: (() => void) | null = null
     let canvas: HTMLCanvasElement | null = null
@@ -275,7 +247,6 @@ export async function trimMedia(
 
     cleanup.push(() => {
       if (recorder.state !== 'inactive') recorder.stop()
-      for (const track of stream.getTracks()) track.stop()
     })
 
     recorder.start(250)

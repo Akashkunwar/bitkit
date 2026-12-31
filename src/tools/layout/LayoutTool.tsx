@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
+import { ErrorText } from '../../components/ErrorText'
 import { useCopied } from '../../lib/useCopied'
 import {
   PHI,
@@ -24,8 +25,13 @@ import {
   type Viewport,
   type ViewportUnit,
 } from '../../lib/layoutMath'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useRemembered } from '../../lib/useRemembered'
+import { within } from '../../lib/shareLink'
+import { TypePane } from './TypePane'
 
-type Tab = 'viewport' | 'grid' | 'golden' | 'spacing'
+const TABS = ['viewport', 'type', 'grid', 'golden', 'spacing'] as const
+type Tab = (typeof TABS)[number]
 
 function NumberField({
   label,
@@ -61,6 +67,12 @@ function ViewportPane() {
   const [value, setValue] = useState(50)
   const [unit, setUnit] = useState<ViewportUnit>('vw')
   const [px, setPx] = useState(24)
+  useRemembered('layout', {
+    vp: [vp, setVp, (v) => v.width > 0 && v.height > 0],
+    vpValue: [value, setValue],
+    vpUnit: [unit, setUnit, VIEWPORT_UNITS],
+    vpPx: [px, setPx],
+  })
   const px1 = toPx(value, unit, vp)
 
   return (
@@ -113,7 +125,7 @@ function ViewportPane() {
         </div>
         <p className="hint">
           vh and lvh use the full height. svh subtracts the browser toolbars. dvh follows whichever is showing now. For
-          px to rem or a fluid clamp(), use the <Link to="/convert">converter</Link>.
+          px to rem or a fluid clamp(), use <Link to="/layout-math?mode=type">Font size</Link>.
         </p>
       </section>
       <aside className="panel stack">
@@ -167,6 +179,11 @@ function GridPane() {
   const [base, setBase] = useState(8)
   const [value, setValue] = useState(27)
   const [count, setCount] = useState(12)
+  useRemembered('layout:grid', {
+    gridBase: [base, setBase, within(0, 24)],
+    gridValue: [value, setValue],
+    gridCount: [count, setCount, within(1, 24)],
+  })
   const snap = useMemo(() => (base > 0 ? snapToGrid(value, base) : null), [base, value])
   const scale = useMemo(() => (base > 0 ? gridScale(base, count) : []), [base, count])
 
@@ -190,7 +207,7 @@ function GridPane() {
             </div>
           </div>
         ) : (
-          <p className="status-bad">The grid base must be above zero.</p>
+          <ErrorText>The grid base must be above zero.</ErrorText>
         )}
         {snap?.onGrid ? <p className="hint">{value}px is already on the grid.</p> : null}
         <h2 className="dz-heading">Scale</h2>
@@ -218,6 +235,11 @@ function GoldenPane() {
   const [length, setLength] = useState(960)
   const [base, setBase] = useState(16)
   const [ratio, setRatio] = useState(PHI)
+  useRemembered('layout:golden', {
+    goldenLength: [length, setLength],
+    goldenBase: [base, setBase, within(0, 32)],
+    goldenRatio: [ratio, setRatio, TYPE_RATIOS.map((item) => item.value)],
+  })
   const split = goldenSplit(length)
   const scale = typeScale(base, ratio, 2, 5)
   const { copied, copy } = useCopied()
@@ -284,6 +306,18 @@ function SpacingPane() {
     rootSize: 16,
   })
   const [format, setFormat] = useState<SpacingExport>('css')
+  useRemembered('layout:spacing', {
+    spacing: [
+      options,
+      setOptions,
+      (v) =>
+        ['ratio', 'linear'].includes(v.mode) &&
+        ['tshirt', 'numeric'].includes(v.names) &&
+        ['px', 'rem'].includes(v.unit) &&
+        within(1, 40)(v.count),
+    ],
+    spacingFormat: [format, setFormat, ['css', 'tailwind', 'json']],
+  })
   const { copied, copy } = useCopied()
   const tokens = useMemo(() => spacingScale(options), [options])
   const output =
@@ -383,21 +417,26 @@ function SpacingPane() {
 }
 
 export default function LayoutTool() {
-  const [tab, setTab] = useState<Tab>('viewport')
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'viewport')
   return (
-    <ToolLayout title="Layout maths" lede="Viewport units, an 8px grid, the golden ratio, and a spacing scale.">
+    <ToolLayout
+      title="Layout maths"
+      lede="Viewport units, px to rem, fluid type, an 8px grid, the golden ratio, and a spacing scale."
+    >
       <Segmented
         label="Calculator"
         value={tab}
         onChange={setTab}
         options={[
           { value: 'viewport', label: 'Viewport units' },
+          { value: 'type', label: 'Font size' },
           { value: 'grid', label: '8px grid' },
           { value: 'golden', label: 'Golden ratio' },
           { value: 'spacing', label: 'Spacing scale' },
         ]}
       />
       {tab === 'viewport' ? <ViewportPane /> : null}
+      {tab === 'type' ? <TypePane /> : null}
       {tab === 'grid' ? <GridPane /> : null}
       {tab === 'golden' ? <GoldenPane /> : null}
       {tab === 'spacing' ? <SpacingPane /> : null}

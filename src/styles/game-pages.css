@@ -1,0 +1,18 @@
+/*
+ * Styles for games and the party tools. Loaded with the first game opened
+ * (see src/gameStyles.ts), after tool-pages.css.
+ */
+@import './games.css';
+@import './games-arcade.css';
+@import './games-action.css';
+@import './games-retro.css';
+@import './games-io.css';
+@import './games-board.css';
+@import './games-puzzle.css';
+@import './games-cards.css';
+@import './games-party.css';
+@import './games-maze.css';
+@import './games-kit.css';
+@import './games-landscape.css';
+@import './games-colours.css';
+@import './print.css';

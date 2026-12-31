@@ -4,14 +4,31 @@ import { Segmented } from '../../components/Segmented'
 import { downloadNamed } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { STARTERS, buildDocument, isConsoleMessage, type ConsoleLevel, type PlaygroundCode } from '../../lib/playground'
+import { useI18n } from '../../lib/i18n'
+import { useShareLink, type ShareValue } from '../../lib/shareLink'
+import { useDraft } from '../../lib/drafts'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useUndo } from '../../lib/undo'
+import { useRemoval } from '../../lib/useRemoval'
+import { SafePreview, type LookedAt } from './SafePreview'
 
 type Lang = keyof PlaygroundCode
+/** Code of your own to run, or somebody else's page to look at without running it. */
+const USES = ['run', 'look'] as const
+type Use = (typeof USES)[number]
 type Layout = 'side' | 'stacked'
 type Entry = { id: number; level: Exclude<ConsoleLevel, 'clear'>; text: string }
 type Saved = PlaygroundCode & { autoRun?: boolean; layout?: Layout }
 
 const STORAGE_KEY = 'bitkit.playground.v1'
 const MAX_ENTRIES = 500
+const STARTER_NAMES: Record<string, string> = {
+  hello: 'नमस्ते',
+  counter: 'गिनती',
+  canvas: 'कैनवस',
+  errors: 'कंसोल और गड़बड़ियाँ',
+}
+const NO_PAGE: LookedAt = { html: '', allowed: [] }
 const LANGS: { value: Lang; label: string }[] = [
   { value: 'html', label: 'HTML' },
   { value: 'css', label: 'CSS' },
@@ -41,6 +58,12 @@ function parentOrigin(): string {
 }
 
 export default function PlaygroundTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [use, setUse] = useQueryMode<Use>(USES, 'run')
+  const [page, setPage] = useState(NO_PAGE)
+  const lookAt = (html: string) => setPage({ html, allowed: [] })
+  useDraft('playground:page', page.html, lookAt)
   const [saved] = useState(loadSaved)
   const [code, setCode] = useState<PlaygroundCode>(() =>
     saved ? { html: saved.html, css: saved.css, js: saved.js } : STARTERS[0].code,
@@ -48,12 +71,33 @@ export default function PlaygroundTool() {
   const [lang, setLang] = useState<Lang>('html')
   const [layout, setLayout] = useState<Layout>(saved?.layout ?? 'side')
   const [autoRun, setAutoRun] = useState(saved?.autoRun ?? true)
-  const [srcDoc, setSrcDoc] = useState('')
+  /** `run` gives each run a new frame. A new page in the same one would add a step to the Back button. */
+  const [frame, setFrame] = useState({ run: 0, doc: '' })
   const [entries, setEntries] = useState<Entry[]>([])
   const frameRef = useRef<HTMLIFrameElement>(null)
   const tokenRef = useRef('')
   const nextId = useRef(0)
   const escaped = useRef(false)
+  const undo = useUndo()
+  const takeOut = useRemoval()
+  // Somebody else's code waits for Run, and the visitor's own kept code can come back.
+  const adopt = (shared: PlaygroundCode) => {
+    setCode(shared)
+    setAutoRun(false)
+    undo.push({
+      label: L('Opened the code from the link', 'लिंक वाला कोड खुल गया'),
+      undo: () => {
+        setCode(code)
+        setAutoRun(autoRun)
+      },
+    })
+  }
+  useShareLink<Record<string, ShareValue>>(
+    // Only what is on show: a link to a page must not carry the visitor's own code along.
+    use === 'look'
+      ? { html: [page.html, (html) => lookAt(html as string)] }
+      : { code: [code, (shared) => adopt(shared as PlaygroundCode)] },
+  )
   const autoId = useId()
   const editorId = useId()
 
@@ -61,7 +105,8 @@ export default function PlaygroundTool() {
     const token = newToken()
     tokenRef.current = token
     setEntries([])
-    setSrcDoc(buildDocument(code, { token, origin: parentOrigin() }))
+    const doc = buildDocument(code, { token, origin: parentOrigin() })
+    setFrame((last) => ({ run: last.run + 1, doc }))
   }, [code])
 
   // First run, and debounced auto-run after edits.
@@ -110,10 +155,28 @@ export default function PlaygroundTool() {
   useHandoff((payload) => {
     const text = payload.text
     if (!text) return
-    const looksHtml = /^\s*</.test(text)
-    setCode((prev) => (looksHtml ? { ...prev, html: text } : { ...prev, js: text }))
-    setLang(looksHtml ? 'html' : 'js')
+    // It may be an email or a saved page. Running it would load whatever is in it before anybody said yes.
+    if (/^\s*</.test(text)) {
+      lookAt(text)
+      setUse('look')
+      return
+    }
+    setCode((prev) => ({ ...prev, js: text }))
+    setLang('js')
+    setUse('run')
   })
+
+  const runPage = () => {
+    setCode({ html: page.html, css: '', js: '' })
+    setFrame({ run: 0, doc: '' })
+    setEntries([])
+    setLang('html')
+    setUse('run')
+    undo.push({
+      label: L('Replaced the code in the playground', 'प्लेग्राउंड का कोड बदल गया'),
+      undo: () => setCode(code),
+    })
+  }
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key === 'Escape') {
@@ -148,7 +211,7 @@ export default function PlaygroundTool() {
   const loadStarter = (id: string) => {
     const starter = STARTERS.find((s) => s.id === id)
     if (!starter) return
-    setCode(starter.code)
+    takeOut(code, setCode, starter.code, { label: L('Replaced the code', 'कोड बदल गया') })
     setLang('html')
   }
 
@@ -158,7 +221,7 @@ export default function PlaygroundTool() {
     } catch {
       // Nothing to clear.
     }
-    setCode(STARTERS[0].code)
+    takeOut(code, setCode, STARTERS[0].code, { label: L('Back to the first example', 'पहला उदाहरण लौट आया') })
     setLang('html')
   }
 
@@ -170,119 +233,161 @@ export default function PlaygroundTool() {
   const errors = entries.filter((e) => e.level === 'error').length
 
   return (
-    <ToolLayout title="Code playground" lede="HTML, CSS, and JavaScript in a sandboxed frame, with a console.">
-      <div className="toolbar dv2-pgbar">
-        <div className="toolbar-group">
-          <button type="button" className="btn btn-primary" onClick={run}>
-            Run
-          </button>
-          <label className="dv2-check" htmlFor={autoId}>
-            <input id={autoId} type="checkbox" checked={autoRun} onChange={(e) => setAutoRun(e.target.checked)} />
-            Auto-run
-          </label>
-        </div>
-        <div className="toolbar-group">
-          <label className="dv2-inline-field">
-            <span>Example</span>
-            <select className="text-input" value="" onChange={(e) => loadStarter(e.target.value)}>
-              <option value="" disabled>
-                Load…
-              </option>
-              {STARTERS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <button type="button" className="btn" onClick={reset}>
-            Reset
-          </button>
-          <button type="button" className="btn" onClick={download}>
-            Download HTML
-          </button>
-        </div>
-      </div>
-
-      <div className="dv2-pg" data-layout={layout}>
-        <div className="dv2-pgcol">
-          <div className="row dv2-pghead">
-            <Segmented label="Editor" hideLabel value={lang} onChange={setLang} options={LANGS} />
-            <span className="dv2-grow" />
-            <Segmented
-              label="Layout"
-              hideLabel
-              value={layout}
-              onChange={setLayout}
-              options={[
-                { value: 'side', label: 'Side by side', title: 'Editor beside the preview' },
-                { value: 'stacked', label: 'Stacked', title: 'Editor above the preview' },
-              ]}
-            />
-          </div>
-          <label className="visually-hidden" htmlFor={editorId}>
-            {LANGS.find((l) => l.value === lang)?.label} code
-          </label>
-          <textarea
-            id={editorId}
-            className="code-area dv2-editor"
-            value={code[lang]}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoComplete="off"
-            autoCorrect="off"
-            onKeyDown={onKeyDown}
-            onChange={(e) => {
-              const value = e.target.value
-              setCode((prev) => ({ ...prev, [lang]: value }))
-            }}
-          />
-          <p className="hint">Tab indents and Shift+Tab outdents. Press Esc, then Tab, to move on.</p>
-        </div>
-
-        <div className="dv2-pgcol">
-          <iframe
-            ref={frameRef}
-            className="dv2-frame"
-            title="Preview"
-            sandbox="allow-scripts allow-modals"
-            srcDoc={srcDoc}
-          />
-          <div className="dv2-console">
-            <div className="row dv2-consolehead">
-              <h2 className="dv2-h dv2-grow">
-                Console
-                {entries.length ? (
-                  <span className="dv2-count">
-                    {entries.length}
-                    {errors ? `, ${errors} ${errors === 1 ? 'error' : 'errors'}` : ''}
-                  </span>
-                ) : null}
-              </h2>
-              <button type="button" className="btn btn-sm" onClick={() => setEntries([])}>
-                Clear console
+    <ToolLayout
+      title={L('Code playground', 'कोड प्लेग्राउंड')}
+      lede={L(
+        'Write HTML, CSS and JavaScript and see it run, or look at an email or a page without running it.',
+        'HTML, CSS और JavaScript लिखें और चलते देखें, या किसी ईमेल या पेज को बिना चलाए देखें।',
+      )}
+    >
+      <Segmented
+        label={L('What to do', 'क्या करना है')}
+        value={use}
+        onChange={setUse}
+        options={[
+          { value: 'run', label: L('Write and run code', 'कोड लिखें और चलाएँ') },
+          { value: 'look', label: L('Look at HTML safely', 'HTML सुरक्षित देखें') },
+        ]}
+      />
+      {use === 'look' ? (
+        <SafePreview page={page} onChange={setPage} onRun={runPage} onClear={() => takeOut(page, setPage, NO_PAGE)} />
+      ) : (
+        <>
+          <div className="toolbar dv2-pgbar">
+            <div className="toolbar-group">
+              <button type="button" className="btn btn-primary" onClick={run}>
+                {L('Run', 'चलाएँ')}
+              </button>
+              <label className="dv2-check" htmlFor={autoId}>
+                <input id={autoId} type="checkbox" checked={autoRun} onChange={(e) => setAutoRun(e.target.checked)} />
+                {L('Auto-run', 'अपने-आप चलाएँ')}
+              </label>
+            </div>
+            <div className="toolbar-group">
+              <label className="dv2-inline-field">
+                <span>{L('Example', 'उदाहरण')}</span>
+                <select className="text-input" value="" onChange={(e) => loadStarter(e.target.value)}>
+                  <option value="" disabled>
+                    {L('Load…', 'चुनें…')}
+                  </option>
+                  {STARTERS.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {L(s.label, STARTER_NAMES[s.id] ?? s.label)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" className="btn" onClick={reset}>
+                {L('Reset', 'रीसेट')}
+              </button>
+              <button type="button" className="btn" onClick={download}>
+                {L('Download HTML', 'HTML डाउनलोड करें')}
               </button>
             </div>
-            <ol className="dv2-log" role="log" aria-live="polite">
-              {entries.length ? (
-                entries.map((e) => (
-                  <li key={e.id} data-level={e.level}>
-                    <span className="dv2-level">{e.level}</span>
-                    <pre>{e.text}</pre>
-                  </li>
-                ))
-              ) : (
-                <li className="dv2-empty">Nothing logged yet.</li>
-              )}
-            </ol>
           </div>
-        </div>
-      </div>
 
-      <p className="hint">
-        Code runs in an isolated frame that cannot see this page, its cookies, or its storage. Scripts you write can
-        still reach the network like any web page. The draft is kept in this browser only.
-      </p>
+          <div className="dv2-pg" data-layout={layout}>
+            <div className="dv2-pgcol">
+              <div className="row dv2-pghead">
+                <Segmented label={L('Editor', 'एडिटर')} hideLabel value={lang} onChange={setLang} options={LANGS} />
+                <span className="dv2-grow" />
+                <div className="dv2-layoutpick">
+                  <Segmented
+                    label={L('Layout', 'लेआउट')}
+                    hideLabel
+                    value={layout}
+                    onChange={setLayout}
+                    options={[
+                      {
+                        value: 'side',
+                        label: L('Side by side', 'साथ-साथ'),
+                        title: L('Editor beside the preview', 'एडिटर प्रीव्यू के बगल में'),
+                      },
+                      {
+                        value: 'stacked',
+                        label: L('Stacked', 'ऊपर-नीचे'),
+                        title: L('Editor above the preview', 'एडिटर प्रीव्यू के ऊपर'),
+                      },
+                    ]}
+                  />
+                </div>
+              </div>
+              <label className="visually-hidden" htmlFor={editorId}>
+                {L(
+                  `${LANGS.find((l) => l.value === lang)?.label} code`,
+                  `${LANGS.find((l) => l.value === lang)?.label} कोड`,
+                )}
+              </label>
+              <textarea
+                id={editorId}
+                className="code-area dv2-editor"
+                value={code[lang]}
+                spellCheck={false}
+                autoCapitalize="off"
+                autoComplete="off"
+                autoCorrect="off"
+                onKeyDown={onKeyDown}
+                onChange={(e) => {
+                  const value = e.target.value
+                  setCode((prev) => ({ ...prev, [lang]: value }))
+                }}
+              />
+              <p className="hint for-keys">
+                {L(
+                  'Tab indents and Shift+Tab outdents. Press Esc, then Tab, to move on.',
+                  'Tab से पंक्ति अंदर और Shift+Tab से बाहर खिसकती है। आगे बढ़ने के लिए Esc, फिर Tab दबाएँ।',
+                )}
+              </p>
+            </div>
+
+            <div className="dv2-pgcol">
+              <iframe
+                key={frame.run}
+                ref={frameRef}
+                className="dv2-frame"
+                title={L('Preview', 'प्रीव्यू')}
+                sandbox="allow-scripts allow-modals"
+                srcDoc={frame.doc}
+              />
+              <div className="dv2-console">
+                <div className="row dv2-consolehead">
+                  <h2 className="dv2-h dv2-grow">
+                    {L('Console', 'कंसोल')}
+                    {entries.length ? (
+                      <span className="dv2-count">
+                        {entries.length}
+                        {errors ? L(`, ${errors} ${errors === 1 ? 'error' : 'errors'}`, `, ${errors} गड़बड़ी`) : ''}
+                      </span>
+                    ) : null}
+                  </h2>
+                  <button type="button" className="btn btn-sm" onClick={() => setEntries([])}>
+                    {L('Clear console', 'कंसोल साफ़ करें')}
+                  </button>
+                </div>
+                <ol className="dv2-log" role="log" aria-live="polite">
+                  {entries.length ? (
+                    entries.map((e) => (
+                      <li key={e.id} data-level={e.level}>
+                        <span className="dv2-level">{e.level}</span>
+                        <pre>{e.text}</pre>
+                      </li>
+                    ))
+                  ) : (
+                    <li className="dv2-empty">{L('Nothing logged yet.', 'अभी कोई संदेश नहीं।')}</li>
+                  )}
+                </ol>
+              </div>
+            </div>
+          </div>
+
+          <p className="hint">
+            {L(
+              'Code runs in an isolated frame that cannot see this page, its cookies, or its storage. Scripts you write can still reach the network like any web page. The draft is kept in this browser only.',
+              'कोड एक अलग फ़्रेम में चलता है जो इस पेज, उसकी कुकी या स्टोरेज को नहीं देख सकता। आपकी स्क्रिप्ट फिर भी किसी भी वेब पेज की तरह इंटरनेट से जुड़ सकती है। ड्राफ़्ट सिर्फ़ इसी ब्राउज़र में रहता है।',
+            )}
+          </p>
+        </>
+      )}
     </ToolLayout>
   )
 }

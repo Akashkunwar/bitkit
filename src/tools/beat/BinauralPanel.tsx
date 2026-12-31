@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { NumberSlider } from '../../components/NumberSlider'
+import { useI18n } from '../../lib/i18n'
 import { BINAURAL_PRESETS, binauralFrequencies } from '../../lib/beatTones'
 import { hasWebAudio, useToneContext } from './useToneContext'
 
@@ -17,6 +18,8 @@ function clock(seconds: number) {
 }
 
 export function BinauralPanel() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [base, setBase] = useState(200)
   const [beat, setBeat] = useState(10)
   const [minutes, setMinutes] = useState(15)
@@ -104,12 +107,14 @@ export function BinauralPanel() {
 
   return (
     <section className="panel" aria-labelledby="beat-binaural">
-      <h2 id="beat-binaural">Binaural beats</h2>
+      <h2 id="beat-binaural">{L('Binaural beats', 'बाइनॉरल बीट्स')}</h2>
       <p className="hint">
-        Headphones are needed: each ear has to hear only its own tone. Keep the volume low, and stop if it is
-        uncomfortable.
+        {L(
+          'Use headphones: each ear has to hear only its own tone. Keep the volume low, and stop if it is uncomfortable.',
+          'हेडफ़ोन लगाएँ: हर कान को सिर्फ़ अपना सुर सुनना चाहिए। आवाज़ धीमी रखें, और अच्छा न लगे तो रोक दें।',
+        )}
       </p>
-      <div className="chip-row" role="group" aria-label="Presets">
+      <div className="chip-row" role="group" aria-label={L('Ready-made beats', 'पहले से बनी बीट्स')}>
         {BINAURAL_PRESETS.map((preset) => (
           <button
             key={preset.id}
@@ -124,7 +129,7 @@ export function BinauralPanel() {
       </div>
       <div className="grid-2 beat-gap-top">
         <NumberSlider
-          label="Base tone"
+          label={L('Base tone', 'मुख्य सुर')}
           suffix="Hz"
           value={base}
           min={60}
@@ -133,7 +138,7 @@ export function BinauralPanel() {
           onChange={setBase}
         />
         <NumberSlider
-          label="Beat"
+          label={L('Beat', 'बीट')}
           suffix="Hz"
           value={beat}
           min={0.5}
@@ -142,27 +147,34 @@ export function BinauralPanel() {
           onChange={(v) => setBeat(Math.max(0, v))}
         />
       </div>
-      <div className="grid-2">
+      <div className="grid-2 grid-fields">
         <NumberSlider
-          label="Duration"
-          suffix="min"
+          label={L('Duration', 'समय')}
+          suffix={L('min', 'मिनट')}
           value={minutes}
           min={1}
           max={120}
           onChange={(v) => setMinutes(Math.max(0.1, v))}
         />
-        <NumberSlider label="Volume" suffix="%" value={volume} min={0} max={60} onChange={setVolume} />
+        <NumberSlider label={L('Volume', 'आवाज़')} suffix="%" value={volume} min={0} max={60} onChange={setVolume} />
       </div>
       <p className="beat-readout">
-        Left {pair.left.toFixed(1)} Hz · Right {pair.right.toFixed(1)} Hz
+        {L('Left', 'बायाँ')} {pair.left.toFixed(1)} Hz · {L('Right', 'दायाँ')} {pair.right.toFixed(1)} Hz
       </p>
       <div className="row">
         <button type="button" className="btn btn-primary" disabled={!hasWebAudio()} onClick={start}>
-          {playing ? 'Stop' : 'Start'}
+          {playing ? L('Stop', 'रोकें') : L('Start', 'शुरू करें')}
         </button>
-        {playing ? <span className="hint">{clock(remaining ?? 0)} left</span> : null}
+        {playing ? (
+          <span className="hint">{L(`${clock(remaining ?? 0)} left`, `${clock(remaining ?? 0)} बाकी`)}</span>
+        ) : null}
       </div>
-      <p className="hint">Fades in over 2 seconds and out over the last 3. Stops on its own when the timer ends.</p>
+      <p className="hint">
+        {L(
+          'It fades in and out gently, and stops on its own when the time is up.',
+          'यह धीरे-धीरे शुरू और बंद होता है, और समय पूरा होने पर खुद रुक जाता है।',
+        )}
+      </p>
     </section>
   )
 }

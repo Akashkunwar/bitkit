@@ -13,7 +13,6 @@ import {
   dominantFrequency,
   frameSpectrum,
   hannWindow,
-  joinConformed,
   normalizePeak,
   resampleChannel,
   yinPitch,
@@ -23,6 +22,7 @@ import {
   type AudioStats,
   type JoinOptions,
 } from './audioDsp'
+import { joinLevelled } from './audioJoin'
 
 export type SpectrogramJob = {
   type: 'spectrogram'
@@ -198,7 +198,7 @@ export async function handleAudioJob<J extends AudioJob>(
       }
       progress({ fraction: job.clips.length / (job.clips.length + 1), label: 'Joining' })
       await pause()
-      return joinConformed(ready, job.options) as R
+      return joinLevelled(ready, job.options) as R
     }
     case 'stats':
       return audioStats(job.audio) as R

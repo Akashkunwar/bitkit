@@ -5,7 +5,7 @@ import {
   domeLayers,
   downscale,
   paintIds,
-  perlerCounts,
+  beadCounts,
   sphereLayers,
   stitchSymbols,
   stringArtSteps,
@@ -146,8 +146,8 @@ describe('simulations', () => {
 })
 
 describe('craft patterns', () => {
-  it('counts perler colors', () => {
-    expect(perlerCounts(['red', 'red', 'blue'])).toEqual({ red: 2, blue: 1 })
+  it('counts fuse bead colors', () => {
+    expect(beadCounts(['red', 'red', 'blue'])).toEqual({ red: 2, blue: 1 })
   })
 
   it('assigns a fixed alphabet symbol to each stitch color', () => {

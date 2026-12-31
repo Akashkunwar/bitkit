@@ -178,7 +178,7 @@ export type NeuOptions = {
 function hexRgb(hex: string): [number, number, number] {
   const m = hex.trim().replace('#', '')
   const full = m.length === 3 ? [...m].map((c) => c + c).join('') : m
-  if (!/^[0-9a-f]{6}$/i.test(full)) throw new Error('Use a hex color like #e0e0e0.')
+  if (!/^[0-9a-f]{6}$/i.test(full)) throw new Error('Use a hex colour like #e0e0e0.')
   return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)]
 }
 

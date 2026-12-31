@@ -1,0 +1,40 @@
+/* Under a full-width Download button, in a column that has no gap of its own. */
+.btn-block + .copy-image.btn-block {
+  margin-top: 0.5rem;
+}
+
+.stack > .copy-image.btn-block {
+  margin-top: 0;
+}
+
+/* Three buttons leave no room for the file name on a phone, so they get a line of their own. */
+@media (max-width: 560px) {
+  .file-row:has(> .copy-image) {
+    flex-wrap: wrap;
+    row-gap: 0.35rem;
+  }
+
+  .file-row:has(> .copy-image) > .file-row-name {
+    flex: 1 1 calc(100% - 5rem);
+  }
+
+  .file-row > .copy-image {
+    margin-inline-start: auto;
+  }
+
+  .file-row:has(> .copy-image) > .icon-btn {
+    flex: none;
+  }
+
+  .file-row:has(> .copy-image) > [role='alert'] {
+    order: 1;
+    flex-basis: 100%;
+    white-space: normal;
+  }
+}
+
+@media (max-width: 350px) {
+  .file-row:has(> .copy-image) > .file-row-meta {
+    flex-basis: 100%;
+  }
+}

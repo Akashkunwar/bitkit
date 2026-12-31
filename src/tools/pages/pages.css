@@ -1,0 +1,796 @@
+.pgs-modes {
+  margin-bottom: 1rem;
+}
+
+/* The words can take two lines, so the tick box stays beside the first. */
+.pgs-byfile {
+  align-items: center;
+  margin: 0;
+}
+
+/* On a wide screen the settings stand beside the files and the pages. On a phone they come between the two. */
+.pgs-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(19rem, 24rem);
+  grid-template-rows: auto 1fr;
+  gap: var(--space-4);
+  align-items: start;
+  margin-top: var(--space-4);
+}
+
+.pgs-layout > .panel {
+  margin: 0;
+}
+
+.pgs-files,
+.pgs-pages,
+.pgs-after {
+  grid-column: 1;
+  min-width: 0;
+}
+
+.pgs-side {
+  position: sticky;
+  top: calc(var(--header-h) + 1rem);
+  display: grid;
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  max-height: calc(100dvh - var(--header-h) - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pgs-side > :is(.hint, .field, .banner),
+.pgs-side .field {
+  margin: 0;
+}
+
+.pgs-side > .status-line:empty {
+  display: none;
+}
+
+@media (max-width: 1100px) {
+  .pgs-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+
+  .pgs-side {
+    position: static;
+    grid-column: 1;
+    grid-row: auto;
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* --- Files to merge --- */
+
+.pgs-files .pgs-list {
+  margin-bottom: 0;
+}
+
+.pgs-files > .hint {
+  margin: var(--space-2) 0 0;
+}
+
+.pgs-item.pgs-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+}
+
+.pgs-row .pgs-name {
+  flex: 1 1 8rem;
+  min-width: 0;
+}
+
+.pgs-row .pgs-range {
+  flex: 0 1 9rem;
+  min-width: 6rem;
+}
+
+.pgs-row .pgs-range .text-input {
+  min-height: 2.25rem;
+}
+
+.pgs-row .pgs-actions {
+  margin-left: auto;
+}
+
+.pgs-range {
+  margin: 0;
+}
+
+.pgs-range :is(.hint, .status-bad) {
+  margin: 0.35rem 0 0;
+}
+
+/* --- Settings --- */
+
+.pgs-turns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.pgs-turns .btn {
+  flex: 1 1 auto;
+}
+
+.pgs-unit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.pgs-side .pgs-crop {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.pgs-names .field-label {
+  margin: 0;
+}
+
+.pgs-names ul,
+.pgs-made-list {
+  margin: 0.35rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.86rem;
+}
+
+.pgs-names li {
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.6;
+}
+
+.pgs-made {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.pgs-made-list {
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.pgs-made-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.25rem 0.6rem;
+}
+
+.pgs-made-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.pgs-link {
+  min-width: 0;
+  min-height: 2rem;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* --- Pages --- */
+
+.pgs-group + .pgs-group {
+  margin-top: var(--space-5);
+}
+
+.pgs-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: var(--space-2);
+}
+
+.pgs-group-head h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+}
+
+.pgs-group-head h2 > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pgs-group-head small {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.pgs-group > .pgs-range {
+  margin-bottom: var(--space-3);
+}
+
+.pgs-range .field-label {
+  margin: 0;
+}
+
+.pgs-tickbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: var(--space-2) 0;
+}
+
+.pgs-tickbar .hint {
+  margin: 0 auto 0 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.pgt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pgt {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 9rem;
+}
+
+.pgt-face {
+  position: relative;
+  display: grid;
+  width: 100%;
+  aspect-ratio: 1;
+  place-items: center;
+  padding: 0.6rem;
+  border: 0;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  background: var(--bg-sunken);
+  color: inherit;
+  font: inherit;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+button.pgt-face {
+  cursor: pointer;
+}
+
+/* A finger holds the button. If it held the picture, the drag would end when the picture is swapped. */
+.pgt-face > * {
+  pointer-events: none;
+}
+
+.pgt-face:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+
+.pgt-paper {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 5px -1px rgba(0, 0, 0, 0.3);
+}
+
+/* Turned as a whole, so its sides swap places with those of the box around it. */
+.pgt-paper img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  pointer-events: none;
+}
+
+.pgt-blank {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  /* On white paper in every theme. */
+  color: #555;
+  font-size: 1.1rem;
+}
+
+.pgt[data-ticked='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.pgt-grid[data-dim] .pgt[data-ticked='false'] .pgt-paper {
+  opacity: 0.5;
+}
+
+.pgt[data-crossed] {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
+.pgt[data-crossed] .pgt-paper {
+  opacity: 0.35;
+}
+
+.pgt-tick {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--bg-elev);
+  color: var(--accent-ink);
+}
+
+.pgt[data-ticked='true'] .pgt-tick,
+.pgt-tick.pgt-cut {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.pgt[data-crossed] .pgt-tick {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--bg-elev);
+}
+
+.pgt[data-part='odd'] .pgt-face {
+  background: var(--accent-soft);
+}
+
+.pgt[data-part='none'] {
+  opacity: 0.45;
+}
+
+.pgt[data-start] {
+  border-left: 3px solid var(--accent);
+}
+
+.pgt-frame {
+  position: absolute;
+  outline: 1.5px solid var(--accent);
+  box-shadow: 0 0 0 100vmax rgba(20, 20, 20, 0.45);
+}
+
+.pgt-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.15rem 0.15rem 0.15rem 0.5rem;
+}
+
+.pgt-no {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.pgt-no b {
+  min-width: 1.15rem;
+  padding: 0 0.25rem;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 0.7rem;
+  line-height: 1.15rem;
+  text-align: center;
+}
+
+.pgt-do {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pgt-do:hover {
+  background: var(--bg-mute);
+  color: var(--ink);
+}
+
+/* Where a carried page would go. */
+.pgt[data-dragged] {
+  opacity: 0.35;
+}
+
+.pgt[data-landing],
+.pgt-grid[data-landing-end] > .pgt:last-child {
+  content-visibility: visible;
+}
+
+.pgt[data-landing]::before,
+.pgt-grid[data-landing-end] > .pgt:last-child::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -0.5rem;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: '';
+}
+
+.pgt-grid[data-landing-end] > .pgt:last-child::after {
+  right: -0.5rem;
+  left: auto;
+}
+
+.pgt-ghost {
+  position: fixed;
+  z-index: 200;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 7rem;
+  height: 7rem;
+  pointer-events: none;
+}
+
+.pgs-move {
+  display: grid;
+  gap: var(--space-3);
+}
+
+/* --- Frame to crop with --- */
+
+.pgc {
+  --pgc-high: min(36rem, 68vh);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.pgc-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  font-size: 0.9rem;
+}
+
+.pgc-nav > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Room for handles that lie on the edge of the paper. */
+.pgc-stage {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 1.1rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+}
+
+.pgc-paper {
+  position: relative;
+  background: #fff;
+  box-shadow: 0 1px 8px -2px rgba(0, 0, 0, 0.35);
+}
+
+.pgc-paper canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pgc-frame {
+  position: absolute;
+  outline: 2px solid var(--accent);
+}
+
+/* Only over the paper, and not over the room around it. */
+.pgc-paper {
+  clip-path: inset(-1.1rem);
+}
+
+.pgc-frame:not([data-whole]) {
+  box-shadow: 0 0 0 100vmax rgba(20, 20, 20, 0.45);
+}
+
+.pgc-inside {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: move;
+  touch-action: none;
+}
+
+/* The whole page cannot be moved, so a swipe over it scrolls. */
+.pgc-frame[data-whole] .pgc-inside {
+  cursor: default;
+  touch-action: pan-y;
+}
+
+.pgc-side,
+.pgc-corner {
+  position: absolute;
+  touch-action: none;
+}
+
+.pgc-side::after,
+.pgc-corner::after {
+  position: absolute;
+  border: 2px solid var(--bg-elev);
+  border-radius: 6px;
+  background: var(--accent);
+  content: '';
+}
+
+.pgc-side:focus-visible,
+.pgc-inside:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+
+.pgc-top,
+.pgc-bottom {
+  right: 0;
+  left: 0;
+  height: 24px;
+  cursor: ns-resize;
+}
+
+.pgc-left,
+.pgc-right {
+  top: 0;
+  bottom: 0;
+  width: 24px;
+  cursor: ew-resize;
+}
+
+.pgc-top {
+  top: -12px;
+}
+
+.pgc-bottom {
+  bottom: -12px;
+}
+
+.pgc-left {
+  left: -12px;
+}
+
+.pgc-right {
+  right: -12px;
+}
+
+.pgc-top::after,
+.pgc-bottom::after {
+  top: 7px;
+  left: calc(50% - 16px);
+  width: 32px;
+  height: 10px;
+}
+
+.pgc-left::after,
+.pgc-right::after {
+  top: calc(50% - 16px);
+  left: 7px;
+  width: 10px;
+  height: 32px;
+}
+
+.pgc-corner {
+  width: 32px;
+  height: 32px;
+}
+
+.pgc-corner::after {
+  inset: 8px;
+}
+
+.pgc-tl {
+  top: -16px;
+  left: -16px;
+  cursor: nwse-resize;
+}
+
+.pgc-tr {
+  top: -16px;
+  right: -16px;
+  cursor: nesw-resize;
+}
+
+.pgc-bl {
+  bottom: -16px;
+  left: -16px;
+  cursor: nesw-resize;
+}
+
+.pgc-br {
+  right: -16px;
+  bottom: -16px;
+  cursor: nwse-resize;
+}
+
+@media (max-width: 380px) {
+  .pgs-tickbar .hint {
+    flex: 1 1 100%;
+  }
+}
+
+@media (max-height: 480px) {
+  .pgc {
+    --pgc-high: 52vh;
+  }
+}
+
+@media (max-width: 560px) {
+  .pgt-grid {
+    grid-template-columns: repeat(auto-fill, minmax(6.1rem, 1fr));
+    gap: 0.5rem;
+  }
+
+  .pgt-foot {
+    flex-wrap: wrap;
+    padding: 0.2rem 0 0;
+  }
+
+  .pgt-no {
+    flex: 1 1 100%;
+    padding-inline: 0.5rem;
+  }
+
+  .pgs-row .pgs-name {
+    flex-basis: calc(100% - 9rem);
+  }
+
+  .pgs-row .pgs-range {
+    flex: 1 1 6rem;
+  }
+
+  .pgs-side .pgs-crop {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+}
+
+@media (pointer: coarse) {
+  .pgs-item .icon-btn-sm,
+  .pgs-group-head .icon-btn-sm,
+  .pgs-tickbar .btn-sm {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pgs-row .pgs-range .text-input {
+    min-height: 44px;
+  }
+
+  .pgt-do {
+    flex: 1 1 44px;
+    height: 44px;
+  }
+
+  .pgs-link {
+    min-height: 44px;
+  }
+
+  .pgc-corner {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pgc-corner::after {
+    inset: 13px;
+  }
+
+  .pgc-tl {
+    top: -22px;
+    left: -22px;
+  }
+
+  .pgc-tr {
+    top: -22px;
+    right: -22px;
+  }
+
+  .pgc-bl {
+    bottom: -22px;
+    left: -22px;
+  }
+
+  .pgc-br {
+    right: -22px;
+    bottom: -22px;
+  }
+
+  .pgc-top,
+  .pgc-bottom {
+    height: 44px;
+  }
+
+  .pgc-left,
+  .pgc-right {
+    width: 44px;
+  }
+
+  .pgc-top {
+    top: -22px;
+  }
+
+  .pgc-bottom {
+    bottom: -22px;
+  }
+
+  .pgc-left {
+    left: -22px;
+  }
+
+  .pgc-right {
+    right: -22px;
+  }
+
+  .pgc-top::after,
+  .pgc-bottom::after {
+    top: 17px;
+  }
+
+  .pgc-left::after,
+  .pgc-right::after {
+    left: 17px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pgt-paper img {
+    transition: transform 160ms ease-out;
+  }
+}

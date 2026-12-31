@@ -17,7 +17,11 @@ export type Encoded = {
 }
 
 export class BarcodeError extends Error {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    /** The same in Hindi. */
+    readonly hi: string,
+  ) {
     super(message)
     this.name = 'BarcodeError'
   }
@@ -154,11 +158,14 @@ function digitRun(value: string, i: number): number {
  * more digits (two digits per symbol) and subset B for everything else.
  */
 export function code128Values(value: string): number[] {
-  if (!value) throw new BarcodeError('Enter some text to encode.')
+  if (!value) throw new BarcodeError('Enter some text to encode.', 'बारकोड के लिए कुछ लिखें।')
   for (const ch of value) {
     const code = ch.charCodeAt(0)
     if (code < 32 || code > 126)
-      throw new BarcodeError(`Code 128 cannot encode “${ch}”. Use plain ASCII letters, digits, and symbols.`)
+      throw new BarcodeError(
+        `Code 128 cannot encode “${ch}”. Use English letters, digits and common signs.`,
+        `Code 128 में “${ch}” नहीं आ सकता। अंग्रेज़ी अक्षर, अंक और आम चिह्न लिखें।`,
+      )
   }
   const values: number[] = []
   let i = 0
@@ -256,16 +263,22 @@ export function gs1CheckDigit(digits: string): number {
 /** Accepts the data digits alone (check digit computed) or with a check digit (verified). */
 function withCheckDigit(input: string, dataLength: number, name: string): string {
   const digits = input.replace(/[\s-]/g, '')
-  if (!/^\d+$/.test(digits)) throw new BarcodeError(`${name} takes digits only.`)
+  if (!/^\d+$/.test(digits)) throw new BarcodeError(`${name} takes digits only.`, `${name} में सिर्फ़ अंक आते हैं।`)
   if (digits.length === dataLength) return digits + gs1CheckDigit(digits)
   if (digits.length === dataLength + 1) {
     const expected = gs1CheckDigit(digits.slice(0, dataLength))
     if (Number(digits[dataLength]) !== expected) {
-      throw new BarcodeError(`The check digit should be ${expected}, not ${digits[dataLength]}.`)
+      throw new BarcodeError(
+        `The check digit should be ${expected}, not ${digits[dataLength]}.`,
+        `जाँच अंक ${expected} होना चाहिए, ${digits[dataLength]} नहीं।`,
+      )
     }
     return digits
   }
-  throw new BarcodeError(`${name} needs ${dataLength} digits (or ${dataLength + 1} with the check digit).`)
+  throw new BarcodeError(
+    `${name} needs ${dataLength} digits, or ${dataLength + 1} with the check digit.`,
+    `${name} में ${dataLength} अंक चाहिए, या जाँच अंक मिलाकर ${dataLength + 1}।`,
+  )
 }
 
 /** Converts a bit string ("1011…") into alternating run widths starting with a bar. */
@@ -273,7 +286,8 @@ export function bitsToWidths(bits: string): number[] {
   const widths: number[] = []
   let current = bits[0]
   let run = 0
-  if (current !== '1') throw new BarcodeError('A symbol must start with a bar.')
+  if (current !== '1')
+    throw new BarcodeError('A symbol must start with a bar.', 'बारकोड काली पट्टी से शुरू होना चाहिए।')
   for (const bit of bits) {
     if (bit === current) run += 1
     else {
@@ -371,10 +385,13 @@ export const CODE39_TABLE = CODE39
 
 function encodeCode39(input: string): Encoded {
   const value = input.toUpperCase()
-  if (!value) throw new BarcodeError('Enter some text to encode.')
+  if (!value) throw new BarcodeError('Enter some text to encode.', 'बारकोड के लिए कुछ लिखें।')
   for (const ch of value) {
     if (ch === '*' || !(ch in CODE39)) {
-      throw new BarcodeError(`Code 39 cannot encode “${ch}”. Use A–Z, 0–9, space, and - . $ / + %.`)
+      throw new BarcodeError(
+        `Code 39 cannot encode “${ch}”. Use A to Z, 0 to 9, space and - . $ / + %.`,
+        `Code 39 में “${ch}” नहीं आ सकता। A से Z, 0 से 9, ख़ाली जगह और - . $ / + % लिखें।`,
+      )
     }
   }
   const widths: number[] = []
@@ -390,17 +407,49 @@ function encodeCode39(input: string): Encoded {
 
 // ---------- Dispatch ----------
 
-export const SYMBOLOGIES: { id: Symbology; label: string; hint: string; example: string }[] = [
+export const SYMBOLOGIES: { id: Symbology; label: string; hint: { en: string; hi: string }; example: string }[] = [
   {
     id: 'code128',
     label: 'Code 128',
-    hint: 'Any text — shipping labels, inventory, IDs.',
+    hint: {
+      en: 'Any English text: parcels, stock, ID cards.',
+      hi: 'कोई भी अंग्रेज़ी टेक्स्ट: पार्सल, स्टॉक, पहचान पत्र।',
+    },
     example: 'BITKIT-2026-0042',
   },
-  { id: 'ean13', label: 'EAN-13', hint: 'Retail products worldwide. 12 digits + check.', example: '400638133393' },
-  { id: 'upca', label: 'UPC-A', hint: 'Retail products in North America. 11 digits + check.', example: '03600029145' },
-  { id: 'ean8', label: 'EAN-8', hint: 'Small retail packages. 7 digits + check.', example: '9638507' },
-  { id: 'code39', label: 'Code 39', hint: 'Uppercase letters and digits; older scanners.', example: 'PART-1234' },
+  {
+    id: 'ean13',
+    label: 'EAN-13',
+    hint: {
+      en: 'Shop products worldwide. 12 digits and a check digit.',
+      hi: 'दुनिया भर की दुकानों का सामान। 12 अंक और एक जाँच अंक।',
+    },
+    example: '400638133393',
+  },
+  {
+    id: 'upca',
+    label: 'UPC-A',
+    hint: {
+      en: 'Shop products in North America. 11 digits and a check digit.',
+      hi: 'उत्तरी अमेरिका की दुकानों का सामान। 11 अंक और एक जाँच अंक।',
+    },
+    example: '03600029145',
+  },
+  {
+    id: 'ean8',
+    label: 'EAN-8',
+    hint: { en: 'Small packets. 7 digits and a check digit.', hi: 'छोटे पैकेट। 7 अंक और एक जाँच अंक।' },
+    example: '9638507',
+  },
+  {
+    id: 'code39',
+    label: 'Code 39',
+    hint: {
+      en: 'Capital letters and digits, for older scanners.',
+      hi: 'बड़े अंग्रेज़ी अक्षर और अंक, पुराने स्कैनर के लिए।',
+    },
+    example: 'PART-1234',
+  },
 ]
 
 export function encodeBarcode(symbology: Symbology, value: string): Encoded {
@@ -441,16 +490,20 @@ export function barcodeSvg(encoded: Encoded, options: RenderOptions): string {
   const modules = encoded.widths.reduce((a, b) => a + b, 0)
   const width = (modules + quietZone * 2) * m
   const textSize = Math.max(10, Math.round(m * 9))
-  const total = height + (showText ? textSize + 6 : 0)
+  // A little blank space above the bars and below the label, so the printed
+  // value never sits flush against the edge of the image.
+  const pad = Math.max(4, Math.round(m * 4))
+  const gap = Math.max(3, Math.round(textSize * 0.35))
+  const total = pad + height + (showText ? gap + textSize : 0) + pad
   let x = quietZone * m
   const rects: string[] = []
   encoded.widths.forEach((w, i) => {
-    if (i % 2 === 0) rects.push(`<rect x="${x}" y="0" width="${w * m}" height="${height}"/>`)
+    if (i % 2 === 0) rects.push(`<rect x="${x}" y="${pad}" width="${w * m}" height="${height}"/>`)
     x += w * m
   })
   const escaped = encoded.text.replace(/&/g, '&amp;').replace(/</g, '&lt;')
   const label = showText
-    ? `<text x="${width / 2}" y="${height + textSize + 2}" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="${textSize}" letter-spacing="${m}" fill="${foreground}">${escaped}</text>`
+    ? `<text x="${width / 2}" y="${pad + height + gap + Math.round(textSize * 0.8)}" text-anchor="middle" font-family="ui-monospace, Menlo, Consolas, monospace" font-size="${textSize}" letter-spacing="${m}" fill="${foreground}">${escaped}</text>`
     : ''
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${total}" viewBox="0 0 ${width} ${total}" shape-rendering="crispEdges">` +

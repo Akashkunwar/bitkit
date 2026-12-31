@@ -1,0 +1,71 @@
+.calc-status {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.calc-tools {
+  display: flex;
+  gap: 0.25rem;
+  margin-inline-start: auto;
+}
+
+.calc-tool {
+  display: inline-grid;
+  place-items: center;
+  min-height: 1.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.calc-tool:hover {
+  background: var(--bg-mute);
+  color: var(--ink);
+}
+
+.calc-tool[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+/* All 2,568 digits of 1000! scroll here, and the keys stay in view. */
+.calc-value {
+  max-height: 9rem;
+  overflow-y: auto;
+}
+
+.calc-more {
+  justify-self: end;
+}
+
+@media (pointer: coarse) {
+  .calc-tool {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.calc-display .calc-value {
+  /* Long answers break after a comma. */
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+
+/* On a phone the number keys are a scroll below the display, which then waits at the top. */
+@media (max-width: 759px) and (min-height: 600px) {
+  main .calc-display {
+    position: sticky;
+    top: calc(var(--header-h) + 0.5rem);
+    z-index: 2;
+    box-shadow: 0 0 0 0.5rem var(--bg-elev);
+  }
+
+  main .calc-value {
+    max-height: 3.4rem;
+  }
+}

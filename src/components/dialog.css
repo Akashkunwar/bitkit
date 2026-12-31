@@ -1,0 +1,59 @@
+/* The dialog element is the backdrop; the panel inside it is what people see. */
+.app-dialog {
+  position: fixed;
+  top: var(--vv-top, 0px);
+  left: 0;
+  width: 100vw;
+  max-width: none;
+  height: var(--vv-h, 100dvh);
+  max-height: none;
+  margin: 0;
+  padding: max(0.75rem, env(safe-area-inset-top, 0px)) max(0.75rem, env(safe-area-inset-right, 0px))
+    max(0.75rem, env(safe-area-inset-bottom, 0px)) max(0.75rem, env(safe-area-inset-left, 0px));
+  border: 0;
+  background: color-mix(in srgb, #05060a 48%, transparent);
+  color: var(--ink);
+  overscroll-behavior: contain;
+}
+
+.app-dialog[open] {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  place-items: center;
+}
+
+.app-dialog::backdrop {
+  background: transparent;
+}
+
+.app-dialog-panel {
+  width: min(30rem, 100%);
+  overflow-y: auto;
+}
+
+.app-dialog-panel p {
+  margin: 0;
+}
+
+.app-dialog-panel .field {
+  margin: 0;
+}
+
+/* Two or three choices, side by side when they fit. */
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (max-width: 480px) {
+  .dialog-actions > * {
+    flex: 1 1 auto;
+  }
+}
+
+@media (pointer: coarse) {
+  html:has(.app-dialog[open]) {
+    overflow: hidden;
+  }
+}

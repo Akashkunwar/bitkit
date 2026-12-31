@@ -1,16 +1,27 @@
 import { useRef, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
+import { jobForPath } from '../../lib/jobPages'
 import { useHandoff } from '../../lib/useHandoff'
-import { pdfjs } from '../../lib/pdfjsRuntime'
-import { destroyPdfJs, openPdfJs } from '../../lib/pdfJs'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useWarmEngine } from '../../lib/useWarmEngine'
+import { destroyPdfJs, openPdf, warmPdfJs } from '../../lib/pdfJs'
 import type { DocInfo, Permission, PermissionSet } from '../../lib/pdfLock'
+import { useI18n } from '../../lib/i18n'
 
-type Mode = 'protect' | 'change' | 'remove' | 'restrict'
+const MODES = ['protect', 'change', 'remove', 'restrict'] as const
+type Mode = (typeof MODES)[number]
+
+/** These two put a lock on, so they need a file without one. */
+const forPlainFile = (mode: Mode) => mode === 'protect' || mode === 'restrict'
+
 type State = 'plain' | 'locked' | 'restricted'
 
 type Source = { file: File; bytes: Uint8Array; state: State }
@@ -51,9 +62,9 @@ const loadLock = () => import('../../lib/pdfLock')
 
 /** Document info read with pdf.js, which always decrypts it correctly. */
 async function readInfo(bytes: Uint8Array, password: string): Promise<DocInfo | undefined> {
-  let doc: Awaited<ReturnType<typeof openPdfJs>> | null = null
+  let doc: Awaited<ReturnType<typeof openPdf>> | null = null
   try {
-    doc = await openPdfJs(pdfjs, bytes, password || undefined)
+    doc = await openPdf(bytes, password || undefined)
     const meta = await doc.getMetadata()
     const info = (meta.info ?? {}) as Record<string, unknown>
     const pick = (key: string) => (typeof info[key] === 'string' && info[key] ? (info[key] as string) : undefined)
@@ -73,8 +84,12 @@ async function readInfo(bytes: Uint8Array, password: string): Promise<DocInfo | 
 }
 
 export default function PdfLockTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [source, setSource] = useState<Source | null>(null)
-  const [mode, setMode] = useState<Mode>('protect')
+  const [mode, setMode] = useQueryMode<Mode>(MODES, 'protect')
+  // /protect-pdf and /unlock-pdf stay on their own job and say when the file does not fit it.
+  const oneJob = Boolean(jobForPath(useLocation().pathname))
   const [current, setCurrent] = useState('')
   const [userPw, setUserPw] = useState('')
   const [userPw2, setUserPw2] = useState('')
@@ -106,7 +121,7 @@ export default function PdfLockTool() {
       const state: State = !encrypted ? 'plain' : (await lock.isRestrictOnly(bytes)) ? 'restricted' : 'locked'
       if (runId.current !== token) return
       setSource({ file: pdf, bytes, state })
-      setMode(state === 'plain' ? 'protect' : 'remove')
+      if (!oneJob && (state === 'plain') !== forPlainFile(mode)) setMode(state === 'plain' ? 'protect' : 'remove')
     } catch (err) {
       if (runId.current !== token) return
       setSource(null)
@@ -114,11 +129,13 @@ export default function PdfLockTool() {
     }
   }
 
+  useWarmEngine(warmPdfJs)
+
   useHandoff((payload) => {
     if (payload.files?.length) void take(payload.files)
   })
 
-  const needsPlain = mode === 'protect' || mode === 'restrict'
+  const needsPlain = forPlainFile(mode)
   const wrongState = source
     ? needsPlain
       ? source.state !== 'plain'
@@ -193,8 +210,14 @@ export default function PdfLockTool() {
         setOutput(new File([blob], saved, { type: 'application/pdf' }))
         setDone(
           mode === 'remove'
-            ? `Saved ${saved} (${formatBytes(blob.size)}) with no encryption.`
-            : `Saved ${saved} (${formatBytes(blob.size)}), encrypted with AES-256.`,
+            ? L(
+                `Saved ${saved} (${formatBytes(blob.size)}). It opens without a password now.`,
+                `${saved} सहेजी गई (${formatBytes(blob.size)})। अब यह बिना पासवर्ड खुलती है।`,
+              )
+            : L(
+                `Saved ${saved} (${formatBytes(blob.size)}), locked with AES-256.`,
+                `${saved} सहेजी गई (${formatBytes(blob.size)}), AES-256 से लॉक।`,
+              ),
         )
       }
     } catch (err) {
@@ -273,7 +296,7 @@ export default function PdfLockTool() {
       <DropZone
         accept="application/pdf,.pdf"
         label="Drop a PDF."
-        hint="The file and its passwords stay in this tab."
+        hint="Set a password, change it, or take it off."
         onFiles={(files) => void take(files)}
       />
 
@@ -290,21 +313,23 @@ export default function PdfLockTool() {
             <p className="muted">No PDF loaded.</p>
           )}
 
-          <Segmented
-            label="Action"
-            value={mode}
-            onChange={(next) => {
-              setMode(next)
-              setError(null)
-              setDone(null)
-            }}
-            options={[
-              { value: 'protect', label: 'Protect' },
-              { value: 'change', label: 'Change password' },
-              { value: 'remove', label: 'Remove password' },
-              { value: 'restrict', label: 'Restrict only' },
-            ]}
-          />
+          <div className="doc-seg">
+            <Segmented
+              label="Action"
+              value={mode}
+              onChange={(next) => {
+                setMode(next)
+                setError(null)
+                setDone(null)
+              }}
+              options={[
+                { value: 'protect', label: 'Protect' },
+                { value: 'change', label: 'Change password' },
+                { value: 'remove', label: 'Remove password' },
+                { value: 'restrict', label: 'Restrict only' },
+              ]}
+            />
+          </div>
 
           {mode === 'change' || mode === 'remove'
             ? pwField(
@@ -351,12 +376,8 @@ export default function PdfLockTool() {
             </button>
           </div>
           {wrongState ? <p className="hint">{wrongState}</p> : null}
-          {error ? (
-            <p className="status-bad" role="alert">
-              {error}
-            </p>
-          ) : null}
-          {done ? <p className="status-ok">{done}</p> : null}
+          {error ? <ErrorText>{error}</ErrorText> : null}
+          <StatusText busy={busy && L('Working on the PDF…', 'PDF पर काम चल रहा है…')}>{done}</StatusText>
           {output ? <SendTo from="pdflock" files={[output]} /> : null}
         </section>
 

@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
 import { Download, FlipHorizontal2, FlipVertical2, RefreshCcw, RotateCcw, RotateCw, Trash2, X } from 'lucide-react'
+import { FolderBatch } from '../../components/FolderBatch'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { triggerDownload } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
 import { useHandoff } from '../../lib/useHandoff'
 import { usePasteFiles } from '../../lib/usePasteFiles'
-import { useToolSettings } from '../../lib/prefs'
+import { oneOf, useToolSettings, type SettingRules } from '../../lib/prefs'
 import { zipStore } from '../../lib/zip'
 import { decodeImage } from '../../lib/image/compress'
 import { useImageList, type ImageItem } from '../../lib/image/useImageList'
@@ -22,6 +25,10 @@ import {
   transformImage,
   type OutputFormat,
 } from '../../lib/image/transform'
+import { useI18n } from '../../lib/i18n'
+import { useUnsavedWork } from '../../lib/unsaved'
+import { useRemoval } from '../../lib/useRemoval'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
 type Target = 'one' | 'all'
 type Format = 'original' | OutputFormat
@@ -33,9 +40,16 @@ const DEFAULTS = {
   angleMode: 'expand' as 'expand' | 'crop',
 }
 
-function resolveFormat(item: ImageItem, format: Format): OutputFormat {
+const RULES: SettingRules<typeof DEFAULTS> = {
+  target: oneOf<Target>({ one: 1, all: 1 }),
+  format: oneOf<Format>({ original: 1, png: 1, jpeg: 1, webp: 1, avif: 1, bmp: 1 }),
+  quality: { min: 0.1, max: 1 },
+  angleMode: ['expand', 'crop'],
+}
+
+function resolveFormat(file: File, format: Format): OutputFormat {
   if (format !== 'original') return format
-  return formatForMime(item.file.type) ?? 'png'
+  return formatForMime(file.type) ?? 'png'
 }
 
 /** Live, full-resolution-sourced preview of the active image with its transform. */
@@ -95,20 +109,21 @@ function Preview({ item, angle, angleMode }: { item: ImageItem; angle: number; a
       <div className="preview-frame rotate-stage">
         <canvas ref={canvasRef} aria-label={`Preview of ${item.name}`} role="img" />
       </div>
-      {decodeMessage ? (
-        <p className="status-bad" role="alert">
-          {decodeMessage}
-        </p>
-      ) : null}
+      {decodeMessage ? <ErrorText>{decodeMessage}</ErrorText> : null}
     </>
   )
 }
 
 export default function RotateTool() {
+  const takeOut = useRemoval()
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const { items, add, remove, clear, rotate, rotateAll, update, flipAll } = useImageList()
-  const { settings, update: setSettings } = useToolSettings('rotate-flip', DEFAULTS)
+  const { settings, update: setSettings } = useToolSettings('rotate-flip', DEFAULTS, RULES)
   const [activeId, setActiveId] = useState<string | null>(null)
   const [angles, setAngles] = useState<Record<string, number>>({})
+  const turned = items.some((item) => item.rotation || item.flipX || item.flipY)
+  useUnsavedWork(turned ? items : Object.values(angles).some(Boolean) ? angles : null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outputs, setOutputs] = useState<File[]>([])
@@ -159,10 +174,31 @@ export default function RotateTool() {
   }
 
   const resetAll = () => {
+    takeOut(
+      angles,
+      setAngles,
+      {},
+      {
+        label: L('Turns taken back', 'घुमाव हटाए गए'),
+        restore: () => {
+          for (const { id, rotation, flipX, flipY } of items) update(id, { rotation, flipX, flipY })
+        },
+      },
+    )
     for (const item of items) update(item.id, { rotation: 0, flipX: false, flipY: false })
-    setAngles({})
     setOutputs([])
   }
+
+  const render = (item: ImageItem, format: OutputFormat) =>
+    transformImage(item.file, {
+      rotation: item.rotation,
+      flipX: item.flipX,
+      flipY: item.flipY,
+      angle: angles[item.id] ?? 0,
+      angleMode: settings.angleMode,
+      format,
+      quality: settings.quality,
+    })
 
   const exportImages = async (targets: ImageItem[]) => {
     const list = targets.filter((item) => !item.error)
@@ -172,16 +208,8 @@ export default function RotateTool() {
     try {
       const files: File[] = []
       for (const item of list) {
-        const format = resolveFormat(item, settings.format)
-        const blob = await transformImage(item.file, {
-          rotation: item.rotation,
-          flipX: item.flipX,
-          flipY: item.flipY,
-          angle: angles[item.id] ?? 0,
-          angleMode: settings.angleMode,
-          format,
-          quality: settings.quality,
-        })
+        const format = resolveFormat(item.file, settings.format)
+        const blob = await render(item, format)
         files.push(new File([blob], renameFor(item.name, format, '-edited'), { type: blob.type }))
       }
       setOutputs(files)
@@ -220,7 +248,7 @@ export default function RotateTool() {
           multiple
           accept="image/*"
           label="Drop images to rotate or flip"
-          hint="One photo or a whole folder's worth. Everything stays on this device."
+          hint="One photo, or many at once. For a whole folder, add one first to choose the turn."
           buttonLabel="Choose images"
           onFiles={addFiles}
         />
@@ -243,7 +271,7 @@ export default function RotateTool() {
                   <RefreshCcw size={15} aria-hidden="true" />
                   Reset
                 </button>
-                <button type="button" className="btn btn-sm btn-danger" onClick={clear}>
+                <button type="button" className="btn btn-sm btn-danger" onClick={() => clear()}>
                   <Trash2 size={15} aria-hidden="true" />
                   Clear
                 </button>
@@ -306,7 +334,7 @@ export default function RotateTool() {
 
             <div className="field">
               <span>Rotate</span>
-              <div className="grid-3">
+              <div className="grid-3 rotate-btns">
                 <button type="button" className="btn" onClick={() => turn(-90)}>
                   <RotateCcw size={16} aria-hidden="true" />
                   Left
@@ -323,7 +351,7 @@ export default function RotateTool() {
 
             <div className="field">
               <span>Flip</span>
-              <div className="grid-2">
+              <div className="grid-2 rotate-btns">
                 <button type="button" className="btn" aria-pressed={active.flipX} onClick={() => flip('x')}>
                   <FlipHorizontal2 size={16} aria-hidden="true" />
                   Mirror
@@ -373,7 +401,7 @@ export default function RotateTool() {
             />
             {settings.format === 'jpeg' ||
             settings.format === 'webp' ||
-            (settings.format === 'original' && FORMATS[resolveFormat(active, 'original')].lossy) ? (
+            (settings.format === 'original' && FORMATS[resolveFormat(active.file, 'original')].lossy) ? (
               <label className="field">
                 <span>Quality · {Math.round(settings.quality * 100)}%</span>
                 <input
@@ -404,21 +432,43 @@ export default function RotateTool() {
                   disabled={busy}
                   onClick={() => void exportImages([active])}
                 >
-                  Download only this image
+                  Download only this image{' '}
                 </button>
               ) : null}
+              <CopyImageButton
+                className="btn btn-block"
+                disabled={busy}
+                image={active.error ? null : () => render(active, 'png')}
+              />
             </div>
-            {error ? (
-              <p className="status-bad" role="alert">
-                {error}
-              </p>
-            ) : null}
-            {outputs.length ? (
-              <p className="hint">
-                Saved {outputs.length} {outputs.length === 1 ? 'image' : 'images'} ·{' '}
-                {formatBytes(outputs.reduce((sum, f) => sum + f.size, 0))}. Metadata such as GPS is not copied.
-              </p>
-            ) : null}
+            {error ? <ErrorText>{error}</ErrorText> : null}
+            <StatusText busy={busy && L('Saving…', 'सहेजा जा रहा है…')}>
+              {outputs.length
+                ? L(
+                    `Made ${outputs.length} ${outputs.length === 1 ? 'picture' : 'pictures'}, ${formatBytes(outputs.reduce((sum, f) => sum + f.size, 0))}. Location and other hidden details are not copied.`,
+                    `${outputs.length} तस्वीरें तैयार हैं, ${formatBytes(outputs.reduce((sum, f) => sum + f.size, 0))}। जगह जैसी छिपी जानकारी कॉपी नहीं होती।`,
+                  )
+                : null}
+            </StatusText>
+            <FolderBatch
+              extensions={['jpg', 'jpeg', 'png', 'webp', 'avif']}
+              outputFolder="turned"
+              label={L('Turn a whole folder like this one', 'पूरा फ़ोल्डर ऐसे ही घुमाएँ')}
+              process={async (file) => {
+                const format = resolveFormat(file, settings.format)
+                const { rotation, flipX, flipY } = active
+                const blob = await transformImage(file, {
+                  rotation,
+                  flipX,
+                  flipY,
+                  angle,
+                  angleMode: settings.angleMode,
+                  format,
+                  quality: settings.quality,
+                })
+                return { name: renameFor(file.name, format, '-edited'), blob }
+              }}
+            />
             <SendTo from="rotate-flip" files={outputs} />
           </aside>
         </div>

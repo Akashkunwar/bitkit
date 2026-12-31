@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
+import { ErrorText } from '../../components/ErrorText'
 import { downloadNamed } from '../../lib/download'
 import { useCopied } from '../../lib/useCopied'
 import { parseHex } from '../../lib/contrast'
@@ -25,8 +26,14 @@ import {
   type PatternOptions,
   type PlaceholderOptions,
 } from '../../lib/textures'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { isColour } from '../../lib/prefs'
+import { useRemembered } from '../../lib/useRemembered'
+import { within } from '../../lib/shareLink'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
-type Tab = 'placeholder' | 'noise' | 'pattern' | 'wallpaper'
+const TABS = ['placeholder', 'noise', 'pattern', 'wallpaper'] as const
+type Tab = (typeof TABS)[number]
 type RasterType = 'png' | 'jpeg' | 'webp' | 'svg'
 
 function canvasBlob(canvas: HTMLCanvasElement, type = 'image/png', quality = 0.92): Promise<Blob> {
@@ -120,6 +127,16 @@ function PlaceholderPane() {
   const [fontSize, setFontSize] = useState(64)
   const [type, setType] = useState<RasterType>('png')
   const [error, setError] = useState<string | null>(null)
+  useRemembered('placeholder', {
+    width: [width, setWidth, within(1, 8192)],
+    height: [height, setHeight, within(1, 8192)],
+    background: [background, setBackground, isColour],
+    foreground: [foreground, setForeground, isColour],
+    label: [label, setLabel],
+    autoSize: [autoSize, setAutoSize],
+    fontSize: [fontSize, setFontSize, within(0, 400)],
+    type: [type, setType, ['png', 'jpeg', 'webp', 'svg']],
+  })
 
   const options: PlaceholderOptions = {
     width,
@@ -131,6 +148,12 @@ function PlaceholderPane() {
   }
   const svg = placeholderSvg(options)
 
+  const render = (mime: string) => {
+    const [canvas, ctx] = makeCanvas(width, height)
+    drawPlaceholder(ctx, options)
+    return canvasBlob(canvas, mime)
+  }
+
   const save = async () => {
     try {
       const name = `placeholder-${width}x${height}.${type === 'jpeg' ? 'jpg' : type}`
@@ -138,9 +161,7 @@ function PlaceholderPane() {
         await downloadNamed(new Blob([svg], { type: 'image/svg+xml' }), name)
         return
       }
-      const [canvas, ctx] = makeCanvas(width, height)
-      drawPlaceholder(ctx, options)
-      await downloadNamed(await canvasBlob(canvas, `image/${type}`), name)
+      await downloadNamed(await render(`image/${type}`), name)
       setError(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the image.')
@@ -168,8 +189,9 @@ function PlaceholderPane() {
           <button type="button" className="btn btn-primary" onClick={() => void save()}>
             Save {type.toUpperCase()}
           </button>
+          <CopyImageButton image={() => render('image/png')} />
         </div>
-        {error ? <p className="status-bad">{error}</p> : null}
+        {error ? <ErrorText>{error}</ErrorText> : null}
       </section>
       <aside className="panel stack">
         <label className="field">
@@ -194,7 +216,7 @@ function PlaceholderPane() {
           </select>
         </label>
         <SizeFields width={width} height={height} onWidth={setWidth} onHeight={setHeight} />
-        <div className="row">
+        <div className="grid-2 ph-colours">
           <label className="field">
             <span>Background</span>
             <input type="color" value={background} onChange={(e) => setBackground(e.target.value)} />
@@ -235,6 +257,17 @@ function NoisePane() {
   const [transparent, setTransparent] = useState(true)
   const [base, setBase] = useState('#e8e4da')
   const [seed, setSeed] = useState(1)
+  useRemembered('placeholder:noise', {
+    size: [size, setSize, within(16, 2048)],
+    color: [color, setColor],
+    intensity: [intensity, setIntensity, within(0, 1)],
+    opacity: [opacity, setOpacity, within(0, 1)],
+    scale: [scale, setScale, within(1, 32)],
+    seamless: [seamless, setSeamless],
+    transparent: [transparent, setTransparent],
+    base: [base, setBase, isColour],
+    seed: [seed, setSeed],
+  })
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   const options: NoiseOptions = useMemo(
@@ -272,12 +305,13 @@ function NoisePane() {
     ctx.fillRect(0, 0, canvas.width, canvas.height)
   }, [tile])
 
-  const save = async () => {
-    const data = noisePixels(options)
+  const render = () => {
     const [canvas, ctx] = makeCanvas(size, size)
-    ctx.putImageData(new ImageData(new Uint8ClampedArray(data), size, size), 0, 0)
-    await downloadNamed(await canvasBlob(canvas), `noise-${size}.png`)
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(noisePixels(options)), size, size), 0, 0)
+    return canvasBlob(canvas)
   }
+
+  const save = async () => downloadNamed(await render(), `noise-${size}.png`)
 
   return (
     <div className="split">
@@ -289,6 +323,7 @@ function NoisePane() {
           <button type="button" className="btn btn-primary" onClick={() => void save()}>
             Save PNG tile
           </button>
+          <CopyImageButton image={render} />
           <button type="button" className="btn" onClick={() => setSeed((s) => s + 1)}>
             New grain
           </button>
@@ -303,7 +338,7 @@ function NoisePane() {
           onChange={(v) => setColor(v === 'color')}
           options={[
             { value: 'mono', label: 'Mono' },
-            { value: 'color', label: 'Color' },
+            { value: 'color', label: 'Colour' },
           ]}
         />
         <NumberSlider label="Intensity" value={intensity} min={0} max={1} step={0.01} onChange={setIntensity} />
@@ -319,7 +354,7 @@ function NoisePane() {
         </label>
         {!transparent ? (
           <label className="field">
-            <span>Base color</span>
+            <span>Base colour</span>
             <input type="color" value={base} onChange={(e) => setBase(e.target.value)} />
           </label>
         ) : null}
@@ -336,6 +371,15 @@ function PatternPane() {
   const [transparent, setTransparent] = useState(false)
   const [thickness, setThickness] = useState(3)
   const [fill, setFill] = useState(1024)
+  useRemembered('placeholder:pattern', {
+    kind: [kind, setKind, PATTERN_KINDS.map((item) => item.value)],
+    size: [size, setSize, within(4, 400)],
+    foreground: [foreground, setForeground, isColour],
+    background: [background, setBackground, isColour],
+    transparent: [transparent, setTransparent],
+    thickness: [thickness, setThickness, within(0, 200)],
+    fill: [fill, setFill, within(16, 8192)],
+  })
   const { copied, copy } = useCopied()
 
   const options: PatternOptions = {
@@ -353,9 +397,10 @@ function PatternPane() {
     await downloadNamed(blob, `pattern-${kind}-tile@2x.png`)
   }
 
+  const renderFill = () => svgToPng(patternFillSvg(options, fill, fill), fill, fill)
+
   const saveFill = async () => {
-    const blob = await svgToPng(patternFillSvg(options, fill, fill), fill, fill)
-    await downloadNamed(blob, `pattern-${kind}-${fill}.png`)
+    await downloadNamed(await renderFill(), `pattern-${kind}-${fill}.png`)
   }
 
   return (
@@ -383,8 +428,9 @@ function PatternPane() {
             Tile PNG
           </button>
           <button type="button" className="btn" onClick={() => void saveFill()}>
-            {fill} px PNG
+            {fill} px PNG{' '}
           </button>
+          <CopyImageButton image={renderFill} />
           <button
             type="button"
             className="btn"
@@ -421,7 +467,7 @@ function PatternPane() {
           suffix="px"
           onChange={setThickness}
         />
-        <div className="row">
+        <div className="grid-2 ph-colours">
           <label className="field">
             <span>Foreground</span>
             <input type="color" value={foreground} onChange={(e) => setForeground(e.target.value)} />
@@ -523,6 +569,17 @@ function WallpaperPane() {
   const [angle, setAngle] = useState(135)
   const [grain, setGrain] = useState(0.12)
   const [seed, setSeed] = useState(4)
+  useRemembered('placeholder:wallpaper', {
+    preset: [preset, setPreset, within(-1, WALLPAPER_PRESETS.length - 1)],
+    width: [width, setWidth, within(1, 8192)],
+    height: [height, setHeight, within(1, 8192)],
+    style: [style, setStyle, ['linear', 'mesh']],
+    colors: [colors, setColors, (list) => list.length > 0 && list.length <= 8 && list.every(isColour)],
+    base: [base, setBase, isColour],
+    angle: [angle, setAngle, within(0, 360)],
+    grain: [grain, setGrain, within(0, 1)],
+    seed: [seed, setSeed],
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -576,13 +633,14 @@ function WallpaperPane() {
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void save()}>
             {busy ? 'Rendering…' : `Save ${width} × ${height} PNG`}
           </button>
+          <CopyImageButton image={async () => canvasBlob(await renderWallpaper(state, width, height, grain, 1))} />
           {style === 'mesh' ? (
             <button type="button" className="btn" onClick={() => setSeed((s) => s + 1)}>
               Shuffle
             </button>
           ) : null}
         </div>
-        {error ? <p className="status-bad">{error}</p> : null}
+        {error ? <ErrorText>{error}</ErrorText> : null}
         <p className="hint">The preview is scaled down. The saved PNG is full size.</p>
       </section>
       <aside className="panel stack">
@@ -622,7 +680,7 @@ function WallpaperPane() {
         <div className="row">
           {colors.map((color, i) => (
             <label key={i} className="field">
-              <span>Color {i + 1}</span>
+              <span>Colour {i + 1}</span>
               <input
                 type="color"
                 value={color}
@@ -647,7 +705,7 @@ function WallpaperPane() {
 }
 
 export default function PlaceholderTool() {
-  const [tab, setTab] = useState<Tab>('placeholder')
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'placeholder')
   return (
     <ToolLayout
       title="Placeholders & textures"

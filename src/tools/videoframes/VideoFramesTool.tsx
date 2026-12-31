@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Download, FileArchive } from 'lucide-react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
+import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
+import { fileKind, filesFromBlobs } from '../../lib/handoff'
 import { useHandoff } from '../../lib/useHandoff'
 import { zipStore } from '../../lib/zip'
 import {
@@ -18,9 +22,13 @@ import {
   stepTime,
   videoTypeLabel,
 } from '../../lib/videoFrames'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useI18n } from '../../lib/i18n'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
 type Loaded = { file: File; url: string; duration: number; width: number; height: number; base: string }
-type Tab = 'grab' | 'grid'
+const TABS = ['grab', 'grid'] as const
+type Tab = (typeof TABS)[number]
 type Which = 'current' | 'every' | 'even'
 type Format = 'png' | 'jpeg'
 type Shot = { time: number; blob: Blob; url: string; name: string }
@@ -65,9 +73,11 @@ function release(video: HTMLVideoElement | null): void {
 }
 
 export default function VideoFramesTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [fps, setFps] = useState<Fps | null>(null)
-  const [tab, setTab] = useState<Tab>('grab')
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'grab')
   const [which, setWhich] = useState<Which>('current')
   const [every, setEvery] = useState(5)
   const [count, setCount] = useState(10)
@@ -145,7 +155,7 @@ export default function VideoFramesTool() {
   }
 
   useHandoff((payload) => {
-    const video = payload.files?.find((f) => f.type.startsWith('video/'))
+    const video = payload.files?.find((f) => fileKind(f) === 'video')
     if (video) take(video)
   })
 
@@ -217,6 +227,11 @@ export default function VideoFramesTool() {
       setBusy(null)
     }
   }
+
+  const sendable = useMemo(
+    () => filesFromBlobs(tab === 'grab' ? shots : tab === 'grid' && sheet ? [sheet] : []),
+    [tab, shots, sheet],
+  )
 
   const saveZip = async () => {
     if (!loaded || !shots.length) return
@@ -351,15 +366,11 @@ export default function VideoFramesTool() {
       <DropZone
         accept="video/*"
         label={loaded ? 'Drop another video.' : 'Drop a video.'}
-        hint="MP4, WebM or MOV the browser can play. The video stays in this tab."
+        hint="MP4, WebM or MOV that your browser can play."
         compact={Boolean(loaded)}
         onFiles={(files) => (files[0] ? take(files[0]) : undefined)}
       />
-      {error ? (
-        <p className="status-bad" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
 
       {loaded ? (
         <div className="split" style={{ marginTop: '1rem' }}>
@@ -417,6 +428,17 @@ export default function VideoFramesTool() {
               </div>
             ) : null}
 
+            <StatusText busy={busy ? `${busy}…` : null}>
+              {tab === 'grab' && shots.length
+                ? L(
+                    `${shots.length} ${shots.length === 1 ? 'picture' : 'pictures'} ready to save.`,
+                    `${shots.length} तस्वीरें सहेजने के लिए तैयार।`,
+                  )
+                : tab === 'grid' && sheet
+                  ? L('The picture grid is ready to save.', 'तस्वीरों का ग्रिड सहेजने के लिए तैयार है।')
+                  : null}
+            </StatusText>
+
             {tab === 'grab' && shots.length ? (
               <>
                 <h2 className="vfr-title">
@@ -428,6 +450,7 @@ export default function VideoFramesTool() {
                       <img src={shot.url} alt={`Frame at ${formatTimestamp(shot.time)}`} />
                       <div className="vfr-shot-foot">
                         <span>{formatTimestamp(shot.time)}</span>
+                        <CopyImageButton className="icon-btn" name={L('the frame', 'फ़्रेम')} image={shot.blob} />
                         <button
                           type="button"
                           className="icon-btn"
@@ -559,7 +582,7 @@ export default function VideoFramesTool() {
               </>
             ) : (
               <>
-                <div className="grid-2">
+                <div className="grid-2 grid-fields">
                   <label className="field">
                     <span>Frames</span>
                     <input
@@ -675,9 +698,13 @@ export default function VideoFramesTool() {
                 onClick={() => void downloadNamed(shots[0].blob, shots[0].name)}
               >
                 <Download size={16} aria-hidden="true" />
-                Download image
+                Download image{' '}
               </button>
             ) : null}
+            <CopyImageButton
+              className="btn btn-block"
+              image={tab === 'grab' && shots.length === 1 && !busy ? shots[0].blob : null}
+            />
             {tab === 'grab' && shots.length > 1 && !busy ? (
               <button type="button" className="btn btn-block" onClick={() => void saveZip()}>
                 <FileArchive size={16} aria-hidden="true" />
@@ -691,9 +718,11 @@ export default function VideoFramesTool() {
                 onClick={() => void downloadNamed(sheet.blob, sheet.name)}
               >
                 <Download size={16} aria-hidden="true" />
-                Download grid
+                Download grid{' '}
               </button>
             ) : null}
+            <CopyImageButton className="btn btn-block" image={tab === 'grid' && sheet && !busy ? sheet.blob : null} />
+            {!busy && sendable.length ? <SendTo from="videoframes" files={sendable} /> : null}
             <p className="hint">
               Each still comes from seeking the video, so it lands on the nearest frame the browser decodes.
             </p>

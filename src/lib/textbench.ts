@@ -1,11 +1,43 @@
+import { stripAccents } from './glyphs'
+
 export type CaseMode =
   'lower' | 'upper' | 'title' | 'sentence' | 'camel' | 'pascal' | 'snake' | 'kebab' | 'slug' | 'squeeze'
 
-const WORD = /[A-Za-z0-9]+/g
+/** A word with its marks and apostrophes: "don’t", "l’été" and "नमस्ते" are one each. */
+const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*(?:['’][\p{L}\p{M}\p{N}]+)*/gu
 
+const capital = (word: string) => word.replace(/^./u, (letter) => letter.toUpperCase())
+
+/** O’Neil and D’Souza have a second capital. */
+const titleWord = (word: string) =>
+  capital(word.toLowerCase()).replace(
+    /^([OD]['’])(\p{L}{3,})/u,
+    (_, start: string, rest: string) => start + capital(rest),
+  )
+
+/** Letters that no accent can be taken off. */
+const SPELLED: Record<string, string> = { ß: 'ss', æ: 'ae', œ: 'oe', ø: 'o', ł: 'l', đ: 'd', ı: 'i' }
+
+/** The words of a name for code or a web address, in small letters and without accents. */
 export function wordsOf(input: string): string[] {
-  return input.match(WORD) ?? []
+  return (
+    stripAccents(input)
+      .replace(/(\p{L})['’](?=\p{L})/gu, '$1')
+      // helloWorld is two words, and so is XMLFile. URLs is one.
+      .replace(/([\p{Ll}\p{N}])(?=\p{Lu})/gu, '$1 ')
+      .replace(/(\p{Lu})(?=\p{Lu}(?!s(?!\p{Ll}))\p{Ll})/gu, '$1 ')
+      .toLowerCase()
+      .replace(/[ßæœøłđı]/g, (letter) => SPELLED[letter])
+      .match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  )
 }
+
+/** Each line is a name of its own, so a list of names stays a list. */
+const namesOf = (input: string, join: (words: string[]) => string) =>
+  input
+    .split(/\r?\n/)
+    .map((line) => join(wordsOf(line)))
+    .join('\n')
 
 export function applyCase(input: string, mode: CaseMode): string {
   switch (mode) {
@@ -14,56 +46,32 @@ export function applyCase(input: string, mode: CaseMode): string {
     case 'upper':
       return input.toUpperCase()
     case 'title':
-      return input.replace(WORD, (w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      return input.replace(WORD, titleWord)
     case 'sentence':
-      return input.toLowerCase().replace(/(^\s*[a-z])|([.!?]\s+[a-z])/g, (m) => m.toUpperCase())
-    case 'camel': {
-      const w = wordsOf(input).map((p) => p.toLowerCase())
-      return w.map((p, i) => (i === 0 ? p : p.charAt(0).toUpperCase() + p.slice(1))).join('')
-    }
+      return (
+        input
+          .toLowerCase()
+          // After a full stop, but not the one in "i.e.", and at the start of the text and of each paragraph, past an opening quote or bracket.
+          .replace(/(?:^|(?<!\p{L}\.\p{L})[.!?…।]["'”’)\]]*\s|\n\s*\n)[\s"'“‘([¿¡]*\p{Ll}/gu, (start) =>
+            start.toUpperCase(),
+          )
+          .replace(/(^|[\s"'“‘(])i(?=['’\s,!?;:)]|\.(?!\p{L})|$)/gu, '$1I')
+      )
+    case 'camel':
+      return namesOf(input, ([first = '', ...rest]) => first + rest.map(capital).join(''))
     case 'pascal':
-      return wordsOf(input)
-        .map((p) => p.charAt(0).toUpperCase() + p.slice(1).toLowerCase())
-        .join('')
+      return namesOf(input, (words) => words.map(capital).join(''))
     case 'snake':
-      return wordsOf(input)
-        .map((p) => p.toLowerCase())
-        .join('_')
+      return namesOf(input, (words) => words.join('_'))
     case 'kebab':
-      return wordsOf(input)
-        .map((p) => p.toLowerCase())
-        .join('-')
     case 'slug':
-      return wordsOf(input)
-        .map((p) => p.toLowerCase())
-        .join('-')
+      return namesOf(input, (words) => words.join('-'))
     case 'squeeze':
       return input
-        .replace(/[ \t]+/g, ' ')
+        .replace(/[^\S\n]+/g, ' ')
+        .replace(/ ?\n ?/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim()
-  }
-}
-
-export type TextStats = {
-  chars: number
-  charsNoSpace: number
-  words: number
-  sentences: number
-  lines: number
-  bytes: number
-}
-
-export function textStats(input: string): TextStats {
-  const words = input.trim() ? input.trim().split(/\s+/).length : 0
-  const sentences = input.trim() ? (input.match(/[.!?]+/g) ?? []).length || 1 : 0
-  return {
-    chars: input.length,
-    charsNoSpace: input.replace(/\s/g, '').length,
-    words,
-    sentences,
-    lines: input ? input.split(/\n/).length : 0,
-    bytes: new TextEncoder().encode(input).length,
   }
 }
 
@@ -179,39 +187,29 @@ const LOREM = [
   'consequat',
 ]
 
+/** Paragraphs of filler text. The first one opens with the words people know; another seed gives other words after them. */
 export function loremParagraphs(count: number, seed = 1): string {
-  const n = Math.min(12, Math.max(1, count))
-  const out: string[] = []
-  let s = seed
-  for (let p = 0; p < n; p += 1) {
-    const words: string[] = []
-    const len = 18 + ((s * 7) % 20)
-    for (let i = 0; i < len; i += 1) {
-      s = (s * 1103515245 + 12345) & 0x7fffffff
-      words.push(LOREM[s % LOREM.length])
-    }
-    words[0] = words[0].charAt(0).toUpperCase() + words[0].slice(1)
-    out.push(`${words.join(' ')}.`)
+  let state = Math.imul(seed, 0x9e3779b1)
+  const upTo = (below: number) => {
+    state = (state + 0x6d2b79f5) | 0
+    let mixed = Math.imul(state ^ (state >>> 15), 1 | state)
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), 61 | mixed)
+    return ((mixed ^ (mixed >>> 14)) >>> 0) % below
   }
-  return out.join('\n\n')
-}
-
-const FIRST = ['Asha', 'Rohan', 'Maya', 'Kabir', 'Nina', 'Arjun', 'Leila', 'Omar', 'Priya', 'Sam']
-const LAST = ['Shah', 'Iyer', 'Khan', 'Patel', 'Das', 'Chen', 'Okoye', 'Silva', 'Berg', 'Cole']
-
-export function dummyPeople(count: number, seed = 3): { name: string; email: string; phone: string }[] {
-  const n = Math.min(25, Math.max(1, count))
-  const out = []
-  let s = seed
-  for (let i = 0; i < n; i += 1) {
-    s = (s * 1664525 + 1013904223) >>> 0
-    const first = FIRST[s % FIRST.length]
-    const last = LAST[(s >>> 8) % LAST.length]
-    out.push({
-      name: `${first} ${last}`,
-      email: `${first}.${last}${s % 90}@example.com`.toLowerCase(),
-      phone: `+91 98${String(s % 100000000).padStart(8, '0')}`,
-    })
+  let last = ''
+  const word = () => {
+    let next = last
+    while (next === last) next = LOREM[upTo(LOREM.length)]
+    return (last = next)
   }
-  return out
+  const sentence = () => {
+    const words = Array.from({ length: 6 + upTo(9) }, word)
+    if (words.length > 9) words[3 + upTo(3)] += ','
+    return `${capital(words.join(' '))}.`
+  }
+  return Array.from({ length: Math.min(12, Math.max(1, count)) }, (_, at) => {
+    const sentences = Array.from({ length: 3 + upTo(4) }, sentence)
+    if (!at) sentences[0] = 'Lorem ipsum dolor sit amet, consectetur adipiscing elit.'
+    return sentences.join(' ')
+  }).join('\n\n')
 }

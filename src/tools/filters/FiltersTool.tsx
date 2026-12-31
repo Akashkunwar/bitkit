@@ -1,10 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { ArrowDown, ArrowUp, Download, Plus, Trash2, X } from 'lucide-react'
+import { FolderBatch } from '../../components/FolderBatch'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
+import { JobProgress } from '../../components/JobProgress'
 import { triggerDownload } from '../../lib/download'
 import { formatBytes, mimeToExt } from '../../lib/format'
 import { useHandoff } from '../../lib/useHandoff'
@@ -28,16 +32,19 @@ import {
   filterDef,
   filteredName,
   type FilterKind,
-  type FilterParams,
   type FilterStep,
-  type ParamSpec,
-  type ParamValue,
 } from '../../lib/photoFilters'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useI18n } from '../../lib/i18n'
+import { useRemoval } from '../../lib/useRemoval'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { FilterSettings } from './FilterSettings'
 
 const PREVIEW_MAX = 1200
 const GROUPS = ['Color', 'Tone', 'Effect'] as const
 
-type Mode = 'single' | 'stack'
+const MODE_IDS = ['single', 'stack'] as const
+type Mode = (typeof MODE_IDS)[number]
 type Format = 'png' | 'jpeg' | 'webp'
 type Preview = { pixels: Pixels; scale: number; capped: boolean; fullWidth: number; fullHeight: number }
 
@@ -76,84 +83,14 @@ function FilterPicker({
   )
 }
 
-function ParamControl({
-  spec,
-  value,
-  onChange,
-}: {
-  spec: ParamSpec
-  value: ParamValue | undefined
-  onChange: (value: ParamValue) => void
-}) {
-  if (spec.type === 'range') {
-    return (
-      <NumberSlider
-        label={spec.label}
-        value={typeof value === 'number' ? value : spec.default}
-        min={spec.min}
-        max={spec.max}
-        step={spec.step ?? 1}
-        suffix={spec.suffix}
-        onChange={(next) => onChange(Math.max(spec.min, Math.min(spec.max, next)))}
-      />
-    )
-  }
-  if (spec.type === 'color') {
-    return (
-      <label className="field">
-        <span>{spec.label}</span>
-        <input
-          type="color"
-          value={typeof value === 'string' ? value : spec.default}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      </label>
-    )
-  }
-  return (
-    <label className="row flt-toggle">
-      <input type="checkbox" checked={value === true} onChange={(e) => onChange(e.target.checked)} />
-      {spec.label}
-    </label>
-  )
-}
-
-function StepParams({ step, onParams }: { step: FilterStep; onParams: (params: FilterParams) => void }) {
-  const def = filterDef(step.kind)
-  if (!def.params.length) return <p className="hint">This filter has no settings.</p>
-  const colors = def.params.filter((p) => p.type === 'color')
-  const rest = def.params.filter((p) => p.type !== 'color')
-  return (
-    <div className="flt-params">
-      {colors.length ? (
-        <div className="row flt-colors">
-          {colors.map((spec) => (
-            <ParamControl
-              key={spec.key}
-              spec={spec}
-              value={step.params[spec.key]}
-              onChange={(v) => onParams({ ...step.params, [spec.key]: v })}
-            />
-          ))}
-        </div>
-      ) : null}
-      {rest.map((spec) => (
-        <ParamControl
-          key={spec.key}
-          spec={spec}
-          value={step.params[spec.key]}
-          onChange={(v) => onParams({ ...step.params, [spec.key]: v })}
-        />
-      ))}
-    </div>
-  )
-}
-
 export default function FiltersTool() {
+  const takeOut = useRemoval()
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [files, setFiles] = useState<File[]>([])
   const [current, setCurrent] = useState(0)
   const [preview, setPreview] = useState<Preview | null>(null)
-  const [mode, setMode] = useState<Mode>('single')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'single')
   const [single, setSingle] = useState<FilterStep>(() => makeStep('duotone'))
   const [stack, setStack] = useState<FilterStep[]>(() => [makeStep('saturation'), makeStep('vignette')])
   const [addKind, setAddKind] = useState<FilterKind>('grain')
@@ -267,11 +204,11 @@ export default function FiltersTool() {
     })
   }
 
-  const renderFull = async (source: File, label: string): Promise<Blob> => {
+  const renderFull = async (source: File, label?: string): Promise<Blob> => {
     const decoded = await decodeToCanvas(source)
     await nextFrame()
     const result = await applyStack(canvasPixels(decoded.canvas), steps, 1, async (done, total) => {
-      setBusy(`${label} · filter ${done} of ${total}`)
+      if (label) setBusy(`${label} · filter ${done} of ${total}`)
       await nextFrame()
     })
     return encodeCanvas(pixelsToCanvas(result), MIME[format], quality / 100)
@@ -324,7 +261,12 @@ export default function FiltersTool() {
   }
 
   const removeFile = (index: number) => {
-    setFiles((list) => list.filter((_, i) => i !== index))
+    takeOut(
+      files,
+      setFiles,
+      files.filter((_, i) => i !== index),
+      { name: files[index].name, restore: () => setCurrent(current) },
+    )
     setCurrent((c) => (index < c ? c - 1 : index === c ? 0 : c))
   }
 
@@ -335,7 +277,7 @@ export default function FiltersTool() {
           multiple
           accept="image/*"
           label="Drop one or more photos, or paste."
-          hint="Filters run in this tab. Add several photos to apply the same look to all of them."
+          hint="Add several photos to apply the same look to all of them. For a whole folder, add one first to choose the look."
           buttonLabel="Choose photos"
           onFiles={addFiles}
         />
@@ -412,7 +354,7 @@ export default function FiltersTool() {
                 type="button"
                 className="btn btn-sm btn-danger"
                 onClick={() => {
-                  setFiles([])
+                  takeOut(files, setFiles, [], { restore: () => setCurrent(current) })
                   setCurrent(0)
                   setOutput(null)
                 }}
@@ -437,7 +379,7 @@ export default function FiltersTool() {
             {mode === 'single' ? (
               <>
                 <FilterPicker label="Filter" value={single.kind} onChange={(kind) => setSingle(makeStep(kind))} />
-                <StepParams step={single} onParams={(params) => updateStep(single.id, { params })} />
+                <FilterSettings step={single} onParams={(params) => updateStep(single.id, { params })} />
               </>
             ) : (
               <>
@@ -478,13 +420,20 @@ export default function FiltersTool() {
                             type="button"
                             className="icon-btn icon-btn-sm"
                             aria-label={`Remove ${def.label}`}
-                            onClick={() => setStack((list) => list.filter((s) => s.id !== step.id))}
+                            onClick={() =>
+                              takeOut(
+                                stack,
+                                setStack,
+                                stack.filter((s) => s.id !== step.id),
+                                { name: def.label },
+                              )
+                            }
                           >
                             <X size={14} aria-hidden="true" />
                           </button>
                         </div>
                         {open ? (
-                          <StepParams step={step} onParams={(params) => updateStep(step.id, { params })} />
+                          <FilterSettings step={step} onParams={(params) => updateStep(step.id, { params })} />
                         ) : null}
                       </li>
                     )
@@ -532,8 +481,13 @@ export default function FiltersTool() {
                 onClick={() => void exportCurrent()}
               >
                 <Download size={16} aria-hidden="true" />
-                Download this photo
+                Download this photo{' '}
               </button>
+              <CopyImageButton
+                className="btn btn-block"
+                disabled={!!busy}
+                image={file ? () => renderFull(file) : null}
+              />
               {files.length > 1 ? (
                 <button
                   type="button"
@@ -544,27 +498,26 @@ export default function FiltersTool() {
                   Download all {files.length} as ZIP
                 </button>
               ) : null}
-              {busy ? (
-                <div className="flt-progress" role="status">
-                  <span>{busy}</span>
-                  {files.length > 1 ? (
-                    <div className="progress">
-                      <span style={{ width: `${Math.round(progress * 100)}%` }} />
-                    </div>
-                  ) : null}
-                </div>
-              ) : null}
-              {error ? (
-                <p className="status-bad" role="alert">
-                  {error}
-                </p>
-              ) : null}
-              {output ? (
-                <p className="hint">
-                  {output.name} · {formatBytes(output.size)}
-                </p>
-              ) : null}
-              <SendTo from="filters" files={output ? [output] : file ? [file] : []} />
+              {busy ? <JobProgress label={busy} value={files.length > 1 ? progress : undefined} /> : null}
+              {error ? <ErrorText>{error}</ErrorText> : null}
+              <StatusText>
+                {output && !busy
+                  ? L(
+                      `Made ${output.name}, ${formatBytes(output.size)}.`,
+                      `${output.name} तैयार है, ${formatBytes(output.size)}।`,
+                    )
+                  : null}
+              </StatusText>
+              <FolderBatch
+                extensions={['jpg', 'jpeg', 'png', 'webp', 'avif']}
+                outputFolder="filtered"
+                label={L('Do a whole folder like this', 'पूरे फ़ोल्डर पर यही लगाएँ')}
+                process={async (file) => {
+                  const blob = await renderFull(file)
+                  return { name: filteredName(file.name, mimeToExt(blob.type)), blob }
+                }}
+              />
+              <SendTo from="filters" share={!!output} files={output ? [output] : file ? [file] : []} />
             </div>
           </aside>
         </div>

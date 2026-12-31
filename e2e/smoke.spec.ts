@@ -1,6 +1,5 @@
 import { test, expect, type Page, type ConsoleMessage } from '@playwright/test'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { toolPaths } from '../scripts/tool-paths.mjs'
 
 /**
  * Every route, opened for real.
@@ -11,8 +10,7 @@ import { resolve } from 'node:path'
  * registered, with no test to remember to write.
  */
 
-const registry = readFileSync(resolve(process.cwd(), 'src/registry.ts'), 'utf8')
-const ROUTES = [...registry.matchAll(/^\s{4}path: '([^']+)',$/gm)].map((m) => m[1])
+const ROUTES = toolPaths()
 
 /** Noise that is expected and not a defect. */
 const IGNORED = [/favicon/i, /ServiceWorker/i, /Download the React DevTools/i, /\[vite\]/i]
@@ -66,6 +64,17 @@ for (const route of ROUTES) {
     expect(errors, `${route} logged console errors`).toEqual([])
   })
 }
+
+test('old game addresses still open the renamed pages', async ({ page }) => {
+  for (const [from, to] of [
+    ['/pong', '/paddle'],
+    ['/breakout', '/bricks'],
+    ['/asteroids', '/rocks'],
+  ]) {
+    await page.goto(from)
+    await expect(page).toHaveURL(new RegExp(`${to}$`))
+  }
+})
 
 test('keyboard chord navigates', async ({ page }) => {
   await page.goto('/')
@@ -129,7 +138,7 @@ test('a tool crash is contained by the boundary', async ({ page }) => {
 test('backup exports a readable file', async ({ page }) => {
   await page.goto('/settings')
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: /export everything/i }).click()
+  await page.getByRole('button', { name: 'Download backup' }).click()
   const file = await download
   expect(file.suggestedFilename()).toMatch(/^bitkit-backup-\d{8}\.json$/)
 })
@@ -150,7 +159,7 @@ test('undo restores a deleted table column', async ({ page }) => {
 
 test('switching language translates the shell', async ({ page }) => {
   await page.goto('/')
-  await page.getByLabel('Language').selectOption('hi')
+  await page.locator('.topbar').getByLabel('Language').selectOption('hi')
   await expect(page.locator('.rail-link').first()).toContainText('होम')
   await expect(page.locator('html')).toHaveAttribute('lang', 'hi')
 })

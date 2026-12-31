@@ -1,0 +1,76 @@
+/* The one place that says it, so a tool's own description can explain the tool. */
+.crumbs .tool-private {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-inline-start: auto;
+  color: var(--ok);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+/* On a phone the words show where there is room beside the crumbs. Where there is not, they
+   wrap below the edge of the box and only the mark is left; screen readers get them either way. */
+@media (max-width: 560px) {
+  .crumbs:has(.tool-private) {
+    flex-wrap: nowrap;
+  }
+
+  .crumbs:has(.tool-private) > * {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  .crumbs > .tool-private {
+    flex: 1 1 0;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 0 0.3rem;
+    min-width: 44px;
+    height: 44px;
+    margin: -10px -0.3rem;
+    padding: 0 0.3rem;
+    overflow: hidden;
+  }
+
+  .tool-private svg {
+    height: 44px;
+  }
+
+  .tool-private span {
+    line-height: 44px;
+  }
+}
+
+.share-arrival:empty {
+  display: none;
+}
+
+.share-arrival .banner {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.share-arrival .banner > span {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Tables, editors and pages of a PDF have a use for a very wide window; a form does not. */
+.main:has(> .tool-layout[data-wide]) {
+  max-width: min(100%, 150rem);
+}
+
+@media (min-width: 1700px) {
+  [data-wide] .split {
+    grid-template-columns: minmax(0, 1fr) minmax(24rem, 30rem);
+  }
+
+  /* The side panel holds the result, or the second of two texts: both sides get the same room. */
+  [data-wide] .split:has(> aside :is(textarea, pre, table, .jt-tree)),
+  [data-wide] .split:has(> label + label) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

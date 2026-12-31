@@ -8,6 +8,7 @@
  * rate; the samples then come out untouched.
  */
 
+import { decodeAiff, isAiff } from './aiff'
 import type { AudioData } from './audioDsp'
 import { decodeWav, isWav } from './wav'
 
@@ -142,6 +143,8 @@ export async function decodeAudioBytes(bytes: Uint8Array, fileName = ''): Promis
       // Fall through to the browser decoder for unusual WAV encodings.
     }
   }
+  // Only Safari reads AIFF by itself.
+  if (isAiff(bytes)) return decodeAiff(bytes)
   const rate = sniffSampleRate(bytes) ?? 48000
   const ctx = offlineContext(rate)
   if (!ctx) throw new Error('Audio decoding is not available in this browser.')
@@ -164,7 +167,7 @@ export async function decodeAudioFile(file: File): Promise<DecodedAudio> {
 }
 
 /** Accept string for audio pickers: audio, plus video so its soundtrack can be pulled out. */
-export const AUDIO_ACCEPT = 'audio/*,video/*,.mp3,.m4a,.aac,.ogg,.oga,.opus,.flac,.wav,.webm,.mp4,.mov,.mkv'
+export const AUDIO_ACCEPT = 'audio/*,video/*,.mp3,.m4a,.aac,.ogg,.oga,.opus,.flac,.wav,.aif,.aiff,.webm,.mp4,.mov,.mkv'
 
 export function looksLikeMedia(file: File): boolean {
   return (

@@ -1,0 +1,48 @@
+.case-group {
+  margin-bottom: 0.9rem;
+}
+
+.case-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr));
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.case-choice {
+  min-height: 44px;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.case-choice:hover {
+  border-color: var(--accent);
+}
+
+.case-choice[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+/* What goes in and what comes out are the same size, side by side where there is room. */
+.case-panes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.case-panes textarea {
+  height: 20rem;
+}
+
+@media (max-width: 720px) {
+  .case-panes textarea {
+    height: 12rem;
+  }
+}

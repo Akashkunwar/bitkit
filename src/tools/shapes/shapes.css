@@ -1,0 +1,27 @@
+.shapes-view {
+  display: grid;
+  place-items: center;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.shapes-view img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: min(26rem, 55vh);
+}
+
+.shapes-view img[data-kind='blob'] {
+  width: min(18rem, 100%);
+}
+
+.shapes-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+}

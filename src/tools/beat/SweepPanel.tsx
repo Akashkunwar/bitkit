@@ -1,21 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { NumberSlider } from '../../components/NumberSlider'
+import { useI18n } from '../../lib/i18n'
 import { Segmented } from '../../components/Segmented'
 import { downloadNamed } from '../../lib/download'
 import { renderSweep, sweepFrequencyAt, type SweepOptions, type Wave } from '../../lib/beatTones'
 import { wavBlob } from '../../lib/wav'
 import { hasWebAudio, useToneContext } from './useToneContext'
 
-const WAVES: { value: Wave; label: string }[] = [
-  { value: 'sine', label: 'Sine' },
-  { value: 'square', label: 'Square' },
-  { value: 'sawtooth', label: 'Saw' },
-  { value: 'triangle', label: 'Triangle' },
+const WAVES: { value: Wave; en: string; hi: string }[] = [
+  { value: 'sine', en: 'Sine', hi: 'साइन' },
+  { value: 'square', en: 'Square', hi: 'चौकोर' },
+  { value: 'sawtooth', en: 'Saw', hi: 'आरी' },
+  { value: 'triangle', en: 'Triangle', hi: 'तिकोनी' },
 ]
 
 const RATE = 44100
 
 export function SweepPanel() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [startHz, setStartHz] = useState(20)
   const [endHz, setEndHz] = useState(20000)
   const [duration, setDuration] = useState(10)
@@ -106,10 +109,10 @@ export function SweepPanel() {
 
   return (
     <section className="panel" aria-labelledby="beat-sweep">
-      <h2 id="beat-sweep">Frequency sweep</h2>
-      <div className="grid-2">
+      <h2 id="beat-sweep">{L('Frequency sweep', 'चढ़ता या उतरता सुर')}</h2>
+      <div className="grid-2 grid-fields">
         <NumberSlider
-          label="Start"
+          label={L('Start', 'शुरू')}
           suffix="Hz"
           value={startHz}
           min={20}
@@ -117,11 +120,19 @@ export function SweepPanel() {
           typedMax={24000}
           onChange={setStartHz}
         />
-        <NumberSlider label="End" suffix="Hz" value={endHz} min={20} max={20000} typedMax={24000} onChange={setEndHz} />
+        <NumberSlider
+          label={L('End', 'अंत')}
+          suffix="Hz"
+          value={endHz}
+          min={20}
+          max={20000}
+          typedMax={24000}
+          onChange={setEndHz}
+        />
       </div>
       <NumberSlider
-        label="Duration"
-        suffix="s"
+        label={L('Duration', 'समय')}
+        suffix={L('s', 'से.')}
         value={duration}
         min={1}
         max={60}
@@ -129,33 +140,40 @@ export function SweepPanel() {
         typedMax={300}
         onChange={setDuration}
       />
-      <div className="grid-2">
+      <div className="grid-2 grid-fields">
         <Segmented
-          label="Sweep"
+          label={L('Change', 'बदलाव')}
           value={curve}
           onChange={setCurve}
           options={[
-            { value: 'log', label: 'Log' },
-            { value: 'linear', label: 'Linear' },
+            { value: 'log', label: L('Even to the ear', 'कान को बराबर'), title: 'Log' },
+            { value: 'linear', label: L('Steady in Hz', 'Hz में बराबर'), title: 'Linear' },
           ]}
         />
-        <Segmented label="Waveform" value={wave} onChange={setWave} options={WAVES} />
+        <Segmented
+          label={L('Waveform', 'लहर का रूप')}
+          value={wave}
+          onChange={setWave}
+          options={WAVES.map((item) => ({ value: item.value, label: item[language] }))}
+        />
       </div>
-      <NumberSlider label="Volume" suffix="%" value={volume} min={0} max={100} onChange={setVolume} />
+      <NumberSlider label={L('Volume', 'आवाज़')} suffix="%" value={volume} min={0} max={100} onChange={setVolume} />
       <div className="row">
         <button type="button" className="btn btn-primary" disabled={!hasWebAudio()} onClick={play}>
-          {playing ? 'Stop' : 'Play sweep'}
+          {playing ? L('Stop', 'रोकें') : L('Play sweep', 'सुर चलाएँ')}
         </button>
         <button type="button" className="btn" onClick={() => void download()}>
-          Download WAV
+          {L('Download WAV', 'WAV डाउनलोड करें')}
         </button>
         <span className="hint beat-readout" aria-live="off">
           {now !== null ? `${Math.round(now)} Hz` : ''}
         </span>
       </div>
       <p className="hint">
-        Log sweeps spend equal time on each octave, which is how hearing works. Start quiet: high frequencies and square
-        waves sound louder than they look.
+        {L(
+          'Start quiet: high tones and square waves sound louder than their number suggests.',
+          'धीमी आवाज़ से शुरू करें: ऊँचे सुर और चौकोर लहर ज़्यादा तेज़ सुनाई देते हैं।',
+        )}
       </p>
     </section>
   )

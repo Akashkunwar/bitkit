@@ -2,12 +2,16 @@
 
 .home {
   display: grid;
+  /* Without a limit a long line that was pasted would widen the page on a phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-6);
 }
 
 .hero {
   position: relative;
   display: grid;
+  /* Without a limit the search box's Clear button would widen the column on a small phone. */
+  grid-template-columns: minmax(0, 1fr);
   justify-items: center;
   gap: 1rem;
   padding: clamp(1.25rem, 5vw, 3.25rem) 0 0.5rem;
@@ -31,23 +35,37 @@
 }
 
 .hero h1 {
-  max-width: 50rem;
+  max-width: 62rem;
   margin: 0;
-  font-size: clamp(2rem, 5.2vw, 3.6rem);
+  font-size: clamp(2rem, 4.6vw, 3.3rem);
   font-weight: 720;
   letter-spacing: -0.04em;
-  line-height: 1.08;
+  line-height: 1.24;
+  text-wrap: balance;
+}
+
+/* Devanagari stands taller than Latin letters, with marks above and below. */
+:lang(hi) .hero h1 {
+  line-height: 1.5;
 }
 
 /* The highlighter stroke. A solid background rather than clipped text, so
-   the phrase keeps a real text colour and reads at 14:1 in every theme. */
+   the phrase keeps a real text colour and reads at 14:1 in every theme. It
+   starts a little below the top of the letters' own box: together with the
+   line height that keeps it off the tails of the line above (the y in
+   "Everyday"). pageWait.css has the same rules for the static page. */
 .hero h1 span {
   color: var(--hl-ink);
-  background: var(--hl);
+  background: linear-gradient(transparent 7%, var(--hl) 7% 97%, transparent 97%);
   padding: 0 0.12em;
-  border-radius: 0.08em;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+}
+
+/* Vowel signs rise above the letters' box. Dark ink on a dark page would hide
+   whatever stands outside the highlight. */
+:lang(hi) .hero h1 span {
+  padding-top: 0.2em;
 }
 
 .hero > p {
@@ -125,6 +143,7 @@
 /* Smart drop: drop any file, get the tools that can open it. */
 .smart-drop {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
 }
 
@@ -188,11 +207,12 @@
 
 .suggest-item strong {
   display: block;
+  color: var(--ink);
   font-size: 0.88rem;
   font-weight: 600;
 }
 
-.suggest-item span {
+.suggest-item span:not(.tool-icon) {
   display: block;
   font-size: 0.78rem;
   color: var(--muted);
@@ -218,6 +238,7 @@
   font-size: 0.84rem;
   font-weight: 550;
   color: var(--muted);
+  text-decoration: none;
   transition:
     border-color 140ms,
     color 140ms,
@@ -231,6 +252,7 @@
 .filter-pill:hover {
   border-color: var(--line-strong);
   color: var(--ink);
+  text-decoration: none;
 }
 
 .filter-pill.is-on {
@@ -281,6 +303,44 @@
   font-variant-numeric: tabular-nums;
 }
 
+.home-section h2 a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.home-section h2 a:hover {
+  text-decoration: underline;
+}
+
+.see-all {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 0.4rem;
+  min-height: 2.25rem;
+  color: var(--accent-strong);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.home-more {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.home-more svg {
+  transition: transform 160ms var(--ease);
+}
+
+.home-more svg[data-flip='true'] {
+  transform: rotate(180deg);
+}
+
 .home-foot {
   display: flex;
   align-items: center;
@@ -291,8 +351,156 @@
   font-size: 0.88rem;
 }
 
+.home-foot > svg {
+  flex: none;
+}
+
 .home-foot p {
   margin: 0;
+}
+
+/* ---------- Privacy ---------- */
+
+.privacy-page {
+  display: grid;
+  gap: var(--space-5);
+  width: min(46rem, 100%);
+  margin: 0 auto;
+  padding-top: clamp(0.5rem, 3vw, 2rem);
+}
+
+.privacy-head {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.privacy-head h1 {
+  margin: 0;
+  font-size: clamp(2rem, 4.6vw, 3rem);
+  font-weight: 720;
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+}
+
+.privacy-head .lede {
+  margin: 0;
+  font-size: clamp(0.98rem, 1.6vw, 1.08rem);
+}
+
+.privacy-points {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-sm);
+}
+
+.privacy-points li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 1rem 1.15rem;
+}
+
+.privacy-points li + li {
+  border-top: 1px solid var(--line);
+}
+
+.privacy-points p {
+  margin: 0;
+  padding-top: 0.3rem;
+  font-size: 0.93rem;
+}
+
+.privacy-point-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 10px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+}
+
+.privacy-foot {
+  margin: 0;
+}
+
+/* ---------- Not found ---------- */
+
+.not-found {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  width: min(46rem, 100%);
+  margin: 0 auto;
+  padding-top: clamp(0.5rem, 4vw, 3rem);
+}
+
+.not-found-code {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--hl-ink);
+  background: var(--hl);
+  border-radius: 4px;
+  padding: 0.15rem 0.45rem;
+}
+
+.not-found h1 {
+  margin: 0;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  font-weight: 720;
+  letter-spacing: -0.035em;
+}
+
+.not-found .lede {
+  margin: 0;
+  max-width: 36rem;
+}
+
+.not-found-path {
+  margin: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.not-found-actions {
+  margin-top: 0.4rem;
+}
+
+.not-found-list {
+  width: 100%;
+  margin-top: var(--space-4);
+}
+
+.not-found-list .suggest-item {
+  color: inherit;
+  text-decoration: none;
+}
+
+@media (pointer: coarse) {
+  .filter-pill,
+  .see-all,
+  .home-section .chip,
+  .home-more .btn,
+  .suggest-head .btn {
+    min-height: 44px;
+  }
+
+  .home-section h2 a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+    margin-block: -10px;
+  }
 }
 
 @media (max-width: 560px) {
@@ -307,5 +515,45 @@
 
   .hero-stats {
     justify-content: flex-start;
+  }
+
+  /* Thirteen categories would wrap to five rows; one swipeable row reads
+     better and keeps the cards close to the top. */
+  .filter-row {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: calc(-1 * clamp(1rem, 3.2vw, 2.75rem));
+    padding: 0.15rem clamp(1rem, 3.2vw, 2.75rem);
+    scroll-padding-inline: clamp(1rem, 3.2vw, 2.75rem);
+    scrollbar-width: none;
+  }
+
+  .filter-row::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-pill {
+    flex: none;
+  }
+
+  .home-section-head {
+    align-items: flex-start;
+  }
+}
+
+/* Landscape phones: the hero shrinks so the search and the tools start
+   within the first screen. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .hero {
+    gap: 0.6rem;
+    padding-top: 0;
+  }
+
+  .hero h1 {
+    font-size: clamp(1.6rem, 4.2vw, 2.2rem);
+  }
+
+  .hero-badge {
+    display: none;
   }
 }

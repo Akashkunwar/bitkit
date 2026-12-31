@@ -16,7 +16,6 @@ import {
 } from '../lib/codes'
 import { isoWeek, isLeapYear, addCalendar, parseDate, dayOfYear, spanBetween } from '../lib/dateMath'
 import { channelsFromHex, hexFromCmyk } from '../lib/ink'
-import { apaCitation } from '../lib/cite'
 import { listDifference } from '../lib/lists'
 import {
   combinations,
@@ -114,16 +113,5 @@ describe('number, date, color, and text desks', () => {
     expect(stripAccents('Café')).toBe('Cafe')
     expect(pigLatin('Hello')).toBe('Ellohay')
     expect(listDifference('a\nb\nc', 'b')).toBe('a\nc')
-    expect(
-      apaCitation({
-        authors: 'Ada Lovelace',
-        year: '1843',
-        title: 'Notes',
-        container: '',
-        publisher: 'Taylor',
-        url: '',
-        accessed: '',
-      }),
-    ).toContain('Lovelace, Ada')
   })
 })

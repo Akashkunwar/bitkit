@@ -1,3 +1,5 @@
+import { countGraphemes, URL_PATTERN } from './textCount'
+
 export type Platform = {
   id: string
   name: string
@@ -117,44 +119,6 @@ export const PLATFORMS: Platform[] = [
   { id: 'play-title', name: 'Play Store', field: 'Title', limit: 30, behaviour: 'blocks', group: 'Store' },
   { id: 'play-short', name: 'Play Store', field: 'Short description', limit: 80, behaviour: 'blocks', group: 'Store' },
 ]
-
-const URL_PATTERN = /https?:\/\/\S+/g
-
-export type Counts = {
-  characters: number
-  charactersNoSpaces: number
-  words: number
-  lines: number
-  /** Grapheme clusters — what a person calls "characters" when emoji are involved. */
-  graphemes: number
-  bytes: number
-  urls: number
-  emoji: number
-}
-
-function countGraphemes(input: string): number {
-  // Intl.Segmenter groups emoji sequences and combining marks the way a user
-  // perceives them; [...string] would count each code point separately.
-  const Segmenter = (Intl as unknown as { Segmenter?: typeof Intl.Segmenter }).Segmenter
-  if (Segmenter) {
-    return [...new Segmenter(undefined, { granularity: 'grapheme' }).segment(input)].length
-  }
-  return [...input].length
-}
-
-export function countText(input: string): Counts {
-  const urls = input.match(URL_PATTERN) ?? []
-  return {
-    characters: input.length,
-    charactersNoSpaces: input.replace(/\s/g, '').length,
-    words: (input.match(/\S+/g) ?? []).length,
-    lines: input ? input.split('\n').length : 0,
-    graphemes: countGraphemes(input),
-    bytes: new TextEncoder().encode(input).length,
-    urls: urls.length,
-    emoji: [...input].filter((ch) => /\p{Extended_Pictographic}/u.test(ch)).length,
-  }
-}
 
 /** Length as a given platform would score it, applying any URL weighting. */
 export function lengthFor(input: string, platform: Platform): number {

@@ -1,0 +1,224 @@
+/* Without this the longest unbroken line sets the width and the rest is cut off on small phones. */
+.cmp-row-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.15rem;
+  white-space: normal;
+}
+
+.cmp-row-name .file-row-meta {
+  white-space: normal;
+}
+
+.cmp-file-name {
+  overflow-wrap: anywhere;
+}
+
+.cmp-row {
+  align-items: flex-start;
+}
+
+.cmp-row[data-old] .file-thumb {
+  opacity: 0.55;
+}
+
+.cmp-row-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+}
+
+.cmp-size {
+  white-space: nowrap;
+}
+
+.cmp-note {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.cmp-warn {
+  color: var(--warn);
+}
+
+.cmp-row-name [role='alert'] {
+  color: var(--danger);
+}
+
+.cmp-offers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+
+.cmp-offers .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.cmp-over:empty {
+  margin: 0;
+}
+
+.cmp-refused {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem 0.8rem;
+  align-items: start;
+  margin-bottom: 1rem;
+}
+
+.cmp-refused p {
+  grid-column: 1;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.cmp-refused > button {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.cmp-fit .segmented {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cmp-four .segmented {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.cmp-four .segmented-option {
+  padding-inline: 0.2rem;
+}
+
+.cmp-folder-notes p {
+  margin: 0.4rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+/* Before and after */
+
+.cmp-dialog {
+  display: grid;
+  gap: 0.75rem;
+  width: min(64rem, 100%);
+}
+
+.cmp-sides {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.2rem 1rem;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.cmp-frame {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background:
+    repeating-conic-gradient(color-mix(in srgb, var(--ink) 6%, transparent) 0% 25%, transparent 0% 50%) 50% / 18px 18px,
+    var(--bg-sunken);
+}
+
+.cmp-scroll {
+  --cmp-height: clamp(9rem, calc(78dvh - 18.5rem), 40rem);
+  display: grid;
+  height: var(--cmp-height);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.cmp-stage {
+  position: relative;
+  margin: auto;
+  overflow: hidden;
+}
+
+.cmp-scroll[data-fit='true'] {
+  overflow: hidden;
+}
+
+.cmp-scroll[data-fit='true'] .cmp-stage {
+  width: min(100%, calc(var(--cmp-height) * var(--cmp-ratio)));
+}
+
+.cmp-stage img {
+  position: absolute;
+  max-width: none;
+}
+
+.cmp-stage .cmp-after {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  /* Solid under the squares, so the original does not show through a see-through result. */
+  background:
+    repeating-conic-gradient(color-mix(in srgb, var(--ink) 6%, transparent) 0% 25%, transparent 0% 50%) 50% / 18px 18px,
+    var(--bg-sunken);
+  clip-path: inset(0 0 0 var(--cmp-edge, 50%));
+}
+
+.cmp-stage[data-sharp='true'] img {
+  image-rendering: pixelated;
+}
+
+.cmp-line {
+  position: absolute;
+  inset-block: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  margin-left: -22px;
+  cursor: ew-resize;
+  touch-action: none;
+}
+
+.cmp-line::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  width: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--bg-elev);
+}
+
+.cmp-line span {
+  position: relative;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid var(--bg-elev);
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.cmp-range input {
+  width: 100%;
+}
+
+@media (max-width: 480px) {
+  .cmp-row {
+    flex-wrap: wrap;
+  }
+
+  .cmp-row-tools {
+    flex: 1 1 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .cmp-offers .btn,
+  .cmp-refused .btn {
+    min-height: 44px;
+  }
+
+  .cmp-range input {
+    min-height: 44px;
+  }
+}

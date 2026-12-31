@@ -290,8 +290,28 @@
   margin-bottom: var(--space-3);
 }
 
+.mkt-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.mkt-card h3 {
+  margin: 0 0 0.35rem;
+}
+
+.mkt-card > .btn-ghost {
+  align-self: flex-start;
+}
+
 .mkt-card .field {
   margin-bottom: var(--space-3);
+}
+
+/* Equal-height descriptions so the inputs line up across a row of cards. */
+@media (min-width: 720px) {
+  .mkt-desc {
+    min-height: 4.5em;
+  }
 }
 
 .mkt-answer {
@@ -332,6 +352,53 @@
 .mkt-slab .btn-ghost,
 .sal-slab .btn-ghost {
   margin-bottom: var(--space-2);
+}
+
+@media (max-width: 560px) {
+  .mkt-top .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .mkt-top .segmented-option {
+    min-width: 0;
+    padding-inline: 0.3rem;
+  }
+
+  .mkt-currency {
+    width: 100%;
+  }
+
+  .sal-top .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .sal-top .segmented-option {
+    min-width: 0;
+    padding: 0.3rem;
+    line-height: 1.2;
+    white-space: normal;
+  }
+
+  /* Number fields pair up on phones instead of one long column. */
+  .mkt-fields,
+  .sal-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat-grid.mkt-stats,
+  .stat-grid.sal-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+
+  .mkt-stats > .stat:last-child:nth-child(odd),
+  .sal-stats > .stat:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 
 /* ---------- Salary & rates ---------- */
@@ -502,4 +569,122 @@
 .sal-table td:first-child .grid-input,
 .bzd-grid td:first-child .grid-input {
   min-width: 9rem;
+}
+
+/* ---------- Letters (ltr-) ---------- */
+
+.ltr-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0 var(--space-3);
+}
+
+.ltr-preview {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.ltr-paper-wrap {
+  overflow-x: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+
+.ltr-paper {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 210mm;
+  margin: 0 auto;
+  padding: clamp(1.25rem, 5vw, 18mm);
+  background: #fff;
+  color: #1a1a1a;
+  font-family: var(--font-ui);
+  font-size: 0.92rem;
+  line-height: 1.6;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow);
+}
+
+@media print {
+  .ltr-paper-wrap {
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
+  }
+
+  .ltr-paper {
+    max-width: none;
+    padding: 0;
+    font-size: 11pt;
+  }
+}
+
+.ltr-paper.ltr-paper-mono {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+}
+
+/* ---------- Print templates (stn-) ---------- */
+
+.stn-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .stn-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stn-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0 var(--space-3);
+}
+
+.stn-preview {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.stn-stage {
+  display: grid;
+  place-items: center;
+  min-height: 14rem;
+  overflow-x: auto;
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+
+.stn-stage .ltr-paper {
+  min-height: 22rem;
+  margin: 0;
+}
+
+.stn-signature {
+  justify-self: stretch;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  box-shadow: var(--shadow);
+}
+
+.stn-card {
+  width: 100%;
+  max-width: 336px;
+  height: auto;
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
 }

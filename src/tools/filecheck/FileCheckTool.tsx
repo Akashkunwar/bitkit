@@ -2,6 +2,9 @@ import { useMemo, useRef, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
+import { JobProgress } from '../../components/JobProgress'
 import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/profile'
 import {
@@ -21,8 +24,14 @@ import {
   type Tally,
   type TreeNode,
 } from '../../lib/fileCheck'
+import { useHandoff } from '../../lib/useHandoff'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useI18n } from '../../lib/i18n'
+import { useRemoval } from '../../lib/useRemoval'
+import { showNumber } from '../../lib/numberStyle'
 
-type Mode = 'dupes' | 'compare' | 'folder'
+const MODE_IDS = ['dupes', 'compare', 'folder'] as const
+type Mode = (typeof MODE_IDS)[number]
 
 const FOLDER_PICKER = typeof document !== 'undefined' && 'webkitdirectory' in document.createElement('input')
 
@@ -37,7 +46,14 @@ function mergeItems(prev: FileItem[], next: FileItem[]): FileItem[] {
 }
 
 export default function FileCheckTool() {
-  const [mode, setMode] = useState<Mode>('dupes')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'dupes')
+  /** Files sent here from the home page or another tool. */
+  const [sent, setSent] = useState<{ files: File[]; visit: number }>({ files: [], visit: 0 })
+  useHandoff((payload) => {
+    if (!payload.files?.length) return
+    setSent((last) => ({ files: payload.files ?? [], visit: last.visit + 1 }))
+    setMode(payload.files.length === 2 ? 'compare' : 'dupes')
+  })
   return (
     <ToolLayout title="File check" lede="Find duplicate files, compare two byte by byte, and size up a folder.">
       <Segmented
@@ -50,8 +66,14 @@ export default function FileCheckTool() {
           { value: 'folder', label: 'Folder overview' },
         ]}
       />
-      <p className="hint">Files are read in this tab and never uploaded.</p>
-      {mode === 'dupes' ? <Duplicates /> : mode === 'compare' ? <Compare /> : <Folder />}
+      <p className="hint">Any kind of file, one or many.</p>
+      {mode === 'dupes' ? (
+        <Duplicates key={sent.visit} start={sent.files} />
+      ) : mode === 'compare' ? (
+        <Compare key={sent.visit} start={sent.files} />
+      ) : (
+        <Folder />
+      )}
     </ToolLayout>
   )
 }
@@ -92,26 +114,13 @@ function Picker({ onFiles, label }: { onFiles: (files: File[]) => void; label: s
   )
 }
 
-function ProgressBar({ value, label }: { value: number; label: string }) {
-  const pct = Math.round(value * 100)
-  return (
-    <div
-      className="progress"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={pct}
-    >
-      <span style={{ width: `${pct}%` }} />
-    </div>
-  )
-}
-
 // ------------------------------------------------------------ duplicates
 
-function Duplicates() {
-  const [items, setItems] = useState<FileItem[]>([])
+function Duplicates({ start }: { start: File[] }) {
+  const takeOut = useRemoval()
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [items, setItems] = useState<FileItem[]>(() => toItems(start))
   const [progress, setProgress] = useState<DupeProgress | null>(null)
   const [groups, setGroups] = useState<DuplicateGroup[] | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -150,7 +159,7 @@ function Duplicates() {
       {items.length ? (
         <div className="row fck-row">
           <span className="pill">
-            <strong>{items.length.toLocaleString('en-US')}</strong> files · {formatBytes(total)}
+            <strong>{showNumber(items.length)}</strong> {items.length === 1 ? 'file' : 'files'} · {formatBytes(total)}
           </span>
           <button type="button" className="btn btn-primary" disabled={Boolean(progress)} onClick={() => void run()}>
             Find duplicates
@@ -160,7 +169,7 @@ function Duplicates() {
             className="btn"
             disabled={Boolean(progress)}
             onClick={() => {
-              setItems([])
+              takeOut(items, setItems, [], { restore: () => setGroups(groups) })
               setGroups(null)
             }}
           >
@@ -172,26 +181,27 @@ function Duplicates() {
         Only files that share a size are hashed (SHA-256), so most folders finish quickly. Empty files are skipped.
       </p>
 
+      <StatusText tone={groups?.length ? 'quiet' : 'ok'}>
+        {!groups || progress
+          ? null
+          : groups.length
+            ? L(
+                `Found ${groups.length} ${groups.length === 1 ? 'set' : 'sets'} of copies.`,
+                `एक जैसी फ़ाइलों के ${groups.length} समूह मिले।`,
+              )
+            : L('No two of these files are the same.', 'इनमें कोई दो फ़ाइलें एक जैसी नहीं हैं।')}
+      </StatusText>
       {progress ? (
-        <div className="fck-progress" aria-live="polite">
-          <p className="hint">
-            Hashing {progress.done.toLocaleString('en-US')} of {progress.total.toLocaleString('en-US')} candidates ·{' '}
-            {formatBytes(progress.bytesDone)} of {formatBytes(progress.bytesTotal)}
-          </p>
-          <ProgressBar
-            value={progress.bytesTotal ? progress.bytesDone / progress.bytesTotal : 0}
-            label="Hashing progress"
-          />
-          <button type="button" className="btn btn-sm" onClick={() => (cancel.current.cancelled = true)}>
-            Stop
-          </button>
-        </div>
+        <JobProgress
+          label={L(
+            `Checking file ${showNumber(progress.done)} of ${showNumber(progress.total)} · ${formatBytes(progress.bytesDone)} of ${formatBytes(progress.bytesTotal)}`,
+            `${showNumber(progress.total)} में से फ़ाइल ${showNumber(progress.done)} जाँची जा रही है · ${formatBytes(progress.bytesTotal)} में से ${formatBytes(progress.bytesDone)}`,
+          )}
+          value={progress.bytesTotal ? progress.bytesDone / progress.bytesTotal : 0}
+          onStop={() => (cancel.current.cancelled = true)}
+        />
       ) : null}
-      {error ? (
-        <p className="status-bad" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
 
       {groups ? (
         groups.length ? (
@@ -199,13 +209,11 @@ function Duplicates() {
             <div className="stat-grid">
               <div className="stat">
                 <span className="stat-label">Duplicate groups</span>
-                <span className="stat-value">{groups.length.toLocaleString('en-US')}</span>
+                <span className="stat-value">{showNumber(groups.length)}</span>
               </div>
               <div className="stat">
                 <span className="stat-label">Extra copies</span>
-                <span className="stat-value">
-                  {groups.reduce((sum, g) => sum + g.paths.length - 1, 0).toLocaleString('en-US')}
-                </span>
+                <span className="stat-value">{showNumber(groups.reduce((sum, g) => sum + g.paths.length - 1, 0))}</span>
               </div>
               <div className="stat" data-tone="accent">
                 <span className="stat-label">Space you could free</span>
@@ -242,9 +250,7 @@ function Duplicates() {
               ))}
             </ol>
           </>
-        ) : (
-          <p className="status-ok">No duplicates among these files.</p>
-        )
+        ) : null
       ) : null}
     </section>
   )
@@ -254,9 +260,11 @@ function Duplicates() {
 
 type Context = { at: number; a: HexLine[]; b: HexLine[] }
 
-function Compare() {
-  const [a, setA] = useState<File | null>(null)
-  const [b, setB] = useState<File | null>(null)
+function Compare({ start }: { start: File[] }) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [a, setA] = useState<File | null>(start[0] ?? null)
+  const [b, setB] = useState<File | null>(start[1] ?? null)
   const [progress, setProgress] = useState<number | null>(null)
   const [result, setResult] = useState<(CompareResult & { hashA: string; hashB: string }) | null>(null)
   const [contexts, setContexts] = useState<Context[]>([])
@@ -349,18 +357,16 @@ function Compare() {
           Compare
         </button>
       </div>
-      {progress != null ? <ProgressBar value={progress} label="Compare progress" /> : null}
-      {error ? (
-        <p className="status-bad" role="alert">
-          {error}
-        </p>
+      {progress != null ? (
+        <JobProgress label={L('Comparing the files', 'फ़ाइलें मिलाई जा रही हैं')} value={progress} />
       ) : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {result && a && b ? (
         <>
           <p className={result.identical ? 'banner ok' : 'banner warn'} role="status">
             {result.identical
               ? 'The files are identical, byte for byte.'
-              : `The files differ. First difference at byte ${result.firstDiff?.toLocaleString('en-US')} (0x${(result.firstDiff ?? 0).toString(16)}).`}
+              : `The files differ. First difference at byte ${showNumber(result.firstDiff ?? 0)} (0x${(result.firstDiff ?? 0).toString(16)}).`}
           </p>
           <div className="table-wrap">
             <table className="simple-table fck-table">
@@ -377,14 +383,14 @@ function Compare() {
               <tbody>
                 <tr>
                   <td>A: {a.name}</td>
-                  <td className="num">{result.sizeA.toLocaleString('en-US')} B</td>
+                  <td className="num">{showNumber(result.sizeA)} B</td>
                   <td>
                     <code className="fck-hash">{result.hashA}</code>
                   </td>
                 </tr>
                 <tr>
                   <td>B: {b.name}</td>
-                  <td className="num">{result.sizeB.toLocaleString('en-US')} B</td>
+                  <td className="num">{showNumber(result.sizeB)} B</td>
                   <td>
                     <code className="fck-hash">{result.hashB}</code>
                   </td>
@@ -395,16 +401,15 @@ function Compare() {
           {!result.identical ? (
             <>
               <p className="hint">
-                {result.differing.toLocaleString('en-US')} differing byte{result.differing === 1 ? '' : 's'} in the
-                shared length
+                {showNumber(result.differing)} differing byte{result.differing === 1 ? '' : 's'} in the shared length
                 {result.extra
-                  ? `, plus ${result.extra.toLocaleString('en-US')} byte${result.extra === 1 ? '' : 's'} only in the longer file`
+                  ? `, plus ${showNumber(result.extra)} byte${result.extra === 1 ? '' : 's'} only in the longer file`
                   : ''}
                 .
               </p>
               {contexts.map((ctx) => (
                 <div key={ctx.at} className="fck-hex-pair">
-                  <h3 className="fck-sub">Around byte {ctx.at.toLocaleString('en-US')}</h3>
+                  <h3 className="fck-sub">Around byte {showNumber(ctx.at)}</h3>
                   <HexBlock title="A" lines={ctx.a} other={ctx.b} />
                   <HexBlock title="B" lines={ctx.b} other={ctx.a} />
                 </div>
@@ -446,6 +451,7 @@ function HexBlock({ title, lines, other }: { title: string; lines: HexLine[]; ot
 // ------------------------------------------------------------ folder overview
 
 function Folder() {
+  const takeOut = useRemoval()
   const [items, setItems] = useState<FileItem[]>([])
   const overview = useMemo(
     () => (items.length ? folderOverview(items.map((item) => ({ path: item.path, size: item.file.size }))) : null),
@@ -464,14 +470,14 @@ function Folder() {
       {overview ? (
         <>
           <div className="row fck-row">
-            <button type="button" className="btn" onClick={() => setItems([])}>
+            <button type="button" className="btn" onClick={() => takeOut(items, setItems, [])}>
               Clear
             </button>
           </div>
           <div className="stat-grid">
             <div className="stat">
               <span className="stat-label">Files</span>
-              <span className="stat-value">{overview.files.toLocaleString('en-US')}</span>
+              <span className="stat-value">{showNumber(overview.files)}</span>
             </div>
             <div className="stat">
               <span className="stat-label">Total size</span>
@@ -479,7 +485,7 @@ function Folder() {
             </div>
             <div className="stat">
               <span className="stat-label">File types</span>
-              <span className="stat-value">{overview.byExtension.length.toLocaleString('en-US')}</span>
+              <span className="stat-value">{showNumber(overview.byExtension.length)}</span>
             </div>
           </div>
           <div className="fck-cols">
@@ -543,7 +549,7 @@ function TallyTable({ title, rows, total }: { title: string; rows: Tally[]; tota
                   {row.key}
                   <span className="fck-bar" style={{ width: `${(row.bytes / Math.max(1, total)) * 100}%` }} />
                 </td>
-                <td className="num">{row.files.toLocaleString('en-US')}</td>
+                <td className="num">{showNumber(row.files)}</td>
                 <td className="num">{formatBytes(row.bytes)}</td>
               </tr>
             ))}
@@ -564,7 +570,7 @@ function TreeRow({ node, total, depth }: { node: TreeNode; total: number; depth:
         <span style={{ width: `${(node.bytes / Math.max(1, total)) * 100}%` }} />
       </span>
       <span className="fck-node-size">
-        {formatBytes(node.bytes)} · {node.files.toLocaleString('en-US')}
+        {formatBytes(node.bytes)} · {showNumber(node.files)}
       </span>
     </span>
   )

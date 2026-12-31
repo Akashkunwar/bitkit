@@ -2,7 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { saveAs, triggerDownload } from '../../lib/download'
+import { fileKind } from '../../lib/handoff'
 import { useHandoff } from '../../lib/useHandoff'
 import { formatBytes, parseByteLimit } from '../../lib/format'
 import {
@@ -15,6 +18,10 @@ import {
   trimMedia,
   type MediaInfo,
 } from '../../lib/media'
+import { useI18n } from '../../lib/i18n'
+import { useDraft } from '../../lib/drafts'
+import { useUnsavedWork } from '../../lib/unsaved'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
 const EDGES = [
   { value: 0, label: 'Original' },
@@ -27,6 +34,8 @@ const EDGES = [
 type Output = { blob: Blob; name: string; withinLimit: boolean }
 
 export default function MediaTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [file, setFile] = useState<File | null>(null)
   const [info, setInfo] = useState<MediaInfo | null>(null)
   const [url, setUrl] = useState<string | null>(null)
@@ -36,11 +45,13 @@ export default function MediaTool() {
   const [limit, setLimit] = useState('')
   const [mute, setMute] = useState(false)
   const [captions, setCaptions] = useState('')
+  useDraft('media', captions, setCaptions)
   const [audioOnly, setAudioOnly] = useState(false)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [output, setOutput] = useState<Output | null>(null)
+  useUnsavedWork(output)
   const videoRef = useRef<HTMLVideoElement>(null)
   const abortRef = useRef<AbortController | null>(null)
 
@@ -49,6 +60,9 @@ export default function MediaTool() {
       if (url) URL.revokeObjectURL(url)
     }
   }, [url])
+
+  // Leaving the page ends an export still running.
+  useEffect(() => () => abortRef.current?.abort(), [])
 
   const take = async (next: File) => {
     setError(null)
@@ -70,7 +84,7 @@ export default function MediaTool() {
   }
 
   useHandoff((payload) => {
-    const media = payload.files?.find((f) => f.type.startsWith('video/') || f.type.startsWith('audio/'))
+    const media = payload.files?.find((f) => ['video', 'audio'].includes(fileKind(f) ?? ''))
     if (media) void take(media)
   })
 
@@ -125,7 +139,7 @@ export default function MediaTool() {
   return (
     <ToolLayout
       title="Video & audio trim"
-      lede="Cut a clip, shrink it under an upload limit, or pull the audio out. Re-encoded in this tab — it plays through once while it works."
+      lede="Cut a clip, shrink it under an upload limit, or pull the audio out. It plays through once while it works."
     >
       <DropZone
         accept="video/*,audio/*"
@@ -137,22 +151,29 @@ export default function MediaTool() {
           else setError('That is not a video or audio file.')
         }}
       />
-      {error ? <p className="status-bad">{error}</p> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
 
       {file && info && url ? (
         <div className="panel" style={{ marginTop: '1rem' }}>
-          <p className="hint">
+          <p className="hint trim-meta">
             {file.name} · {formatBytes(file.size)} · {formatClock(info.duration)}
             {info.width ? ` · ${info.width}×${info.height}` : ''}
           </p>
 
           {info.kind === 'video' ? (
-            <video ref={videoRef} className="media-preview" src={url} controls playsInline preload="metadata" />
+            <video
+              ref={videoRef}
+              className="media-preview trim-preview"
+              src={url}
+              controls
+              playsInline
+              preload="metadata"
+            />
           ) : (
-            <audio className="media-preview" src={url} controls preload="metadata" />
+            <audio className="media-preview trim-preview" src={url} controls preload="metadata" />
           )}
 
-          <div className="split">
+          <div className="grid-2 grid-fields">
             <label className="field">
               <span>Start — {formatClock(start)}</span>
               <input
@@ -181,7 +202,7 @@ export default function MediaTool() {
             </label>
           </div>
 
-          <div className="split">
+          <div className="grid-2 grid-fields">
             <label className="field">
               <span>Resolution</span>
               <select
@@ -208,7 +229,7 @@ export default function MediaTool() {
             </label>
           </div>
 
-          <div className="row" style={{ flexWrap: 'wrap' }}>
+          <div className="row trim-checks">
             <label className="row">
               <input
                 type="checkbox"
@@ -301,9 +322,14 @@ export default function MediaTool() {
                     .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Frame export failed.'))
                 }}
               >
-                Save current frame
+                Save current frame{' '}
               </button>
             ) : null}
+            <CopyImageButton
+              image={
+                info.kind === 'video' && !busy ? () => (videoRef.current ? captureFrame(videoRef.current) : null) : null
+              }
+            />
             {output ? (
               output.withinLimit ? (
                 <button type="button" className="btn" onClick={() => void saveAs(output.blob, output.name)}>
@@ -328,6 +354,15 @@ export default function MediaTool() {
               <div className="meter-fill" style={{ width: `${progress * 100}%` }} />
             </div>
           ) : null}
+
+          <StatusText busy={busy && L('Making the clip…', 'क्लिप बन रही है…')}>
+            {output
+              ? L(
+                  `The clip is ready, ${formatBytes(output.blob.size)}.`,
+                  `क्लिप तैयार है, ${formatBytes(output.blob.size)}।`,
+                )
+              : null}
+          </StatusText>
 
           {output ? (
             <div className="pill-row" style={{ marginTop: '0.8rem' }}>

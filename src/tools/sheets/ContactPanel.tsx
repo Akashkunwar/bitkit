@@ -3,13 +3,17 @@ import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
-import { triggerDownload } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { SendMade } from '../../components/SendMade'
+import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
 import { parseHex, relativeLuminance } from '../../lib/contrast'
 import { blobBytes, encodeCanvas, nextFrame, zipBlob } from '../../lib/imagePixels'
 import { fitContain, layoutContact, type ContactPage } from '../../lib/sheets'
 import { ImageOrder } from './ImageOrder'
+import { useI18n } from '../../lib/i18n'
 import { firstError, useDecodedItems, type DecodedItem, type ImageList } from './useDecodedItems'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
 /** Thumbnails are decoded at this size once, not at full resolution. */
 const THUMB_DECODE = 800
@@ -106,6 +110,8 @@ function paintPage(
 }
 
 export function ContactPanel({ list, onFiles }: { list: ImageList; onFiles: (files: File[]) => void }) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const { decoded, errors } = useDecodedItems(list.items, THUMB_DECODE, false)
   const [settings, setSettings] = useState<Settings>({
     columns: 4,
@@ -155,33 +161,48 @@ export function ContactPanel({ list, onFiles }: { list: ImageList; onFiles: (fil
     setSaved(null)
   }, [page, cells, settings, shownPage, pages.length])
 
-  const download = async () => {
-    if (!pages.length) return
-    setError(null)
-    const mime = format === 'png' ? 'image/png' : 'image/jpeg'
-    const ext = format === 'png' ? 'png' : 'jpg'
+  const mime = format === 'png' ? 'image/png' : 'image/jpeg'
+  const sheetName = (index: number) =>
+    `contact-sheet${pages.length > 1 ? `-${index + 1}` : ''}.${format === 'png' ? 'png' : 'jpg'}`
+
+  const drawSheets = async (): Promise<File[]> => {
     try {
-      const blobs: Blob[] = []
+      const sheets: File[] = []
       for (let i = 0; i < pages.length; i += 1) {
-        setBusy(`Drawing sheet ${i + 1} of ${pages.length}…`)
+        setBusy(L(`Drawing sheet ${i + 1} of ${pages.length}…`, `${pages.length} में से शीट ${i + 1} बन रही है…`))
         await nextFrame()
         const canvas = document.createElement('canvas')
         paintPage(canvas, pages[i], cells, settings, i + 1, pages.length)
-        blobs.push(await encodeCanvas(canvas, mime, 0.9, settings.background))
+        sheets.push(
+          new File([await encodeCanvas(canvas, mime, 0.9, settings.background)], sheetName(i), { type: mime }),
+        )
       }
-      if (blobs.length === 1) {
-        triggerDownload(blobs[0], `contact-sheet.${ext}`)
-        setSaved(`contact-sheet.${ext} · ${formatBytes(blobs[0].size)}`)
+      return sheets
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const download = async () => {
+    if (!pages.length) return
+    setError(null)
+    try {
+      const sheets = await drawSheets()
+      if (sheets.length === 1) {
+        const name = await downloadNamed(sheets[0], sheets[0].name)
+        if (name) setSaved(`${name} · ${formatBytes(sheets[0].size)}`)
       } else {
         const entries = await Promise.all(
-          blobs.map(async (blob, i) => ({ name: `contact-sheet-${i + 1}.${ext}`, data: await blobBytes(blob) })),
+          sheets.map(async (file) => ({ name: file.name, data: await blobBytes(file) })),
         )
         const zip = zipBlob(entries)
-        triggerDownload(zip, 'contact-sheets.zip')
-        setSaved(`contact-sheets.zip · ${blobs.length} sheets · ${formatBytes(zip.size)}`)
+        const name = await downloadNamed(zip, 'contact-sheets.zip')
+        if (name) setSaved(`${name} · ${sheets.length} ${L('sheets', 'शीट')} · ${formatBytes(zip.size)}`)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not draw the contact sheet.')
+      setError(
+        err instanceof Error ? err.message : L('The contact sheet could not be drawn.', 'कॉन्टैक्ट शीट नहीं बन सकी।'),
+      )
     } finally {
       setBusy(null)
     }
@@ -192,9 +213,12 @@ export function ContactPanel({ list, onFiles }: { list: ImageList; onFiles: (fil
       <DropZone
         multiple
         accept="image/*"
-        label="Drop the photos for the contact sheet."
-        hint="Each photo gets a thumbnail and its file name. Many photos are split across several sheets."
-        buttonLabel="Choose photos"
+        label={L('Drop the photos for the contact sheet.', 'कॉन्टैक्ट शीट के लिए फ़ोटो डालें।')}
+        hint={L(
+          'Each photo gets a thumbnail and its file name. Many photos are split across several sheets.',
+          'हर फ़ोटो की छोटी तस्वीर और फ़ाइल का नाम आता है। ज़्यादा फ़ोटो कई शीट में बँट जाती हैं।',
+        )}
+        buttonLabel={L('Choose photos', 'फ़ोटो चुनें')}
         onFiles={onFiles}
       />
     )
@@ -208,21 +232,26 @@ export function ContactPanel({ list, onFiles }: { list: ImageList; onFiles: (fil
         <div className="toolbar">
           <div className="toolbar-group">
             <strong>
-              Sheet {pages.length ? shownPage + 1 : 0} of {pages.length}
+              {L(
+                `Sheet ${pages.length ? shownPage + 1 : 0} of ${pages.length}`,
+                `${pages.length} में से शीट ${pages.length ? shownPage + 1 : 0}`,
+              )}
             </strong>
             {page ? (
               <span className="muted">
                 · {page.width} × {page.height}px
               </span>
             ) : null}
-            {waiting > 0 ? <span className="muted">· reading {waiting}…</span> : null}
+            {waiting > 0 ? (
+              <span className="muted">· {L(`reading ${waiting}…`, `${waiting} खुल रही हैं…`)}</span>
+            ) : null}
           </div>
           {pages.length > 1 ? (
             <div className="toolbar-group">
               <button
                 type="button"
                 className="icon-btn"
-                aria-label="Previous sheet"
+                aria-label={L('Previous sheet', 'पिछली शीट')}
                 disabled={shownPage === 0}
                 onClick={() => setPageIndex(shownPage - 1)}
               >
@@ -231,7 +260,7 @@ export function ContactPanel({ list, onFiles }: { list: ImageList; onFiles: (fil
               <button
                 type="button"
                 className="icon-btn"
-                aria-label="Next sheet"
+                aria-label={L('Next sheet', 'अगली शीट')}
                 disabled={shownPage >= pages.length - 1}
                 onClick={() => setPageIndex(shownPage + 1)}
               >
@@ -242,39 +271,43 @@ export function ContactPanel({ list, onFiles }: { list: ImageList; onFiles: (fil
         </div>
         <div className="preview-frame sht-stage">
           {page ? (
-            <canvas ref={canvasRef} role="img" aria-label={`Contact sheet ${shownPage + 1} preview`} />
+            <canvas
+              ref={canvasRef}
+              role="img"
+              aria-label={L(`Contact sheet ${shownPage + 1} preview`, `कॉन्टैक्ट शीट ${shownPage + 1} की झलक`)}
+            />
           ) : (
-            <span className="spinner" aria-label="Loading photos" />
+            <span className="spinner" aria-label={L('Loading photos', 'फ़ोटो खुल रही हैं')} />
           )}
         </div>
-        <ImageOrder list={list} onFiles={onFiles} title="Photos" />
+        <ImageOrder list={list} onFiles={onFiles} title={L('Photos', 'फ़ोटो')} />
       </section>
       <aside className="panel">
         <label className="field">
-          <span>Title (optional)</span>
+          <span>{L('Title (optional)', 'शीर्षक (ज़रूरी नहीं)')}</span>
           <input
             className="text-input"
             value={settings.title}
-            placeholder="Shoot, client, or date"
+            placeholder={L('Shoot, client, or date', 'शूट, ग्राहक या तारीख')}
             onChange={(e) => update({ title: e.target.value })}
           />
         </label>
         <NumberSlider
-          label="Columns"
+          label={L('Columns', 'कॉलम')}
           value={settings.columns}
           min={1}
           max={10}
           onChange={(v) => update({ columns: Math.max(1, v) })}
         />
         <NumberSlider
-          label="Rows per sheet"
+          label={L('Rows per sheet', 'हर शीट में पंक्तियाँ')}
           value={settings.rowsPerPage}
           min={1}
           max={20}
           onChange={(v) => update({ rowsPerPage: Math.max(1, v) })}
         />
         <NumberSlider
-          label="Thumbnail size"
+          label={L('Thumbnail size', 'छोटी तस्वीर का आकार')}
           value={settings.thumb}
           min={80}
           max={600}
@@ -283,7 +316,7 @@ export function ContactPanel({ list, onFiles }: { list: ImageList; onFiles: (fil
           onChange={(v) => update({ thumb: Math.max(40, v) })}
         />
         <NumberSlider
-          label="Gap"
+          label={L('Gap', 'बीच की जगह')}
           value={settings.gap}
           min={0}
           max={80}
@@ -291,19 +324,19 @@ export function ContactPanel({ list, onFiles }: { list: ImageList; onFiles: (fil
           onChange={(v) => update({ gap: v })}
         />
         <label className="field">
-          <span>Background</span>
+          <span>{L('Background', 'पृष्ठभूमि')}</span>
           <input type="color" value={settings.background} onChange={(e) => update({ background: e.target.value })} />
         </label>
         <label className="row sht-check">
           <input type="checkbox" checked={settings.captions} onChange={(e) => update({ captions: e.target.checked })} />
-          File names
+          {L('File names', 'फ़ाइलों के नाम')}
         </label>
         <label className="row sht-check">
           <input type="checkbox" checked={settings.details} onChange={(e) => update({ details: e.target.checked })} />
-          Dimensions and file size
+          {L('Dimensions and file size', 'नाप और फ़ाइल का आकार')}
         </label>
         <Segmented
-          label="Save as"
+          label={L('Save as', 'फ़ॉर्मैट')}
           value={format}
           onChange={setFormat}
           block
@@ -319,18 +352,36 @@ export function ContactPanel({ list, onFiles }: { list: ImageList; onFiles: (fil
           onClick={() => void download()}
         >
           <Download size={16} aria-hidden="true" />
-          {pages.length > 1 ? `Download ${pages.length} sheets (ZIP)` : 'Download sheet'}
+          {pages.length > 1
+            ? L(`Download ${pages.length} sheets (ZIP)`, `${pages.length} शीट डाउनलोड करें (ZIP)`)
+            : L('Download sheet', 'शीट डाउनलोड करें')}
         </button>
+        <CopyImageButton
+          className="btn btn-block"
+          disabled={!!busy}
+          image={
+            page
+              ? () => {
+                  const canvas = document.createElement('canvas')
+                  paintPage(canvas, page, cells, settings, shownPage + 1, pages.length)
+                  return encodeCanvas(canvas, 'image/png', 1, settings.background)
+                }
+              : null
+          }
+        />
+        <SendMade
+          from="sheets"
+          name={sheetName(0)}
+          type={mime}
+          count={pages.length}
+          make={pages.length ? drawSheets : null}
+        />
         {busy ? (
           <p className="hint" role="status">
             {busy}
           </p>
         ) : null}
-        {shownError ? (
-          <p className="status-bad" role="alert">
-            {shownError}
-          </p>
-        ) : null}
+        {shownError ? <ErrorText>{shownError}</ErrorText> : null}
         {saved ? <p className="hint">{saved}</p> : null}
       </aside>
     </div>

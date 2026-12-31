@@ -1,69 +1,133 @@
-import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { Signed } from '../../components/SignButton'
 import { useCopied } from '../../lib/useCopied'
 import { useI18n } from '../../lib/i18n'
-import { COMMON_ZONES, formatInZone, parseInstant, zoneOffset } from '../../lib/time'
+import { showExact, toMoney, type Exact } from '../../lib/exact'
+import { dateLocale, showDate, showNumber, useNumberStyle } from '../../lib/numberStyle'
 import {
-  FAMILIES,
-  addTax,
-  extractTax,
-  convert,
-  fluidClamp,
-  percentChange,
-  percentOf,
-  splitBill,
-  whatPercent,
-} from '../../lib/units'
+  COMMON_ZONES,
+  formatInZone,
+  readMoment,
+  usualOrder,
+  zoneOffset,
+  type DateOrder,
+  type UnixUnit,
+} from '../../lib/time'
+import { readTyped, unreadWords } from '../../lib/typedNumber'
+import { percentChange, percentOf, splitBill, whatPercent } from '../../lib/units'
+import { useHandoff } from '../../lib/useHandoff'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { modernZone } from '../../lib/zones'
+import { GstPanel } from './GstPanel'
+import { ReadingNote } from './ReadingNote'
+import './convert.css'
 
-type Mode = 'time' | 'units' | 'percent'
+const MODE_IDS = ['time', 'percent', 'gst'] as const
+type Mode = (typeof MODE_IDS)[number]
+
+function zoneCity(zone: string): string {
+  if (zone === 'UTC') return 'UTC'
+  return (zone.split('/').pop() ?? zone).replace(/_/g, ' ')
+}
+
+function zoneParts(date: Date, timeZone: string, language: string): { time: string; date: string } {
+  try {
+    const time = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+    }).format(date)
+    const day = showDate(
+      date,
+      { timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' },
+      language,
+    )
+    return { time, date: day }
+  } catch {
+    return { time: '—', date: timeZone }
+  }
+}
+
+/** An empty box counts as 0, as the labels under each sum say. */
+const typed = (text: string) => readTyped(text.trim() || '0')
+
+/** 18% is how a share is often written. */
+const withoutSign = (text: string) => text.replace(/\s*%\s*$/, '')
+
+/** Runs a sum once every box holds a number. A sum with no answer, such as a share of 0, gives null. */
+function solve<T>(boxes: string[], sum: (...values: Exact[]) => T): T | null {
+  const values: Exact[] = []
+  for (const box of boxes) {
+    const value = typed(box)
+    if (!value) return null
+    values.push(value)
+  }
+  try {
+    return sum(...values)
+  } catch {
+    return null
+  }
+}
+
+/** 264000.00 as 2,64,000.00, in the visitor's own style, without a digit lost. */
+function grouped(text: string): string {
+  const [, sign, whole, rest] = /^([-−]?)(\d+)(.*)$/s.exec(text) ?? []
+  return whole ? `${sign}${showNumber(BigInt(whole))}${rest}` : text
+}
+
+/** A rounded answer carries ≈ on screen; copying gives the bare number. */
+function answer(value: Exact | null, unit = '', sign = ''): { text: string; plain: string; rounded: boolean } {
+  if (!value) return { text: '—', plain: '', rounded: false }
+  const { text, rounded } = showExact(value)
+  return { text: `${rounded ? '≈\u00a0' : ''}${sign}${grouped(text)}${unit}`, plain: `${text}${unit}`, rounded }
+}
 
 export default function ConvertTool() {
-  const [mode, setMode] = useState<Mode>('time')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'time')
   const { copied, copy } = useCopied()
   const { language } = useI18n()
   const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
 
   const [timeInput, setTimeInput] = useState('')
-  const [homeZone, setHomeZone] = useState(() => {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-    return zone === 'Asia/Calcutta' ? 'Asia/Kolkata' : zone
+  const [homeZone, setHomeZone] = useState(() => modernZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'))
+  // How to read the text, once the visitor has said so. A new text starts afresh.
+  const [unit, setUnit] = useState<UnixUnit>()
+  const [order, setOrder] = useState<DateOrder>()
+  useNumberStyle()
+
+  const type = (text: string) => {
+    setTimeInput(text)
+    setUnit(undefined)
+  }
+
+  // A date or a Unix time pasted on the home page.
+  useHandoff((payload) => {
+    if (!payload.text) return
+    setMode('time')
+    type(payload.text.trim())
   })
 
-  const instant = useMemo(() => parseInstant(timeInput), [timeInput])
+  const live = timeInput.trim() === ''
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!live || mode !== 'time') return
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [live, mode])
+  const usual = usualOrder(dateLocale(language))
+  const moment = useMemo(
+    () => readMoment(timeInput, { now: new Date(now), zone: homeZone, order: order ?? usual, unit }),
+    [timeInput, now, homeZone, order, usual, unit],
+  )
+  const { instant } = moment
 
-  const [familyId, setFamilyId] = useState(FAMILIES[0].id)
-  const family = FAMILIES.find((f) => f.id === familyId) ?? FAMILIES[0]
-  const [fromId, setFromId] = useState(family.units[0].id)
-  const [toId, setToId] = useState(family.units[1]?.id ?? family.units[0].id)
-  const [unitValue, setUnitValue] = useState('1')
-  const [remRoot, setRemRoot] = useState('16')
-  const [minPx, setMinPx] = useState('16')
-  const [maxPx, setMaxPx] = useState('32')
-  const [minVw, setMinVw] = useState('360')
-  const [maxVw, setMaxVw] = useState('1240')
-
-  const unitOut = useMemo(() => {
-    const n = Number(unitValue)
-    if (!Number.isFinite(n)) return null
-    try {
-      return convert(familyId, n, fromId, toId, Number(remRoot) || 16)
-    } catch {
-      return null
-    }
-  }, [familyId, unitValue, fromId, toId, remRoot])
-
-  const clamp = useMemo(() => {
-    try {
-      return fluidClamp(Number(minPx), Number(maxPx), Number(minVw), Number(maxVw), Number(remRoot) || 16)
-    } catch (err) {
-      return err instanceof Error ? err.message : 'Invalid clamp range.'
-    }
-  }, [minPx, maxPx, minVw, maxVw, remRoot])
-
-  const [taxInclusive, setTaxInclusive] = useState(false)
   const [pct, setPct] = useState('18')
   const [of, setOf] = useState('1000')
   const [part, setPart] = useState('180')
@@ -74,343 +138,376 @@ export default function ConvertTool() {
   const [people, setPeople] = useState('4')
   const [tip, setTip] = useState('10')
 
-  const money = useMemo(() => {
-    const p = Number(pct)
-    const o = Number(of)
-    const pa = Number(part)
-    const w = Number(whole)
-    const fa = Number(fromAmt)
-    const ta = Number(toAmt)
-    const b = Number(bill)
-    const n = Number(people)
-    const t = Number(tip)
-    try {
-      return {
-        of: Number.isFinite(p) && Number.isFinite(o) ? percentOf(p, o) : null,
-        what: Number.isFinite(pa) && Number.isFinite(w) ? whatPercent(pa, w) : null,
-        change: Number.isFinite(fa) && Number.isFinite(ta) ? percentChange(fa, ta) : null,
-        tax:
-          Number.isFinite(o) && Number.isFinite(p)
-            ? taxInclusive
-              ? extractTax(o, p)
-              : { ...addTax(o, p), base: o }
-            : null,
-        split: Number.isFinite(b) && Number.isFinite(n) && Number.isFinite(t) ? splitBill(b, n, t) : null,
-      }
-    } catch {
-      return { of: null, what: null, change: null, tax: null, split: null }
-    }
-  }, [pct, of, part, whole, fromAmt, toAmt, bill, people, tip, taxInclusive])
+  const money = useMemo(
+    () => ({
+      of: solve([withoutSign(pct), of], percentOf),
+      what: solve([part, whole], whatPercent),
+      change: solve([fromAmt, toAmt], percentChange),
+      split: solve([bill, people, withoutSign(tip)], splitBill),
+    }),
+    [pct, of, part, whole, fromAmt, toAmt, bill, people, tip],
+  )
+  const ofAnswer = answer(money.of)
+  const whatAnswer = answer(money.what, '%')
+  const changeAnswer = answer(money.change, '%', money.change && money.change.n > 0n ? '+' : '')
 
-  const fmt = (n: number | null, digits = 4) =>
-    n == null || !Number.isFinite(n) ? '—' : Number(n.toPrecision(digits)).toString()
+  // Units had a tab here before they had a tool.
+  const [params] = useSearchParams()
+  if (params.get('mode') === 'units') return <Navigate to="/unit-converter" replace />
 
   return (
     <ToolLayout
-      title="Convert"
-      lede="Unix time, time zones, units, type scale, percent, GST, and a bill split — all in this tab."
+      title="Time, percent & GST"
+      lede="Read a Unix time in any time zone, work out a percentage or GST, and split a bill."
     >
       <Segmented
-        label="Mode"
+        label={L('What to work out', 'क्या निकालना है')}
         value={mode}
         options={[
-          { value: 'time', label: 'Time' },
-          { value: 'units', label: 'Units' },
-          { value: 'percent', label: 'Percent' },
+          { value: 'time', label: L('Time', 'समय') },
+          { value: 'percent', label: L('Percent', 'प्रतिशत') },
+          { value: 'gst', label: 'GST' },
         ]}
         onChange={setMode}
       />
+      <p className="hint">
+        {L('For kilos, miles, litres and more, open the ', 'किलो, मील, लीटर वग़ैरह के लिए ')}
+        <Link to="/unit-converter">{L('Unit converter', 'इकाई परिवर्तक')}</Link>
+        {L('.', ' खोलें।')}
+      </p>
 
       {mode === 'time' ? (
         <div className="split">
           <section className="panel">
             <label className="field">
-              <span>Unix, ISO, or any parseable date</span>
+              <span>{L('A date or a Unix time', 'कोई तारीख़ या Unix समय')}</span>
               <input
                 className="text-input"
                 value={timeInput}
-                onChange={(e) => setTimeInput(e.target.value)}
-                placeholder="1710000000 or 2026-03-09T12:00:00Z"
+                onChange={(e) => type(e.target.value)}
+                placeholder={L('1710000000 or 9 March 2026, 5:30 pm', '1710000000 या 9 मार्च 2026, 17:30')}
+                autoComplete="off"
+                spellCheck={false}
               />
             </label>
+            {moment.problem === null ? (
+              <ReadingNote
+                instant={moment.instant}
+                reading={moment.reading}
+                zoneName={zoneCity(homeZone)}
+                onUnit={setUnit}
+                onOrder={setOrder}
+                onDate={type}
+              />
+            ) : null}
             <div className="row" style={{ marginBottom: '1rem' }}>
-              <button type="button" className="btn" onClick={() => setTimeInput(String(Math.floor(Date.now() / 1000)))}>
-                Now (seconds)
+              <button type="button" className="btn conv-live" aria-pressed={live} onClick={() => type('')}>
+                <span className="conv-live-dot" data-on={live} aria-hidden="true" />
+                {L('Live now', 'अभी का समय')}
               </button>
-              <button type="button" className="btn" onClick={() => setTimeInput(String(Date.now()))}>
-                Now (ms)
+              <button type="button" className="btn" onClick={() => type(String(Math.floor(Date.now() / 1000)))}>
+                {L('Freeze (seconds)', 'रोकें (सेकंड)')}
               </button>
-              <button type="button" className="btn-ghost" onClick={() => setTimeInput('')}>
-                Live clock
+              <button type="button" className="btn" onClick={() => type(String(Date.now()))}>
+                {L('Freeze (ms)', 'रोकें (ms)')}
               </button>
             </div>
             {instant ? (
               <div className="stat-pills">
                 <button type="button" className="stat-pill" onClick={() => void copy(String(instant.unixSec), 'sec')}>
-                  <span>Unix sec</span>
+                  <span>
+                    {L('Unix seconds', 'Unix सेकंड')} {copied === 'sec' ? L('· Copied', '· कॉपी हुआ') : ''}
+                  </span>
                   <strong>{instant.unixSec}</strong>
-                  {copied === 'sec' ? <em>Copied</em> : null}
                 </button>
                 <button type="button" className="stat-pill" onClick={() => void copy(String(instant.unixMs), 'ms')}>
-                  <span>Unix ms</span>
+                  <span>
+                    {L('Unix milliseconds', 'Unix मिलीसेकंड')} {copied === 'ms' ? L('· Copied', '· कॉपी हुआ') : ''}
+                  </span>
                   <strong>{instant.unixMs}</strong>
-                  {copied === 'ms' ? <em>Copied</em> : null}
                 </button>
                 <button type="button" className="stat-pill" onClick={() => void copy(instant.iso, 'iso')}>
-                  <span>ISO UTC</span>
+                  <span>
+                    {L('ISO 8601, UTC', 'ISO 8601, UTC')} {copied === 'iso' ? L('· Copied', '· कॉपी हुआ') : ''}
+                  </span>
                   <strong>{instant.iso}</strong>
-                  {copied === 'iso' ? <em>Copied</em> : null}
                 </button>
               </div>
             ) : (
-              <p className="status-bad">Could not parse that instant.</p>
+              <ErrorText>
+                {moment.problem === 'impossible'
+                  ? L(
+                      'There is no such day or time. Check the day, month and hour.',
+                      'ऐसा कोई दिन या समय नहीं होता। दिन, महीना और घंटा जाँचें।',
+                    )
+                  : moment.problem === 'range'
+                    ? L(
+                        'This number is too large to be a date. Check it for extra digits.',
+                        'यह संख्या तारीख़ के लिए बहुत बड़ी है। देखें कि कोई अंक ज़्यादा तो नहीं।',
+                      )
+                    : L(
+                        'This does not read as a date. Try 1710000000, 2026-03-09 or 9 March 2026.',
+                        'यह तारीख़ नहीं लगती। 1710000000, 2026-03-09 या 9 मार्च 2026 जैसा लिखें।',
+                      )}
+              </ErrorText>
             )}
+            <p className="hint" style={{ marginTop: '0.75rem' }}>
+              {live
+                ? L('This is the time now, second by second.', 'यह अभी का समय है, हर सेकंड बदलता हुआ।')
+                : L('Choose any value to copy it.', 'कॉपी करने के लिए कोई भी मान चुनें।')}
+            </p>
+            <SendTo from="convert" text={instant ? `${instant.iso} · ${instant.unixSec}` : undefined} />
           </section>
           <aside className="panel">
             <label className="field">
-              <span>Home zone</span>
+              <span>{L('Your time zone', 'आपका समय क्षेत्र')}</span>
               <select value={homeZone} onChange={(e) => setHomeZone(e.target.value)}>
                 {[homeZone, ...COMMON_ZONES.filter((z) => z !== homeZone)].map((z) => (
                   <option key={z} value={z}>
-                    {z}
+                    {z.replace(/_/g, ' ')}
                   </option>
                 ))}
               </select>
             </label>
             {instant ? (
-              <table className="zone-table">
-                <thead>
-                  <tr>
-                    <th>Zone</th>
-                    <th>Local time</th>
-                    <th>Offset</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[homeZone, ...COMMON_ZONES.filter((z) => z !== homeZone)].map((z) => (
-                    <tr key={z}>
-                      <td>{z}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn-ghost"
-                          onClick={() => void copy(formatInZone(instant.date, z), z)}
-                        >
-                          {formatInZone(instant.date, z)}
-                          {copied === z ? ' ✓' : ''}
-                        </button>
-                      </td>
-                      <td>{zoneOffset(instant.date, z)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <ul className="conv-zones">
+                {[homeZone, ...COMMON_ZONES.filter((z) => z !== homeZone)].map((z) => {
+                  const parts = zoneParts(instant.date, z, language)
+                  return (
+                    <li key={z}>
+                      <button
+                        type="button"
+                        className="conv-zone"
+                        data-home={z === homeZone}
+                        onClick={() => void copy(formatInZone(instant.date, z), z)}
+                        title={L('Copy this local time', 'यह स्थानीय समय कॉपी करें')}
+                      >
+                        <span className="conv-zone-name">
+                          <strong>{zoneCity(z)}</strong>
+                          <small>{copied === z ? L('Copied', 'कॉपी हुआ') : parts.date}</small>
+                        </span>
+                        <span className="conv-zone-time">
+                          <strong>{parts.time}</strong>
+                          <small>{zoneOffset(instant.date, z)}</small>
+                        </span>
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
             ) : null}
-            <SendTo from="convert" text={instant ? `${instant.iso} · ${instant.unixSec}` : undefined} />
           </aside>
         </div>
       ) : null}
 
-      {mode === 'units' ? (
-        <div className="split">
-          <section className="panel">
-            <p className="banner" style={{ marginBottom: '1rem' }}>
-              This tab covers CSS type (px, rem, clamp) and quick basics. For 16 quantities — area, volume, speed, data,
-              pressure, fuel economy and more — open the <Link to="/unit-converter">Unit converter</Link>.
-            </p>
-            <Segmented
-              label="Family"
-              value={familyId}
-              options={FAMILIES.map((f) => ({ value: f.id, label: f.label }))}
-              onChange={(id) => {
-                const next = FAMILIES.find((f) => f.id === id) ?? FAMILIES[0]
-                setFamilyId(id)
-                setFromId(next.units[0].id)
-                setToId(next.units[1]?.id ?? next.units[0].id)
-              }}
-            />
-            <label className="field">
-              <span>Value</span>
-              <input
-                className="text-input"
-                inputMode="decimal"
-                value={unitValue}
-                onChange={(e) => setUnitValue(e.target.value)}
-              />
-            </label>
-            <div className="row" style={{ marginBottom: '1rem' }}>
-              <label className="field" style={{ flex: 1, marginBottom: 0 }}>
-                <span>From</span>
-                <select value={fromId} onChange={(e) => setFromId(e.target.value)}>
-                  {family.units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  setFromId(toId)
-                  setToId(fromId)
-                }}
-              >
-                Swap
-              </button>
-              <label className="field" style={{ flex: 1, marginBottom: 0 }}>
-                <span>To</span>
-                <select value={toId} onChange={(e) => setToId(e.target.value)}>
-                  {family.units.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {familyId === 'type' ? (
-              <label className="field">
-                <span>Root font size (px)</span>
-                <input
-                  className="text-input"
-                  inputMode="decimal"
-                  value={remRoot}
-                  onChange={(e) => setRemRoot(e.target.value)}
-                />
-              </label>
-            ) : null}
-            <p className="status-ok" style={{ fontSize: '1.5rem', fontWeight: 650 }}>
-              {unitOut == null ? '—' : `${fmt(unitOut)} ${family.units.find((u) => u.id === toId)?.label ?? ''}`}
-            </p>
-            <button
-              type="button"
-              className="btn"
-              disabled={unitOut == null}
-              onClick={() => unitOut != null && void copy(String(unitOut), 'unit')}
-            >
-              {copied === 'unit' ? 'Copied ✓' : 'Copy value'}
-            </button>
-          </section>
-          <aside className="panel">
-            <h3>Fluid clamp</h3>
-            <p className="hint">CSS that scales type between two viewport widths. Uses the same root size as rem.</p>
-            <div className="row">
-              <label className="field" style={{ flex: 1 }}>
-                <span>Min px</span>
-                <input className="text-input" value={minPx} onChange={(e) => setMinPx(e.target.value)} />
-              </label>
-              <label className="field" style={{ flex: 1 }}>
-                <span>Max px</span>
-                <input className="text-input" value={maxPx} onChange={(e) => setMaxPx(e.target.value)} />
-              </label>
-            </div>
-            <div className="row">
-              <label className="field" style={{ flex: 1 }}>
-                <span>Min vw</span>
-                <input className="text-input" value={minVw} onChange={(e) => setMinVw(e.target.value)} />
-              </label>
-              <label className="field" style={{ flex: 1 }}>
-                <span>Max vw</span>
-                <input className="text-input" value={maxVw} onChange={(e) => setMaxVw(e.target.value)} />
-              </label>
-            </div>
-            <textarea className="code-area" rows={3} readOnly value={clamp} />
-            <button type="button" className="btn btn-primary" onClick={() => void copy(clamp, 'clamp')}>
-              {copied === 'clamp' ? 'Copied ✓' : 'Copy CSS'}
-            </button>
-            <SendTo from="convert" text={clamp} />
-          </aside>
-        </div>
-      ) : null}
+      {mode === 'gst' ? <GstPanel /> : null}
 
       {mode === 'percent' ? (
         <div className="split">
           <section className="panel">
-            <h3>Percent of</h3>
-            <div className="row">
-              <label className="field" style={{ flex: 1 }}>
-                <span>%</span>
-                <input className="text-input" value={pct} onChange={(e) => setPct(e.target.value)} />
-              </label>
-              <label className="field" style={{ flex: 1 }}>
-                <span>Of amount</span>
-                <input className="text-input" value={of} onChange={(e) => setOf(e.target.value)} />
-              </label>
+            <div className="panel-section">
+              <h3>{L('Percent of', 'किसी राशि का प्रतिशत')}</h3>
+              <div className="conv-pair">
+                <TypedField label={L('Percent', 'प्रतिशत')} value={pct} onChange={setPct} signed percent />
+                <TypedField label={L('Of amount', 'किस राशि का')} value={of} onChange={setOf} signed />
+              </div>
+              <ConvResult
+                label={L(`${withoutSign(pct) || '0'}% of ${of || '0'}`, `${of || '0'} का ${withoutSign(pct) || '0'}%`)}
+                answer={ofAnswer}
+                onCopy={copy}
+                copied={copied}
+                id="of"
+              />
             </div>
-            <p className="status-ok">{fmt(money.of, 6)}</p>
-            <h3>What percent</h3>
-            <div className="row">
-              <label className="field" style={{ flex: 1 }}>
-                <span>Part</span>
-                <input className="text-input" value={part} onChange={(e) => setPart(e.target.value)} />
-              </label>
-              <label className="field" style={{ flex: 1 }}>
-                <span>Whole</span>
-                <input className="text-input" value={whole} onChange={(e) => setWhole(e.target.value)} />
-              </label>
+            <div className="panel-section">
+              <h3>{L('What percent', 'कितने प्रतिशत')}</h3>
+              <div className="conv-pair">
+                <TypedField label={L('Part', 'हिस्सा')} value={part} onChange={setPart} />
+                <TypedField label={L('Whole', 'कुल')} value={whole} onChange={setWhole} />
+              </div>
+              <ConvResult
+                label={L(
+                  `${part || '0'} is this share of ${whole || '0'}`,
+                  `${whole || '0'} में ${part || '0'} का हिस्सा`,
+                )}
+                answer={whatAnswer}
+                onCopy={copy}
+                copied={copied}
+                id="what"
+              />
+              {typed(whole)?.n === 0n ? (
+                <p className="hint conv-left" role="status">
+                  {L(
+                    'Nothing is a share of zero. Type a whole above it.',
+                    'शून्य का कोई हिस्सा नहीं होता। कुल राशि भरें।',
+                  )}
+                </p>
+              ) : null}
             </div>
-            <p className="status-ok">{money.what == null ? '—' : `${fmt(money.what)}%`}</p>
-            <h3>Change</h3>
-            <div className="row">
-              <label className="field" style={{ flex: 1 }}>
-                <span>From</span>
-                <input className="text-input" value={fromAmt} onChange={(e) => setFromAmt(e.target.value)} />
-              </label>
-              <label className="field" style={{ flex: 1 }}>
-                <span>To</span>
-                <input className="text-input" value={toAmt} onChange={(e) => setToAmt(e.target.value)} />
-              </label>
+            <div className="panel-section">
+              <h3>{L('Change', 'बदलाव')}</h3>
+              <div className="conv-pair">
+                <TypedField label={L('From', 'पहले')} value={fromAmt} onChange={setFromAmt} signed />
+                <TypedField label={L('To', 'अब')} value={toAmt} onChange={setToAmt} signed />
+              </div>
+              <ConvResult
+                label={
+                  !money.change || money.change.n === 0n
+                    ? L('Change', 'बदलाव')
+                    : money.change.n < 0n
+                      ? L('Decrease', 'कमी')
+                      : L('Increase', 'बढ़ोतरी')
+                }
+                answer={changeAnswer}
+                onCopy={copy}
+                copied={copied}
+                id="change"
+              />
+              {typed(fromAmt)?.n === 0n ? (
+                <p className="hint conv-left" role="status">
+                  {L('A change from zero has no percentage.', 'शून्य से हुए बदलाव का प्रतिशत नहीं निकलता।')}
+                </p>
+              ) : null}
+              {ofAnswer.rounded || whatAnswer.rounded || changeAnswer.rounded ? <RoundedNote /> : null}
             </div>
-            <p className="status-ok">{money.change == null ? '—' : `${fmt(money.change)}%`}</p>
           </section>
           <aside className="panel">
-            <h3>{L('GST / tax', 'जीएसटी / कर')}</h3>
-            <p className="hint">
-              {L(
-                'Uses the percent and amount from the left. Default 18% is a common GST rate.',
-                'बाएँ का प्रतिशत और राशि इस्तेमाल होती है। 18% आम जीएसटी दर है।',
-              )}
-            </p>
-            <label className="row">
-              <input type="checkbox" checked={taxInclusive} onChange={(e) => setTaxInclusive(e.target.checked)} />
-              {L('Amount already includes tax (reverse GST)', 'राशि में कर शामिल है (रिवर्स जीएसटी)')}
-            </label>
-            {money.tax ? (
-              <p className="status-ok">
-                {taxInclusive
-                  ? `Base ${fmt(money.tax.base)} · Tax ${fmt(money.tax.tax)} · Total ${fmt(money.tax.total)}`
-                  : `Tax ${fmt(money.tax.tax)} · Total ${fmt(money.tax.total)}`}
-              </p>
-            ) : (
-              <p className="hint">Enter a valid amount and rate.</p>
-            )}
-            <h3>Split a bill</h3>
-            <label className="field">
-              <span>Total</span>
-              <input className="text-input" value={bill} onChange={(e) => setBill(e.target.value)} />
-            </label>
-            <div className="row">
-              <label className="field" style={{ flex: 1 }}>
-                <span>People</span>
-                <input className="text-input" value={people} onChange={(e) => setPeople(e.target.value)} />
-              </label>
-              <label className="field" style={{ flex: 1 }}>
-                <span>Tip %</span>
-                <input className="text-input" value={tip} onChange={(e) => setTip(e.target.value)} />
-              </label>
+            <div className="panel-section">
+              <h3>{L('Split a bill', 'बिल बाँटें')}</h3>
+              <TypedField label={L('Total', 'कुल राशि')} value={bill} onChange={setBill} />
+              <div className="conv-pair">
+                <TypedField label={L('People', 'लोग')} value={people} onChange={setPeople} mode="numeric" />
+                <TypedField label={L('Tip %', 'टिप %')} value={tip} onChange={setTip} percent />
+              </div>
+              {
+                money.split ? (
+                  <div className="conv-stats">
+                    <div className="stat">
+                      <span className="stat-label">{L('Tip', 'टिप')}</span>
+                      <span className="stat-value">{grouped(toMoney(money.split.tip))}</span>
+                    </div>
+                    <div className="stat">
+                      <span className="stat-label">{L('Grand total', 'कुल योग')}</span>
+                      <span className="stat-value">{grouped(toMoney(money.split.grand))}</span>
+                    </div>
+                    <div className="stat" data-tone="accent">
+                      <span className="stat-label">{L('Each', 'हर एक')}</span>
+                      <span className="stat-value">{grouped(toMoney(money.split.each))}</span>
+                    </div>
+                  </div>
+                ) : typed(bill) && typed(withoutSign(tip)) && typed(people) ? (
+                  <ErrorText report={false}>{L('Need at least one person.', 'कम से कम एक व्यक्ति चाहिए।')}</ErrorText>
+                ) : null /* The box that cannot be read says so itself. */
+              }
+              {money.split && money.split.left.n !== 0n ? (
+                <p className="hint conv-left">
+                  {money.split.left.n > 0n
+                    ? L(
+                        `Rounded shares leave ${showExact(money.split.left).text} to pay.`,
+                        `बराबर हिस्सों के बाद ${showExact(money.split.left).text} और देना बाकी रहता है।`,
+                      )
+                    : L(
+                        `Rounded shares come to ${showExact(money.split.left).text.slice(1)} more than the total.`,
+                        `बराबर हिस्से कुल से ${showExact(money.split.left).text.slice(1)} ज़्यादा हैं।`,
+                      )}
+                </p>
+              ) : null}
             </div>
-            {money.split ? (
-              <p className="status-ok">
-                Tip {fmt(money.split.tip)} · Grand {fmt(money.split.grand)} · Each {fmt(money.split.each)}
-              </p>
-            ) : (
-              <p className="status-bad">Need at least one person.</p>
-            )}
           </aside>
         </div>
       ) : null}
     </ToolLayout>
+  )
+}
+
+function TypedField({
+  label,
+  value,
+  onChange,
+  mode = 'decimal',
+  signed,
+  percent,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  mode?: 'decimal' | 'numeric'
+  /** May be below zero, so a phone needs a way to type a minus. */
+  signed?: boolean
+  /** A share, so a % after the number is fine. */
+  percent?: boolean
+}) {
+  const { language } = useI18n()
+  const id = useId()
+  const unread = typed(percent ? withoutSign(value) : value) === null
+  const input = (
+    <input
+      id={id}
+      className="text-input"
+      inputMode={mode}
+      value={value}
+      aria-invalid={unread || undefined}
+      aria-describedby={unread ? `${id}-wrong` : undefined}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  )
+  return (
+    <div className="field conv-field">
+      <label className="field-label" htmlFor={id}>
+        {label}
+      </label>
+      {signed ? (
+        <Signed label={label} value={value} onChange={onChange}>
+          {input}
+        </Signed>
+      ) : (
+        input
+      )}
+      {unread ? (
+        <ErrorText id={`${id}-wrong`} className="conv-wrong" report={false}>
+          {unreadWords(value, language)}
+        </ErrorText>
+      ) : null}
+    </div>
+  )
+}
+
+function RoundedNote() {
+  const { language } = useI18n()
+  return (
+    <p className="hint conv-rounded">
+      {language === 'hi'
+        ? '≈ का मतलब है कि पूरा जवाब यहाँ दिखे अंकों से लंबा है।'
+        : '≈ means the full answer has more digits than shown here.'}
+    </p>
+  )
+}
+
+function ConvResult({
+  label,
+  answer: { text, plain },
+  id,
+  copied,
+  onCopy,
+}: {
+  label: string
+  answer: { text: string; plain: string }
+  id: string
+  copied: string | null
+  onCopy: (text: string, key: string) => Promise<unknown>
+}) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  return (
+    <button
+      type="button"
+      className="conv-result"
+      disabled={!plain}
+      onClick={() => void onCopy(plain, id)}
+      title={L('Copy', 'कॉपी करें')}
+    >
+      <span>{copied === id ? L('Copied', 'कॉपी हुआ') : label}</span>
+      <strong>{text}</strong>
+    </button>
   )
 }

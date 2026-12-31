@@ -63,6 +63,14 @@ describe('mode resolution', () => {
     expect(resolveTheme('system', pair, true)).toBe('midnight')
   })
 
+  it('starts in the clearest theme when the device asks for more contrast', () => {
+    expect(resolveTheme('system', DEFAULT_PAIR, false, true)).toBe('contrast')
+    expect(resolveTheme('system', DEFAULT_PAIR, true, true)).toBe('midnight')
+    // A theme somebody chose is never swapped for another.
+    expect(resolveTheme('light', DEFAULT_PAIR, false, true)).toBe('light')
+    expect(resolveTheme('system', { light: 'paper', dark: 'dark' }, false, true)).toBe('paper')
+  })
+
   it('still accepts a bare light or dark stored before this shipped', () => {
     expect(isThemeMode('light')).toBe(true)
     expect(isThemeMode('dark')).toBe(true)

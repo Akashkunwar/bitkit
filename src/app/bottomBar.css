@@ -1,0 +1,119 @@
+/* A real length, so that its change can wait (see below). */
+@property --bottom-bar {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
+.bottom-bar {
+  display: none;
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  /*
+   * What is fixed to the foot of the page adds this to its own distance.
+   * Pressing a button takes the focus out of a field, which brings the bar back.
+   * It waits a moment, or it would land between the finger and that button.
+   */
+  :root:has(.bottom-bar) {
+    --bottom-bar: 3.5rem;
+    transition: --bottom-bar 0s 0.4s;
+  }
+
+  /* An open keyboard leaves little room, and the bar would ride on top of it. */
+  :root:has(
+    :is(
+      textarea,
+      [contenteditable='true'],
+      input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'])
+    ):focus
+  ) {
+    --bottom-bar: 0px;
+    transition: none;
+  }
+
+  :root:has(
+      :is(
+        textarea,
+        [contenteditable='true'],
+        input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'])
+      ):focus
+    )
+    .bottom-bar {
+    visibility: hidden;
+    transition: none;
+  }
+
+  .bottom-bar {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 19;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 0 max(0.25rem, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px)
+      max(0.25rem, env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--line);
+    background: var(--bg-elev);
+    transition: visibility 0s 0.4s;
+  }
+
+  .bottom-bar > * {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 0.15rem;
+    height: 3.5rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    font: 600 0.75rem/1.2 var(--font-ui);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .bottom-bar > [aria-current='page'] {
+    color: var(--accent-strong);
+  }
+
+  .bottom-bar > :focus-visible {
+    outline-offset: -3px;
+  }
+
+  /* The last thing on the page has to scroll clear of the bar. */
+  .main-col:has(> .bottom-bar) {
+    padding-bottom: 3.5rem;
+  }
+}
+
+/* The list opens where the thumb already is. */
+.app-dialog:has(.bottom-sheet) {
+  place-items: end center;
+}
+
+.bottom-sheet-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bottom-sheet-list a {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 3rem;
+  color: var(--ink);
+  font-weight: 550;
+  text-decoration: none;
+}
+
+.bottom-sheet-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.bottom-sheet-list a[aria-current='page'] {
+  color: var(--accent-strong);
+}

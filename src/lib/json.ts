@@ -1,3 +1,5 @@
+import { respaceJson, scanJson, sortJsonKeys } from './exactJson'
+
 export type JsonError = {
   message: string
   line: number
@@ -156,32 +158,23 @@ export function validateJson(input: string): { value: unknown; error: null } | {
   }
 }
 
-function sortValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortValue)
-  if (value && typeof value === 'object') {
-    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b))
-    return Object.fromEntries(entries.map(([k, v]) => [k, sortValue(v)]))
-  }
-  return value
-}
-
 export type FormatOptions = {
   indent: '2' | '4' | 'tab'
   sortKeys?: boolean
 }
 
+/** Re-spaces the source text, so long IDs, 1.0, 1e400 and repeated keys come out as they went in. */
 export function formatJson(input: string, options: FormatOptions): string {
-  const parsed = JSON.parse(input) as unknown
-  const value = options.sortKeys ? sortValue(parsed) : parsed
-  const indent = options.indent === 'tab' ? '\t' : Number(options.indent)
-  return JSON.stringify(value, null, indent)
+  const indent = options.indent === 'tab' ? '\t' : ' '.repeat(Number(options.indent))
+  return respaceJson(options.sortKeys ? sortJsonKeys(input) : input, indent)
 }
 
 export function minifyJson(input: string): string {
-  return JSON.stringify(JSON.parse(input) as unknown)
+  return respaceJson(input, '')
 }
 
 export function jsonStats(input: string): JsonStats {
+  JSON.parse(input)
   const stats: JsonStats = {
     bytes: new TextEncoder().encode(input).length,
     keys: 0,
@@ -189,19 +182,23 @@ export function jsonStats(input: string): JsonStats {
     arrays: 0,
     objects: 0,
   }
-  const walk = (value: unknown, depth: number) => {
-    stats.depth = Math.max(stats.depth, depth)
-    if (Array.isArray(value)) {
-      stats.arrays += 1
-      for (const item of value) walk(item, depth + 1)
-    } else if (value && typeof value === 'object') {
-      stats.objects += 1
-      const entries = Object.entries(value as Record<string, unknown>)
-      stats.keys += entries.length
-      for (const [, v] of entries) walk(v, depth + 1)
+  let open = 0
+  scanJson(input, (token) => {
+    if (token === '}' || token === ']') {
+      open -= 1
+      return
     }
-  }
-  walk(JSON.parse(input) as unknown, 1)
+    if (token === ',') return
+    if (token === ':') {
+      stats.keys += 1
+      return
+    }
+    stats.depth = Math.max(stats.depth, open + 1)
+    if (token === '{') stats.objects += 1
+    else if (token === '[') stats.arrays += 1
+    else return
+    open += 1
+  })
   return stats
 }
 

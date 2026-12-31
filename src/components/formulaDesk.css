@@ -1,0 +1,33 @@
+.formula-results > .stat {
+  position: relative;
+  padding-inline-end: 2.9rem;
+}
+
+.formula-results .stat-value {
+  white-space: pre-wrap;
+}
+
+/* A recipe or a list reads as text, on a row of its own. */
+.formula-results > .stat[data-lines='true'] {
+  grid-column: 1 / -1;
+}
+
+.formula-results > .stat[data-lines='true'] .stat-value {
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.6;
+}
+
+.formula-copy {
+  position: absolute;
+  inset-block-start: 0.35rem;
+  inset-inline-end: 0.35rem;
+}
+
+@media (pointer: coarse) {
+  .formula-results > .stat {
+    min-height: 4rem;
+    padding-inline-end: 3.4rem;
+  }
+}

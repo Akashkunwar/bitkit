@@ -1,3 +1,14 @@
+import {
+  builtInFormat,
+  hasDay,
+  hasTime,
+  isDateFormat,
+  serialToDate,
+  showCell,
+  showWords,
+  type CellLocale,
+} from './cellFormat'
+import { showDate } from './numberStyle'
 import { unzip, type ZipFile } from './zipRead'
 import { zipStore, type ZipEntry } from './zip'
 
@@ -118,14 +129,57 @@ function unescapeXml(value: string): string {
     .replaceAll('&amp;', '&')
 }
 
+const patterns = new Map<string, RegExp>()
+
+/** Asked for once or more for every cell, so each one is made only once. */
+function pattern(source: string, flags = ''): RegExp {
+  let made = patterns.get(source)
+  if (!made) patterns.set(source, (made = new RegExp(source, flags)))
+  return made
+}
+
+/** Some programs write every tag with a prefix, such as <x:row>. */
 function textOf(xml: string, tag: string): string[] {
   const out: string[] = []
-  const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>|<${tag}(?:\\s[^>]*)?/>`, 'g')
+  const re = pattern(`<(?:\\w+:)?${tag}(?:\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</(?:\\w+:)?${tag}>)`, 'g')
   for (const m of xml.matchAll(re)) out.push(m[1] ?? '')
   return out
 }
 
-export type XlsxSheet = { name: string; rows: string[][] }
+function attrOf(attrs: string, name: string): string | undefined {
+  const found = pattern(`(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`).exec(attrs)
+  const value = found?.[1] ?? found?.[2]
+  return value === undefined ? undefined : unescapeXml(value)
+}
+
+const isOn = (value: string | undefined) => value === '1' || value === 'true'
+
+/** Excel writes a line break and other signs that XML forbids as _x000D_. */
+function cellWords(xml: string): string {
+  // The small letters that say how a Japanese name is read are kept beside it, and are not part of it.
+  const plain = xml.replace(/<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g, '')
+  return unescapeXml(textOf(plain, 't').join(''))
+    .replace(/_x([0-9A-Fa-f]{4})_/g, (_, code: string) => String.fromCharCode(parseInt(code, 16)))
+    .replace(/\r\n?/g, '\n')
+}
+
+export type XlsxSheet = {
+  name: string
+  /**
+   * Values to work with: a day as 2026-12-22, TRUE and FALSE, and numbers without
+   * the signs around them, so 18% is 0.18 and ₹1,234.50 is 1234.5.
+   */
+  rows: string[][]
+  /** The same cells as the spreadsheet shows them, such as 22-Dec-2026, 18% and ₹1,234.50. */
+  shown: string[][]
+  /** Set when the sheet is hidden in the spreadsheet. */
+  hidden: boolean
+  /** Rows and columns that are hidden in the spreadsheet, as places in `rows`. */
+  hiddenRows: Set<number>
+  hiddenColumns: Set<number>
+  /** Sums saved without their answer, as files made by a script are. Their cells are empty. */
+  unsolved: number
+}
 
 function sheetPathFromRel(target: string): string {
   if (target.startsWith('/')) return target.slice(1)
@@ -133,79 +187,151 @@ function sheetPathFromRel(target: string): string {
   return `xl/${target.replace(/^\.\//, '')}`
 }
 
-function parseWorkbookSheets(files: ZipFile[]): { name: string; path: string }[] {
+type ListedSheet = { name: string; path: string; hidden: boolean }
+
+function parseWorkbookSheets(files: ZipFile[]): ListedSheet[] {
   const decoder = new TextDecoder()
   const workbook = files.find((f) => f.name === 'xl/workbook.xml')
   const rels = files.find((f) => f.name === 'xl/_rels/workbook.xml.rels')
   if (!workbook) return []
   const relMap = new Map<string, string>()
   if (rels) {
-    const xml = decoder.decode(rels.data)
-    for (const m of xml.matchAll(/Id="([^"]+)"[^>]*Target="([^"]+)"|Target="([^"]+)"[^>]*Id="([^"]+)"/g)) {
-      const id = m[1] || m[4]
-      const target = m[2] || m[3]
+    for (const m of decoder.decode(rels.data).matchAll(/<(?:\w+:)?Relationship\b([^>]*)>/g)) {
+      const id = attrOf(m[1], 'Id')
+      const target = attrOf(m[1], 'Target')
       if (id && target) relMap.set(id, sheetPathFromRel(target))
     }
   }
   const book = decoder.decode(workbook.data)
-  const sheets: { name: string; path: string }[] = []
-  for (const m of book.matchAll(/<sheet\b([^>]+)\/>/g)) {
+  const sheets: ListedSheet[] = []
+  for (const m of book.matchAll(/<(?:\w+:)?sheet\b([^>]+)>/g)) {
     const attrs = m[1]
-    const name = attrs.match(/name="([^"]+)"/)?.[1] ?? `Sheet${sheets.length + 1}`
-    const rid = attrs.match(/r:id="([^"]+)"/)?.[1]
-    const path = (rid && relMap.get(rid)) || `xl/worksheets/sheet${sheets.length + 1}.xml`
-    sheets.push({ name: unescapeXml(name), path })
+    const rid = attrOf(attrs, '\\w+:id')
+    sheets.push({
+      name: attrOf(attrs, 'name') ?? `Sheet${sheets.length + 1}`,
+      path: (rid && relMap.get(rid)) || `xl/worksheets/sheet${sheets.length + 1}.xml`,
+      hidden: /hidden/i.test(attrOf(attrs, 'state') ?? ''),
+    })
   }
   return sheets
 }
 
-function rowsFromSheetXml(xml: string, shared: string[]): string[][] {
-  const rows: string[][] = []
-  for (const m of xml.matchAll(/<row(?:\s[^>]*)?>([\s\S]*?)<\/row>/g)) {
-    const cells: string[] = []
-    for (const c of m[1].matchAll(/<c\s([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const attrs = c[1]
-      const body = c[2] ?? ''
-      const ref = attrs.match(/r="([A-Z]+\d+)"/)?.[1]
-      const type = attrs.match(/t="([^"]+)"/)?.[1]
-      let value: string
-      if (type === 's') {
-        const idx = Number(textOf(body, 'v')[0] ?? '')
-        value = shared[idx] ?? ''
-      } else if (type === 'inlineStr') {
-        value = unescapeXml(textOf(body, 't').join(''))
-      } else {
-        value = unescapeXml(textOf(body, 'v')[0] ?? '')
-      }
-      const at = ref ? columnIndex(ref) : cells.length
-      while (cells.length < at) cells.push('')
-      cells[at] = value
-    }
-    rows.push(cells)
+/** The number format of each cell style, in the order the cells refer to them. */
+function cellFormats(xml: string): string[] {
+  const own = new Map<number, string>()
+  for (const m of xml.matchAll(/<(?:\w+:)?numFmt\b([^>]*)>/g)) {
+    own.set(Number(attrOf(m[1], 'numFmtId')), attrOf(m[1], 'formatCode') ?? 'General')
   }
-  const width = rows.reduce((n, r) => Math.max(n, r.length), 0)
-  return rows.map((r) => {
-    const padded = [...r]
-    while (padded.length < width) padded.push('')
-    return padded
+  const styles = textOf(xml, 'cellXfs')[0] ?? ''
+  return [...styles.matchAll(/<(?:\w+:)?xf\b([^>]*)>/g)].map((m) => {
+    const id = Number(attrOf(m[1], 'numFmtId') ?? 0)
+    return own.get(id) ?? builtInFormat(id)
   })
 }
 
+type Book = { shared: string[]; formats: string[]; date1904: boolean; locale: CellLocale }
+type Cell = { value: string; shown: string }
+
+/** A day as 2026-12-22, with the time behind it when there is one. */
+function plainDate(serial: number, format: string, date1904: boolean): string | null {
+  const date = serialToDate(Math.round(serial * 86_400) / 86_400, date1904)
+  if (!date) return null
+  const [day, time] = date.toISOString().slice(0, 19).split('T')
+  const clock = time.endsWith(':00') ? time.slice(0, 5) : time
+  if (!hasDay(format)) return serial < 1 ? clock : null
+  return hasTime(format) || time !== '00:00:00' ? `${day} ${clock}` : day
+}
+
+function readCell(attrs: string, body: string, book: Book): Cell {
+  const type = attrOf(attrs, 't')
+  const format = book.formats[Number(attrOf(attrs, 's') ?? 0)] ?? 'General'
+  const words = (value: string): Cell => ({ value, shown: showWords(value, format) })
+  if (type === 'inlineStr') return words(cellWords(body))
+  const raw = unescapeXml(textOf(body, 'v')[0] ?? '')
+  if (type === 's') return words(book.shared[Number(raw)] ?? '')
+  if (type === 'str') return words(raw)
+  if (type === 'e' || !raw.trim()) return { value: raw.trim(), shown: raw.trim() }
+  if (type === 'b') {
+    const value = isOn(raw.trim()) ? 'TRUE' : 'FALSE'
+    return { value, shown: value }
+  }
+  if (type === 'd') {
+    const value = raw
+      .replace('T00:00:00', '')
+      .replace('T', ' ')
+      .replace(/(?:\.0+)?Z?$/, '')
+    return { value, shown: value }
+  }
+  const number = Number(raw)
+  if (!Number.isFinite(number)) return { value: raw, shown: raw }
+  const { date1904, locale } = book
+  const shown = showCell(number, format, { date1904, locale })
+  const day = isDateFormat(format) ? plainDate(number, format, date1904) : null
+  if (day) return { value: day, shown }
+  // 0.1 + 0.2 is stored as 0.30000000000000004. A spreadsheet has fifteen digits, and so has this.
+  const noisy = raw.includes('.') && raw.replace(/[eE].*$|\D/g, '').replace(/^0+/, '').length > 15
+  return { value: noisy ? String(Number(number.toPrecision(15))) : raw.trim(), shown }
+}
+
+function readSheet(xml: string, book: Book): Omit<XlsxSheet, 'name' | 'hidden'> {
+  const rows: Cell[][] = []
+  const hiddenRows = new Set<number>()
+  const hiddenColumns = new Set<number>()
+  let unsolved = 0
+  for (const m of xml.matchAll(/<(?:\w+:)?col\b([^>]*)>/g)) {
+    if (!isOn(attrOf(m[1], 'hidden'))) continue
+    const last = Math.min(Number(attrOf(m[1], 'max')), 16_384)
+    for (let c = Number(attrOf(m[1], 'min')); c <= last; c += 1) hiddenColumns.add(c - 1)
+  }
+  for (const m of xml.matchAll(/<(?:\w+:)?row(?:\s([^>]*?))?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)) {
+    if (isOn(attrOf(m[1] ?? '', 'hidden'))) hiddenRows.add(rows.length)
+    const cells: Cell[] = []
+    for (const c of (m[2] ?? '').matchAll(/<(?:\w+:)?c(?:\s([^>]*?))?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+      const attrs = c[1] ?? ''
+      const ref = attrOf(attrs, 'r')
+      const at = ref ? columnIndex(ref) : cells.length
+      if (at > 16_383) continue
+      while (cells.length < at) cells.push({ value: '', shown: '' })
+      cells[at] = readCell(attrs, c[2] ?? '', book)
+      // An answer that is no letters at all is marked as text.
+      if (!cells[at].value && /<(?:\w+:)?f[\s>/]/.test(c[2] ?? '') && attrOf(attrs, 't') !== 'str') unsolved += 1
+    }
+    rows.push(cells)
+  }
+  const width = rows.reduce((n, row) => Math.max(n, row.length), 0)
+  const grid = (part: keyof Cell) => rows.map((row) => Array.from({ length: width }, (_, c) => row[c]?.[part] ?? ''))
+  return { rows: grid('value'), shown: grid('shown'), hiddenRows, hiddenColumns, unsolved }
+}
+
+const DEVICE: CellLocale = {
+  shortDate: (date) => showDate(date, { day: 'numeric', month: 'numeric', year: 'numeric', timeZone: 'UTC' }),
+}
+
 export async function readXlsxWorkbook(bytes: Uint8Array): Promise<XlsxSheet[]> {
-  const files = await unzip(bytes)
+  // Pictures and charts can be most of the file, and nothing here reads them.
+  const files = await unzip(bytes, (name) => /\.(?:xml|rels)$/i.test(name))
   const decoder = new TextDecoder()
-  const sharedPart = files.find((f) => f.name === 'xl/sharedStrings.xml')
-  const shared = sharedPart
-    ? textOf(decoder.decode(sharedPart.data), 'si').map((si) => unescapeXml(textOf(si, 't').join('')))
-    : []
+  const part = (name: string) => {
+    const file = files.find((f) => f.name.toLowerCase() === name.toLowerCase())
+    return file ? decoder.decode(file.data) : ''
+  }
+  const book: Book = {
+    shared: textOf(part('xl/sharedStrings.xml'), 'si').map(cellWords),
+    formats: cellFormats(part('xl/styles.xml')),
+    date1904: /<(?:\w+:)?workbookPr\b[^>]*\bdate1904\s*=\s*["'](?:1|true)["']/.test(part('xl/workbook.xml')),
+    locale: DEVICE,
+  }
   const listed = parseWorkbookSheets(files)
   const fallback = files.filter((f) => /^xl\/worksheets\/sheet\d+\.xml$/.test(f.name))
-  const targets = listed.length ? listed : fallback.map((f, i) => ({ name: `Sheet${i + 1}`, path: f.name }))
+  const targets: ListedSheet[] = listed.length
+    ? listed
+    : fallback.map((f, i) => ({ name: `Sheet${i + 1}`, path: f.name, hidden: false }))
   const out: XlsxSheet[] = []
-  for (const sheet of targets) {
-    const file = files.find((f) => f.name === sheet.path || f.name.endsWith(sheet.path.replace(/^xl\//, '')))
-    if (!file) continue
-    out.push({ name: sheet.name, rows: rowsFromSheetXml(decoder.decode(file.data), shared) })
+  for (const { name, path, hidden } of targets) {
+    // A sheet that is only a chart has no cells.
+    if (/chartsheets\//.test(path)) continue
+    const file = files.find((f) => f.name === path || f.name.endsWith(path.replace(/^xl\//, '')))
+    if (file) out.push({ name, hidden, ...readSheet(decoder.decode(file.data), book) })
   }
   if (!out.length) throw new Error('No worksheet found in that .xlsx file.')
   return out

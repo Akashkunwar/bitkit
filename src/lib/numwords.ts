@@ -1,3 +1,5 @@
+import { exact, toMoney, type Exact } from './exact'
+
 export type WordScale = 'indian' | 'international'
 
 const ONES = [
@@ -52,9 +54,11 @@ function indianWords(n: number): string {
 }
 
 const SHORT_SCALE = ['', 'thousand', 'million', 'billion', 'trillion', 'quadrillion', 'quintillion']
+const HINDI_SHORT_SCALE = ['', 'हज़ार', 'मिलियन', 'बिलियन', 'ट्रिलियन', 'क्वाड्रिलियन', 'क्विंटिलियन']
 
-function internationalWords(n: number): string {
-  if (n === 0) return 'zero'
+function internationalWords(n: number, language: WordLanguage): string {
+  const hindi = language === 'hi'
+  if (n === 0) return hindi ? HINDI[0] : 'zero'
   const groups: number[] = []
   let rest = n
   while (rest > 0) {
@@ -65,9 +69,10 @@ function internationalWords(n: number): string {
   for (let i = groups.length - 1; i >= 0; i -= 1) {
     const value = groups[i]
     if (!value) continue
-    const scale = SHORT_SCALE[i] ? ` ${SHORT_SCALE[i]}` : ''
-    const lead = i === 0 && value < 100 && parts.length ? 'and ' : ''
-    parts.push(`${lead}${underThousand(value)}${scale}`)
+    const word = (hindi ? HINDI_SHORT_SCALE : SHORT_SCALE)[i]
+    const scale = word ? ` ${word}` : ''
+    const lead = !hindi && i === 0 && value < 100 && parts.length ? 'and ' : ''
+    parts.push(`${lead}${hindi ? hindiBelowThousand(value) : underThousand(value)}${scale}`)
   }
   return parts.join(' ')
 }
@@ -203,14 +208,8 @@ export function integerToWords(n: number, scale: WordScale = 'indian', language:
   if (!Number.isFinite(n)) throw new Error('That is not a number.')
   const whole = Math.abs(Math.trunc(n))
   if (whole > Number.MAX_SAFE_INTEGER) throw new Error('That number is too large to spell out exactly.')
-  const words =
-    language === 'hi'
-      ? scale === 'indian'
-        ? hindiIndian(whole)
-        : internationalWords(whole)
-      : scale === 'indian'
-        ? indianWords(whole)
-        : internationalWords(whole)
+  const indian = language === 'hi' ? hindiIndian : indianWords
+  const words = scale === 'indian' ? indian(whole) : internationalWords(whole, language)
   if (language === 'hi' && n < 0) return `ऋण ${words}`
   return n < 0 ? `minus ${words}` : words
 }
@@ -225,27 +224,42 @@ export type MoneyOptions = {
   chequeStyle?: boolean
 }
 
-export function amountToWords(value: number, options: MoneyOptions = {}): string {
-  const { scale = 'indian', language = 'en', major = 'rupees', minor = 'paise', chequeStyle = true } = options
-  const majorWord = language === 'hi' && major === 'rupees' ? 'रुपये' : major
-  const minorWord = language === 'hi' && minor === 'paise' ? 'पैसे' : minor
-  if (!Number.isFinite(value)) throw new Error('That is not a number.')
-  const negative = value < 0
-  const abs = Math.abs(value)
-  const whole = Math.trunc(abs)
-  // Rounded to two places first, so 1.005 does not become "zero paise".
-  const fraction = Math.round((abs - whole) * 100)
-  // Rounding can carry into the whole part (e.g. 1.999 -> 2 and 00).
-  const carried = fraction === 100
-  const wholeFinal = carried ? whole + 1 : whole
-  const fractionFinal = carried ? 0 : fraction
+/** By the word for many: the word for exactly one, and both of them in Hindi. */
+const MONEY_WORDS: Record<string, { one: string; hi: string; hiOne: string }> = {
+  rupees: { one: 'rupee', hi: 'रुपये', hiOne: 'रुपया' },
+  paise: { one: 'paisa', hi: 'पैसे', hiOne: 'पैसा' },
+  dollars: { one: 'dollar', hi: 'डॉलर', hiOne: 'डॉलर' },
+  cents: { one: 'cent', hi: 'सेंट', hiOne: 'सेंट' },
+  euros: { one: 'euro', hi: 'यूरो', hiOne: 'यूरो' },
+  pounds: { one: 'pound', hi: 'पाउंड', hiOne: 'पाउंड' },
+  pence: { one: 'penny', hi: 'पेंस', hiOne: 'पेनी' },
+  dirhams: { one: 'dirham', hi: 'दिरहम', hiOne: 'दिरहम' },
+  fils: { one: 'fils', hi: 'फ़िल्स', hiOne: 'फ़िल्स' },
+}
 
-  const parts = [`${integerToWords(wholeFinal, scale, language)} ${majorWord}`]
-  if (fractionFinal) {
-    const join = language === 'hi' ? 'और' : 'and'
-    parts.push(`${join} ${integerToWords(fractionFinal, scale, language)} ${minorWord}`)
-  }
-  let out = parts.join(' ')
+/** "rupees", or "rupee" when there is exactly one. A name that is not in the list stays as it is. */
+export function moneyWord(name: string, count: number, language: WordLanguage = 'en'): string {
+  const known = MONEY_WORDS[name]
+  if (!known) return name
+  if (language === 'hi') return count === 1 ? known.hiOne : known.hi
+  return count === 1 ? known.one : name
+}
+
+export function amountToWords(value: number | Exact, options: MoneyOptions = {}): string {
+  const { scale = 'indian', language = 'en', major = 'rupees', minor = 'paise', chequeStyle = true } = options
+  if (typeof value === 'number' && !Number.isFinite(value)) throw new Error('That is not a number.')
+  // Rounded as written: 1.005 is 1.01, and 1.999 carries over into 2.
+  const money = toMoney(typeof value === 'number' ? exact(value) : value)
+  const negative = money.startsWith('-')
+  const [whole, fraction] = money.replace('-', '').split('.').map(Number)
+
+  const say = (count: number, name: string) =>
+    `${integerToWords(count, scale, language)} ${moneyWord(name, count, language)}`
+  const parts: string[] = []
+  // 0.50 is "fifty paise", but 0 is still "zero rupees".
+  if (whole || !fraction) parts.push(say(whole, major))
+  if (fraction) parts.push(say(fraction, minor))
+  let out = parts.join(language === 'hi' ? ' और ' : ' and ')
   if (chequeStyle) out += language === 'hi' ? ' मात्र' : ' only'
   if (negative) out = language === 'hi' ? `ऋण ${out}` : `minus ${out}`
   return out
@@ -256,9 +270,11 @@ export function titleCase(input: string): string {
 }
 
 /** Digit grouping: 12,34,567 for the Indian scale, 1,234,567 otherwise. */
-export function groupDigits(value: number, scale: WordScale = 'indian'): string {
-  const negative = value < 0
-  const [whole, decimals] = Math.abs(value).toFixed(2).split('.')
+export function groupDigits(value: number | Exact, scale: WordScale = 'indian'): string {
+  if (typeof value === 'number' && !Number.isFinite(value)) return String(value)
+  const money = toMoney(typeof value === 'number' ? exact(value) : value)
+  const negative = money.startsWith('-')
+  const [whole, decimals] = money.replace('-', '').split('.')
   let grouped: string
   if (scale === 'indian') {
     const last3 = whole.slice(-3)

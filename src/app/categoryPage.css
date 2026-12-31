@@ -1,0 +1,52 @@
+.category-page .category-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.category-page .finder {
+  margin-top: 0;
+}
+
+.category-title {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.category-title h1 {
+  margin: 0;
+  font-size: clamp(1.6rem, 2.6vw, 2.15rem);
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+}
+
+.category-title .lede {
+  margin: 0.3rem 0 0;
+  font-size: 0.98rem;
+}
+
+.game-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+@media (pointer: coarse) {
+  .game-filters .chip {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 560px) {
+  .category-title {
+    gap: 0.8rem;
+  }
+
+  .category-title .tool-icon-lg {
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 13px;
+  }
+}

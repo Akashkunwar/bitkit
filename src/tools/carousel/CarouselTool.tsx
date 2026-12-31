@@ -1,209 +1,99 @@
-import { useEffect, useState } from 'react'
-import { ToolLayout } from '../../components/ToolLayout'
+import { X } from 'lucide-react'
 import { DropZone } from '../../components/DropZone'
-import { SendTo } from '../../components/SendTo'
-import { triggerDownload, saveAs } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { Segmented } from '../../components/Segmented'
+import { ToolLayout } from '../../components/ToolLayout'
+import { useI18n } from '../../lib/i18n'
+import { useOpenPicture } from '../../lib/image/useOpenPicture'
 import { useHandoff } from '../../lib/useHandoff'
-import { formatBytes } from '../../lib/format'
-import { zipStore } from '../../lib/zip'
-import { decodeImage } from '../../lib/image/compress'
-import { CAROUSEL_PRESETS, sliceCarousel, suggestPanels, type Panel } from '../../lib/carousel'
-import { CAPPED_HINT } from '../../lib/image/safeCanvas'
+import { usePasteFiles } from '../../lib/usePasteFiles'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useRemoval } from '../../lib/useRemoval'
+import { PostsPanel } from './PostsPanel'
+import { TilesPanel } from './TilesPanel'
+import './carousel.css'
+
+const MODES = ['grid', 'carousel', 'tiles'] as const
 
 export default function CarouselTool() {
-  const [file, setFile] = useState<File | null>(null)
-  const [size, setSize] = useState<{ width: number; height: number } | null>(null)
-  const [presetId, setPresetId] = useState(CAROUSEL_PRESETS[0].id)
-  const [panels, setPanels] = useState(3)
-  const [overlap, setOverlap] = useState(0)
-  const [numbered, setNumbered] = useState(true)
-  const [background, setBackground] = useState('#ffffff')
-  const [output, setOutput] = useState<Panel[]>([])
-  const [urls, setUrls] = useState<string[]>([])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [capped, setCapped] = useState(false)
-
-  const preset = CAROUSEL_PRESETS.find((p) => p.id === presetId) ?? CAROUSEL_PRESETS[0]
-
-  useEffect(() => {
-    return () => {
-      for (const url of urls) URL.revokeObjectURL(url)
-    }
-  }, [urls])
-
-  const take = async (next: File) => {
-    setError(null)
-    setOutput([])
-    setCapped(false)
-    setFile(next)
-    try {
-      const decoded = await decodeImage(next)
-      const width = 'naturalWidth' in decoded && decoded.naturalWidth ? decoded.naturalWidth : decoded.width
-      const height = 'naturalHeight' in decoded && decoded.naturalHeight ? decoded.naturalHeight : decoded.height
-      setSize({ width, height })
-      setPanels(suggestPanels(width, height, preset))
-      if ('close' in decoded) decoded.close()
-    } catch {
-      setError('Could not read that image.')
-    }
-  }
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const takeOut = useRemoval()
+  const [mode, setMode] = useQueryMode(MODES, 'grid')
+  const { picture, setPicture, opening, problem, open } = useOpenPicture()
 
   useHandoff((payload) => {
-    const image = payload.files?.find((f) => f.type.startsWith('image/'))
-    if (image) void take(image)
+    if (payload.files?.length) void open(payload.files)
   })
+  usePasteFiles((files) => void open(files))
 
-  const run = async () => {
-    if (!file) return
-    setBusy(true)
-    setError(null)
-    try {
-      const result = await sliceCarousel(file, { preset, panels, overlap, background, numbered })
-      setUrls((old) => {
-        for (const url of old) URL.revokeObjectURL(url)
-        return result.panels.map((p) => URL.createObjectURL(p.blob))
-      })
-      setOutput(result.panels)
-      setCapped(result.capped)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not slice that image.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const downloadAll = async () => {
-    const entries = await Promise.all(
-      output.map(async (panel) => ({
-        name: `panel-${String(panel.index + 1).padStart(2, '0')}.jpg`,
-        data: new Uint8Array(await panel.blob.arrayBuffer()),
-      })),
-    )
-    const zip = zipStore(entries)
-    void saveAs(new Blob([zip.slice().buffer as ArrayBuffer], { type: 'application/zip' }), 'carousel.zip')
-  }
+  const hint = {
+    grid: L(
+      'One picture across 3, 6 or 9 posts, so your profile shows it whole.',
+      'एक तस्वीर 3, 6 या 9 पोस्ट में, ताकि प्रोफ़ाइल पर वह पूरी दिखे।',
+    ),
+    carousel: L(
+      'A wide picture, such as a panorama, cut into slides that join up as people swipe.',
+      'चौड़ी तस्वीर, जैसे पैनोरमा, स्लाइड में कटती है जो स्वाइप करने पर जुड़ी दिखती हैं।',
+    ),
+    tiles: L(
+      'Any number of rows and columns, or tiles of one size, in the full quality of the picture.',
+      'जितनी चाहें पंक्तियाँ और कॉलम, या एक ही आकार के टुकड़े, तस्वीर की पूरी क्वालिटी में।',
+    ),
+  }[mode]
 
   return (
-    <ToolLayout
-      title="Carousel splitter"
-      lede="Slice one wide image into swipeable panels for Instagram or LinkedIn. Post them in order."
-    >
-      <DropZone
-        accept="image/*"
-        label="Drop a wide image — a panorama, a long graphic, or a screenshot."
-        hint="Panels are cut left to right and numbered so you upload them in the right order."
-        onFiles={(files) => {
-          const image = files.find((f) => f.type.startsWith('image/'))
-          if (image) void take(image)
-          else setError('That is not an image.')
-        }}
+    <ToolLayout title="Split image" lede="Cut a picture into a profile grid, slides to swipe, or tiles of any size.">
+      <Segmented
+        label={L('Cut it into', 'किसमें काटें')}
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'grid', label: L('Profile grid', 'प्रोफ़ाइल ग्रिड') },
+          { value: 'carousel', label: L('Carousel', 'कैरोसेल') },
+          { value: 'tiles', label: L('Custom tiles', 'अपने हिसाब से') },
+        ]}
       />
-      {error ? <p className="status-bad">{error}</p> : null}
-
-      {file && size ? (
-        <>
-          <p className="hint">
-            {file.name} · {size.width}×{size.height} · {formatBytes(file.size)}
-          </p>
-          {capped ? <p className="banner warn">{CAPPED_HINT}</p> : null}
-
-          <div className="split">
-            <label className="field">
-              <span>Panel shape</span>
-              <select
-                className="text-input"
-                value={presetId}
-                onChange={(e) => {
-                  setPresetId(e.target.value)
-                  const next = CAROUSEL_PRESETS.find((p) => p.id === e.target.value)
-                  if (next && size) setPanels(suggestPanels(size.width, size.height, next))
-                }}
-              >
-                {CAROUSEL_PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label} — {p.width}×{p.height}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>Panels — {panels}</span>
-              <input type="range" min={2} max={10} value={panels} onChange={(e) => setPanels(Number(e.target.value))} />
-            </label>
-          </div>
-
-          <div className="split">
-            <label className="field">
-              <span>Seam overlap — {overlap}px of the neighbour repeated</span>
-              <input
-                type="range"
-                min={0}
-                max={120}
-                value={overlap}
-                onChange={(e) => setOverlap(Number(e.target.value))}
-              />
-            </label>
-            <label className="field">
-              <span>Background — shows if a panel does not fill</span>
-              <input
-                type="color"
-                className="text-input"
-                value={background}
-                onChange={(e) => setBackground(e.target.value)}
-              />
-            </label>
-          </div>
-
-          <label className="row">
-            <input type="checkbox" checked={numbered} onChange={(e) => setNumbered(e.target.checked)} />
-            Stamp 1/{panels} on each panel
-          </label>
-
-          <div className="row" style={{ marginTop: '0.9rem', flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void run()}>
-              {busy ? 'Slicing…' : 'Slice into panels'}
-            </button>
-            {output.length ? (
-              <button type="button" className="btn" onClick={() => void downloadAll()}>
-                Download all as ZIP
-              </button>
-            ) : null}
-          </div>
-        </>
-      ) : null}
-
-      {output.length ? (
-        <>
-          <p className="field-label" style={{ marginTop: '1.2rem' }}>
-            {output.length} panels — post left to right
-          </p>
-          <div className="panel-strip">
-            {output.map((panel, i) => (
-              <figure key={panel.index} className="panel-card">
-                <img src={urls[i]} alt={`Panel ${panel.index + 1}`} />
-                <figcaption>
-                  <span>{panel.index + 1}</span>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    onClick={() => triggerDownload(panel.blob, `panel-${String(panel.index + 1).padStart(2, '0')}.jpg`)}
-                  >
-                    Save
-                  </button>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </>
-      ) : null}
-
-      {output.length ? (
-        <SendTo
-          from="carousel"
-          files={output.map((p) => new File([p.blob], `panel-${p.index + 1}.jpg`, { type: 'image/jpeg' }))}
+      {picture ? (
+        <div className="toolbar">
+          <strong>
+            {picture.name}{' '}
+            <span className="muted">
+              · {picture.fullWidth} × {picture.fullHeight}
+            </span>
+          </strong>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => takeOut(picture, setPicture, null, { name: picture.name })}
+          >
+            <X size={15} aria-hidden="true" />
+            {L('Close', 'बंद करें')}
+          </button>
+        </div>
+      ) : (
+        <DropZone
+          accept="image/*,.heic,.heif"
+          sample="photo"
+          label={L('Drop a picture to cut up, or paste it', 'काटने के लिए तस्वीर डालें, या पेस्ट करें')}
+          hint={opening ? L('Opening…', 'खुल रही है…') : hint}
+          onFiles={(files) => void open(files)}
         />
+      )}
+      <ErrorText>{problem}</ErrorText>
+      {picture?.capped ? (
+        <p className="banner warn">
+          {L(
+            `This picture is larger than a browser can draw, so it is cut from a copy of ${picture.width} × ${picture.height}.`,
+            `यह तस्वीर ब्राउज़र की सीमा से बड़ी है, इसलिए ${picture.width} × ${picture.height} की कॉपी से काटी जाती है।`,
+          )}
+        </p>
       ) : null}
+      {!picture ? null : mode === 'tiles' ? (
+        <TilesPanel picture={picture} />
+      ) : (
+        <PostsPanel key={mode} kind={mode} picture={picture} />
+      )}
     </ToolLayout>
   )
 }

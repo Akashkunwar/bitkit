@@ -1,0 +1,181 @@
+/*
+ * Loaded after every tool stylesheet. iOS zooms the page when a focused field
+ * is under 16px, so fields that a tool makes smaller go back to 16px on touch.
+ */
+@media (pointer: coarse) {
+  select.select-inline,
+  .grid-input,
+  .thumb-index select,
+  .gifm-delay input,
+  .note-editor textarea.note-body,
+  .units-search .finder-input input,
+  textarea.md-textarea,
+  input.live-search,
+  textarea.code-area.seo-prose,
+  input.dv2-mono,
+  select.dv2-mono,
+  textarea.dv2-mono,
+  textarea.dv2-keytext,
+  .dv2-cards td:not(.dv2-mono) :is(input, select) {
+    font-size: 16px;
+  }
+}
+
+/* Days wide enough for a thumb, right down to a 320px screen. */
+@media (pointer: coarse) {
+  .date-pop {
+    width: min(21rem, calc(100vw - 1rem));
+    padding: 0.5rem;
+  }
+
+  .date-foot button {
+    min-height: 44px;
+    padding-inline: 0.75rem;
+  }
+}
+
+/* A phone on its side: six weeks have to fit, with Clear and Today still in view. */
+@media (max-height: 450px) {
+  .date-pop {
+    max-height: calc(100dvh - 1rem);
+    overflow-y: auto;
+  }
+
+  .date-pop .date-day {
+    aspect-ratio: auto;
+    height: min(2.4rem, 9.6vh);
+  }
+
+  .date-pop .date-head,
+  .date-pop .date-foot {
+    margin-block: 0;
+    padding-block: 0;
+  }
+}
+
+/* Shortcuts nobody can press on a phone. */
+@media (pointer: coarse) {
+  .for-keys {
+    display: none;
+  }
+}
+
+/*
+ * Finger-sized targets, 44px, for controls that a tool draws itself. The shared
+ * buttons get theirs in components.css.
+ */
+@media (pointer: coarse) {
+  .btn-ghost,
+  .btn.btn-sm {
+    min-width: 44px;
+  }
+
+  .sidebar .brand,
+  .sidebar .rail-link,
+  .sidebar .rail-toggle,
+  .sidebar .rail-foot-link,
+  .sidebar .sidebar-toggle-desktop,
+  .btn.btn-primary.btn-lg,
+  .segmented .segmented-option,
+  :is(.timers-presets, .deadline-week) .chip,
+  .calc-keys .calc-key,
+  .calc-memory .calc-mem,
+  .units-table .units-pick,
+  .dv2-codebtn,
+  .dv2-cards .dv2-codebtn,
+  .finder-input input {
+    min-height: 44px;
+  }
+
+  .calc-help summary,
+  .finance-schedule summary,
+  .finance-presets summary,
+  .prf-paste summary,
+  .dv2-details summary,
+  .md-more summary,
+  .bzd-profile summary {
+    min-height: 44px;
+    align-content: center;
+  }
+
+  label.row:has(> :is(input[type='checkbox'], input[type='radio'])) {
+    min-height: 44px;
+  }
+
+  .th-sort {
+    min-width: 44px;
+    min-height: 44px;
+    text-align: inherit;
+  }
+
+  .field .number-slider-input input,
+  :is(.md-grid, .bzd-grid, .sal-table, td) .grid-input {
+    min-height: 44px;
+  }
+
+  .sidebar .sidebar-toggle-desktop {
+    width: 44px;
+  }
+
+  .session-tray-files .icon-btn {
+    flex: none;
+  }
+
+  .sidebar .rail-foot-link {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .swatch-picker {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+
+  .shape-grid {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+
+  .ci-swatch,
+  .tier-chip-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .soc-color-field input[type='color'] {
+    height: 44px;
+  }
+
+  /* Eight to a row, so that each row is one byte. */
+  .bit-grid {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 44px));
+    gap: 2px;
+  }
+
+  .bit-grid .bit {
+    width: auto;
+    min-height: 44px;
+  }
+
+  .bit-grid .bit:nth-child(8n)::after {
+    content: none;
+  }
+
+  .push-levels .push-level,
+  .ys .ys-pick,
+  .sh-ships .sh-ship,
+  .live-btn,
+  .live-home {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .live-home {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .live-icon {
+    width: 44px;
+    height: 44px;
+  }
+}

@@ -1,0 +1,29 @@
+.back-to-top {
+  position: fixed;
+  right: calc(1rem + env(safe-area-inset-right, 0px));
+  bottom: calc(1rem + var(--bottom-bar, 0px) + env(safe-area-inset-bottom, 0px));
+  /* Under the menu, its scrim, and any message at the foot of the screen. */
+  z-index: 18;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--bg-elev);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  cursor: pointer;
+  animation: back-to-top-in 160ms var(--ease);
+}
+
+.back-to-top:hover {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+@keyframes back-to-top-in {
+  from {
+    opacity: 0;
+  }
+}

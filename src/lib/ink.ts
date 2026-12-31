@@ -11,7 +11,7 @@ function clampByte(value: number): number {
 
 export function parseHex(input: string): { r: number; g: number; b: number } {
   const match = /^#?([0-9a-f]{6})$/i.exec(input.trim())
-  if (!match) throw new Error('Use a hex color like #c45b2d.')
+  if (!match) throw new Error('Use a hex colour like #c45b2d.')
   const value = Number.parseInt(match[1], 16)
   return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 }
 }

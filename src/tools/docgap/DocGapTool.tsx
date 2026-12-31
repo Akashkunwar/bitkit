@@ -2,6 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
+import { PdfGate } from '../../components/PdfGate'
+import { usePdfGate } from '../../lib/usePdfGate'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { downloadNamed } from '../../lib/download'
 import { stageDownscale } from '../../lib/image/limits'
 import {
@@ -23,6 +27,13 @@ import {
   traceSize,
   writePdfMeta,
 } from '../../lib/docgap'
+import { fileKind } from '../../lib/handoff'
+import { useHandoff } from '../../lib/useHandoff'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { canvasPicture } from '../../lib/copyImage'
+import { useI18n } from '../../lib/i18n'
 
 const MODES = [
   { value: 'trace', label: 'Tracing worksheets' },
@@ -129,10 +140,19 @@ function baseName(name: string, fallback: string): string {
 }
 
 export default function DocGapTool() {
-  const [mode, setMode] = useState<Mode>('trace')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [mode, setMode] = useQueryMode<Mode>(
+    MODES.map((item) => item.value),
+    'trace',
+  )
   const [busy, setBusy] = useState(false)
+  const gate = usePdfGate()
   const [error, setError] = useState<string | null>(null)
+  /** Sent here from another tool, waiting for the right panel to open. */
+  const [sent, setSent] = useState<{ file: File; mode: Mode } | null>(null)
   const [traceText, setTraceText] = useState('ABC\ncat')
+  useDraft('docgap', traceText, setTraceText)
   const [seed, setSeed] = useState(1)
   const [note, setNote] = useState<string | null>(null)
   const [comic, setComic] = useState<ComicPage[]>([])
@@ -236,12 +256,11 @@ export default function DocGapTool() {
     })
   }
 
-  const takePdf = (files: File[]) => {
-    const file = files[0]
-    if (!file) return
+  const takePdf = async (files: File[]) => {
+    const [opened] = (await gate.open(files.slice(0, 1))) ?? []
+    if (!opened) return
+    const { file, bytes } = opened
     void run(async (isCurrent) => {
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      if (!isCurrent()) return
       pdfBytesRef.current = bytes
       setPdfName(baseName(file.name, 'document'))
       if (mode === 'booklet') {
@@ -255,9 +274,6 @@ export default function DocGapTool() {
       if (mode === 'meta') {
         const meta = await readPdfMeta(bytes)
         if (!isCurrent()) return
-        if (meta.encrypted) {
-          throw new Error('This PDF is encrypted. pdf-lib cannot decrypt it, so the title and author were not read.')
-        }
         setTitle(meta.title)
         setAuthor(meta.author)
         setNote(formatMeta(meta))
@@ -265,6 +281,24 @@ export default function DocGapTool() {
       }
     })
   }
+
+  useHandoff((payload) => {
+    const file = payload.files?.[0]
+    const kind = file && fileKind(file)
+    if (!file || (kind !== 'pdf' && kind !== 'image')) return
+    const wanted = kind === 'pdf' ? 'meta' : 'scanner'
+    setMode(wanted)
+    setSent({ file, mode: wanted })
+  })
+
+  useEffect(() => {
+    if (!sent || sent.mode !== mode) return
+    setSent(null)
+    if (mode === 'meta') void takePdf([sent.file])
+    else takeImage([sent.file])
+    // takePdf and takeImage read the open panel, which this waits for.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sent, mode])
 
   const saveMeta = () => {
     const bytes = pdfBytesRef.current
@@ -359,26 +393,28 @@ export default function DocGapTool() {
 
   return (
     <ToolLayout
-      title="Document workshop"
-      lede="Tracing sheets, scan effects, booklets, comics, and PDF details. Files stay in this browser."
+      title="Scan look, booklet & comic tools"
+      lede="Tracing sheets, scan effects, booklets, comics, and PDF details."
     >
-      <Segmented
-        label="Mode"
-        value={mode}
-        block
-        options={[...MODES]}
-        onChange={(next) => {
-          setMode(next)
-          if (next !== 'comic' && next !== 'cbz') {
-            setComic((pages) => (pages.length === 0 ? pages : []))
-            setPageIndex(0)
-          }
-          setError(null)
-          setNote(null)
-        }}
-      />
+      <div className="doc-seg doc-seg-sm">
+        <Segmented
+          label="Mode"
+          value={mode}
+          block
+          options={[...MODES]}
+          onChange={(next) => {
+            setMode(next)
+            if (next !== 'comic' && next !== 'cbz') {
+              setComic((pages) => (pages.length === 0 ? pages : []))
+              setPageIndex(0)
+            }
+            setError(null)
+            setNote(null)
+          }}
+        />
+      </div>
 
-      {error ? <p className="status-bad">{error}</p> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
 
       {mode === 'trace' ? (
         <div className="split">
@@ -394,25 +430,36 @@ export default function DocGapTool() {
               />
             </label>
             <p className="hint">Each letter is drawn as dots you can trace. Lowercase uses the capital shape.</p>
-            <canvas ref={traceRef} style={{ maxWidth: '100%', height: 'auto', background: '#fff' }} />
+            <canvas
+              ref={traceRef}
+              role="img"
+              aria-label={L(
+                `Tracing worksheet with dotted letters: ${traceText.slice(0, 200)}`,
+                `बिंदुओं वाले अक्षरों की वर्कशीट: ${traceText.slice(0, 200)}`,
+              )}
+              style={{ maxWidth: '100%', height: 'auto', background: '#fff' }}
+            />
           </section>
           <aside className="panel">
             <p className="lede">Tracing worksheets</p>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                const canvas = traceRef.current
-                if (!canvas) return
-                void run(async (isCurrent) => {
-                  const blob = await canvasBlob(canvas)
-                  if (!isCurrent()) return
-                  await downloadNamed(blob, 'tracing-worksheet.png')
-                })
-              }}
-            >
-              Download PNG
-            </button>
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  const canvas = traceRef.current
+                  if (!canvas) return
+                  void run(async (isCurrent) => {
+                    const blob = await canvasBlob(canvas)
+                    if (!isCurrent()) return
+                    await downloadNamed(blob, 'tracing-worksheet.png')
+                  })
+                }}
+              >
+                Download PNG
+              </button>
+              <CopyImageButton image={() => canvasPicture(traceRef.current)} />
+            </div>
           </aside>
         </div>
       ) : null}
@@ -423,10 +470,19 @@ export default function DocGapTool() {
             <DropZone
               accept="image/*"
               label={mode === 'scanner' ? 'Drop a photo of a page.' : 'Drop a photo to give it a scanned look.'}
-              hint="The picture is processed in this tab."
+              hint="A flat, evenly lit page gives the best result."
               onFiles={takeImage}
             />
-            <canvas ref={previewRef} style={{ maxWidth: '100%', height: 'auto' }} />
+            <canvas
+              ref={previewRef}
+              role="img"
+              aria-label={
+                mode === 'scanner'
+                  ? L('Preview of the cleaned page', 'साफ़ किए गए पेज की झलक')
+                  : L('Preview of the photo with a scanned look', 'स्कैन जैसी दिखती फ़ोटो की झलक')
+              }
+              style={{ maxWidth: '100%', height: 'auto' }}
+            />
           </section>
           <aside className="panel">
             <p className="lede">{mode === 'scanner' ? 'Document scanner' : 'Scanned look'}</p>
@@ -456,10 +512,12 @@ export default function DocGapTool() {
                 Apply
               </button>
               <button type="button" className="btn btn-primary" disabled={busy} onClick={downloadPreview}>
-                Download PNG
+                {' '}
+                Download PNG{' '}
               </button>
+              <CopyImageButton disabled={busy} image={note ? () => canvasPicture(previewRef.current) : null} />
             </div>
-            {note ? <p className="hint">{note}</p> : null}
+            <StatusText tone="quiet">{note}</StatusText>
           </aside>
         </div>
       ) : null}
@@ -474,9 +532,9 @@ export default function DocGapTool() {
                   ? 'Drop a PDF to reorder as a saddle booklet.'
                   : 'Drop a PDF to read its title and author.'
               }
-              hint="The file is not uploaded. Password-protected PDFs cannot be opened here."
-              onFiles={takePdf}
+              onFiles={(files) => void takePdf(files)}
             />
+            <PdfGate gate={gate} />
             {mode === 'meta' ? (
               <>
                 <label className="field">
@@ -508,7 +566,7 @@ export default function DocGapTool() {
                 Save PDF
               </button>
             ) : null}
-            {note ? <p className="hint">{note}</p> : null}
+            <StatusText tone="quiet">{note}</StatusText>
           </aside>
         </div>
       ) : null}
@@ -527,7 +585,15 @@ export default function DocGapTool() {
             {mode === 'comic' && comicPage ? (
               <img src={comicPage.url} alt={comicPage.name} style={{ maxWidth: '100%', height: 'auto' }} />
             ) : null}
-            {zipNames.length ? <textarea className="code-area" rows={6} readOnly value={zipNames.join('\n')} /> : null}
+            {zipNames.length ? (
+              <textarea
+                className="code-area"
+                rows={6}
+                readOnly
+                aria-label="Pictures in the archive"
+                value={zipNames.join('\n')}
+              />
+            ) : null}
           </section>
           <aside className="panel">
             <p className="lede">{mode === 'comic' ? 'Comic reader' : 'CBZ to PDF'}</p>
@@ -551,7 +617,7 @@ export default function DocGapTool() {
                 </button>
               </div>
             ) : (
-              <p className="hint">Each image becomes one PDF page, in file-name order. Drop the archive to build it.</p>
+              <p className="hint">Each image becomes one PDF page, in file-name order. Add the archive to build it.</p>
             )}
             {comic.length ? (
               <p className="hint">
@@ -559,7 +625,7 @@ export default function DocGapTool() {
                 {comicPage ? ` · ${comicPage.name}` : ''}
               </p>
             ) : null}
-            {note ? <p className="hint">{note}</p> : null}
+            <StatusText tone="quiet">{note}</StatusText>
           </aside>
         </div>
       ) : null}
@@ -595,7 +661,7 @@ export default function DocGapTool() {
             {htmlPart ? (
               <>
                 <p className="hint">HTML was extracted. It is shown as text so nothing in it can load.</p>
-                <textarea className="code-area" rows={8} readOnly value={htmlPart} />
+                <textarea className="code-area" rows={8} readOnly aria-label="Extracted HTML" value={htmlPart} />
                 <p className="hint">
                   {htmlToPlainText(htmlPart) ? 'Plain text is ready for the PDF.' : 'The HTML part had no text.'}
                 </p>
@@ -615,7 +681,7 @@ export default function DocGapTool() {
             <p className="hint">
               The PDF is the extracted wording, not a live web page. Remote addresses are not opened.
             </p>
-            {note ? <p className="hint">{note}</p> : null}
+            <StatusText tone="quiet">{note}</StatusText>
           </aside>
         </div>
       ) : null}
@@ -636,7 +702,9 @@ export default function DocGapTool() {
             <p className="hint">
               One letter per line: the character, a space, then an SVG path. A, B, and C are filled in as samples.
             </p>
-            {fontSvg ? <textarea className="code-area" rows={8} readOnly value={fontSvg} /> : null}
+            {fontSvg ? (
+              <textarea className="code-area" rows={8} readOnly aria-label="SVG font" value={fontSvg} />
+            ) : null}
           </section>
           <aside className="panel">
             <p className="lede">Handwriting to font</p>
@@ -644,7 +712,7 @@ export default function DocGapTool() {
               Download SVG font
             </button>
             <p className="hint">The file is an SVG font of the paths you typed. It is not traced from a drawing.</p>
-            {note ? <p className="hint">{note}</p> : null}
+            <StatusText tone="quiet">{note}</StatusText>
           </aside>
         </div>
       ) : null}

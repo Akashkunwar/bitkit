@@ -11,6 +11,7 @@ import { deflateSync } from 'node:zlib'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { toolCounts } from './tool-paths.mjs'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const PUBLIC = resolve(HERE, '..', 'public')
@@ -19,9 +20,7 @@ const W = 1200
 const H = 630
 
 // Counted from the registry, like the sitemap, so the card cannot go stale.
-const registry = readFileSync(resolve(HERE, '..', 'src/registry.ts'), 'utf8')
-const TOOL_TOTAL = [...registry.matchAll(/^\s{4}path: '([^']+)',$/gm)].length
-if (!TOOL_TOTAL) throw new Error('No tool paths found in src/registry.ts — has its shape changed?')
+const { tools: TOOL_TOTAL, games: GAME_TOTAL } = toolCounts(resolve(HERE, '..'))
 
 // --- PNG encoding (same approach as generate-icons.mjs) -------------------
 
@@ -218,10 +217,12 @@ const wordY = my + MARK + 58
 drawText('BITKIT', mx, wordY, 15, INK)
 
 const tagY = wordY + 15 * 7 + 60
-const tag = `${TOOL_TOTAL} PRIVATE BROWSER TOOLS`
-rect(mx - 12, tagY - 12, tag.length * 5 * 6 + 18, 5 * 7 + 24, LIME)
+const tag = `${TOOL_TOTAL} TOOLS AND ${GAME_TOTAL} GAMES`
+// A space is half as wide as a letter.
+const tagWidth = [...tag].reduce((sum, ch) => sum + 5 * (ch === ' ' ? 3 : 6), 0)
+rect(mx - 12, tagY - 12, tagWidth + 18, 5 * 7 + 24, LIME)
 drawText(tag, mx, tagY, 5, MARK_INK)
-drawText('NOTHING LEAVES YOUR DEVICE', mx, tagY + 5 * 7 + 34, 5, MUTED)
+drawText('YOUR FILES ARE NEVER UPLOADED', mx, tagY + 5 * 7 + 34, 5, MUTED)
 
 writeFileSync(resolve(PUBLIC, 'og.png'), encodePng(W, H, buf))
 console.log('wrote public/og.png (1200x630)')

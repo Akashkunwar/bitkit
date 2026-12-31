@@ -13,10 +13,14 @@ jobs:
 
       - uses: actions/setup-node@v5
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - run: npm ci
+
+      # Only what visitors get. Dependabot reports the rest.
+      - name: Security notices for shipped packages
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Typecheck
         run: npm run typecheck
@@ -33,12 +37,15 @@ jobs:
       - name: Build
         run: npm run build
 
+      - name: Command line tool
+        run: npm run cli
+
       - name: Bundle budget
         run: npm run check:bundle
 
       - name: Check generated assets are current
         run: |
-          git diff --exit-code -- public/ \
+          git diff --exit-code -- public/ extension/ README.md src/content/licences.json \
             || (echo "::error::Generated assets are stale. Run 'npm run assets' and commit." && exit 1)
 
       - name: Install Playwright browser

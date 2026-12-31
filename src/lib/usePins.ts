@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
+import { MOVED_IDS } from '../catalog/moved'
 import { getPref, setPref } from './db'
 
 /**
@@ -18,11 +19,16 @@ function emit(): void {
   for (const listener of listeners) listener()
 }
 
+/** Pins on tools that were folded into another one follow it there. */
+function followMoves(ids: string[]): string[] {
+  return [...new Set(ids.map((id) => MOVED_IDS[id] ?? id))]
+}
+
 function ensureLoaded(): void {
   if (loaded) return
   loaded = true
   void getPref<string[]>(KEY, []).then((stored) => {
-    pins = Array.isArray(stored) ? stored.filter((id) => typeof id === 'string') : []
+    pins = Array.isArray(stored) ? followMoves(stored.filter((id) => typeof id === 'string')) : []
     emit()
   })
 }
@@ -45,7 +51,7 @@ export async function setPins(next: string[]): Promise<void> {
 
 /** Re-reads storage, e.g. after a backup restore wrote to it directly. */
 export async function reloadPins(): Promise<void> {
-  pins = await getPref<string[]>(KEY, [])
+  pins = followMoves(await getPref<string[]>(KEY, []))
   emit()
 }
 

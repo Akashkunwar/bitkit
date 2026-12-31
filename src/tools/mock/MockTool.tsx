@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react'
+import { DateField } from '../../components/DateField'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
-import { triggerDownload } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { downloadNamed } from '../../lib/download'
 import { useCopied } from '../../lib/useCopied'
 import { DIALECTS, type Dialect } from '../../lib/sqlgen'
 import {
@@ -17,10 +19,16 @@ import {
   type PhoneStyle,
   type PresetId,
 } from '../../lib/mock'
+import { useDraft } from '../../lib/drafts'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useRemoval } from '../../lib/useRemoval'
+import { showNumber } from '../../lib/numberStyle'
 
 const PREVIEW_ROWS = 50
 
 const GROUPS = [...new Set(FIELD_TYPES.map((item) => item.group))]
+
+const FORMAT_IDS: OutputFormat[] = ['json', 'csv', 'sql', 'ts']
 
 const EXT: Record<OutputFormat, { ext: string; mime: string }> = {
   json: { ext: 'json', mime: 'application/json' },
@@ -89,22 +97,18 @@ function FieldOptions({ field, onChange }: { field: MockField; onChange: (patch:
       <>
         <label className="field">
           <span>From</span>
-          <input
-            className="text-input"
-            type="date"
-            aria-label={`${label} from`}
+          <DateField
+            label={`${label} from`}
             value={field.from ?? '2023-01-01'}
-            onChange={(event) => onChange({ from: event.target.value })}
+            onChange={(from) => onChange({ from: from || undefined })}
           />
         </label>
         <label className="field">
           <span>To</span>
-          <input
-            className="text-input"
-            type="date"
-            aria-label={`${label} to`}
+          <DateField
+            label={`${label} to`}
             value={field.to ?? '2025-12-31'}
-            onChange={(event) => onChange({ to: event.target.value })}
+            onChange={(to) => onChange({ to: to || undefined })}
           />
         </label>
       </>
@@ -159,10 +163,12 @@ function FieldOptions({ field, onChange }: { field: MockField; onChange: (patch:
 }
 
 export default function MockTool() {
+  const takeOut = useRemoval()
   const [fields, setFields] = useState<MockField[]>(() => presetFields('users'))
+  useDraft('mock', fields, setFields)
   const [count, setCount] = useState('100')
   const [seed, setSeed] = useState('bitkit')
-  const [format, setFormat] = useState<OutputFormat>('json')
+  const [format, setFormat] = useQueryMode<OutputFormat>(FORMAT_IDS, 'json', 'format')
   const [table, setTable] = useState('users')
   const [dialect, setDialect] = useState<Dialect>('postgres')
   const { copied, copy } = useCopied()
@@ -199,11 +205,11 @@ export default function MockTool() {
 
   return (
     <ToolLayout title="Mock data" lede="Made-up users, orders, and products as JSON, CSV, SQL, or TypeScript.">
-      <div className="split">
+      <div className="split dev-split">
         <section className="panel">
-          <div className="panel-title">
+          <div className="panel-title mk-head">
             <h2>Fields</h2>
-            <div className="row">
+            <div className="row mk-presets">
               <span className="field-label" id="mk-presets">
                 Start from
               </span>
@@ -276,7 +282,14 @@ export default function MockTool() {
                     type="button"
                     className="btn btn-sm"
                     aria-label={`Remove ${field.name || 'field'}`}
-                    onClick={() => setFields((prev) => prev.filter((item) => item.id !== field.id))}
+                    onClick={() =>
+                      takeOut(
+                        fields,
+                        setFields,
+                        fields.filter((item) => item.id !== field.id),
+                        { name: field.name },
+                      )
+                    }
                   >
                     Remove
                   </button>
@@ -291,12 +304,12 @@ export default function MockTool() {
           >
             Add a field
           </button>
-          {duplicate ? <p className="status-bad">Two fields are named {duplicate}. The later one wins.</p> : null}
+          {duplicate ? <ErrorText>Two fields are named {duplicate}. The later one wins.</ErrorText> : null}
         </section>
 
         <aside className="panel">
           <label className="field">
-            <span>Rows (up to {MAX_ROWS.toLocaleString()})</span>
+            <span>Rows (up to {showNumber(MAX_ROWS)})</span>
             <input
               className="text-input"
               inputMode="numeric"
@@ -319,17 +332,19 @@ export default function MockTool() {
             </button>
           </div>
           <p className="hint">The same seed and fields always give the same rows.</p>
-          <Segmented
-            label="Format"
-            value={format}
-            onChange={setFormat}
-            options={[
-              { value: 'json', label: 'JSON' },
-              { value: 'csv', label: 'CSV' },
-              { value: 'sql', label: 'SQL' },
-              { value: 'ts', label: 'TypeScript' },
-            ]}
-          />
+          <div className="dev-seg">
+            <Segmented
+              label="Format"
+              value={format}
+              onChange={setFormat}
+              options={[
+                { value: 'json', label: 'JSON' },
+                { value: 'csv', label: 'CSV' },
+                { value: 'sql', label: 'SQL' },
+                { value: 'ts', label: 'TypeScript' },
+              ]}
+            />
+          </div>
           {format === 'sql' || format === 'ts' ? (
             <label className="field">
               <span>{format === 'sql' ? 'Table name' : 'Type name'}</span>
@@ -359,7 +374,7 @@ export default function MockTool() {
           ) : null}
           <label className="field">
             <span>
-              Preview{rowCount > PREVIEW_ROWS ? ` · first ${PREVIEW_ROWS} of ${rowCount.toLocaleString()} rows` : ''}
+              Preview{rowCount > PREVIEW_ROWS ? ` · first ${PREVIEW_ROWS} of ${showNumber(rowCount)} rows` : ''}
             </span>
             <textarea className="code-area" rows={14} readOnly value={preview} spellCheck={false} />
           </label>
@@ -370,14 +385,14 @@ export default function MockTool() {
               disabled={!fields.length || !rowCount}
               onClick={() => void copy(full())}
             >
-              {copied ? 'Copied' : `Copy ${rowCount.toLocaleString()} rows`}
+              {copied ? 'Copied' : `Copy ${showNumber(rowCount)} rows`}
             </button>
             <button
               type="button"
               className="btn"
               disabled={!fields.length || !rowCount}
               onClick={() =>
-                triggerDownload(
+                void downloadNamed(
                   new Blob([full()], { type: EXT[format].mime }),
                   `${table.trim() || 'mock'}.${EXT[format].ext}`,
                 )

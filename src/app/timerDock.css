@@ -1,0 +1,132 @@
+/* The running timer, in the top bar of every page but its own. */
+.timer-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.25rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.timer-chip:hover {
+  border-color: var(--accent-strong);
+}
+
+@media (pointer: coarse) {
+  .timer-chip {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 560px) {
+  .timer-chip {
+    padding: 0 0.55rem;
+  }
+
+  /* The home link keeps its picture. */
+  .topbar:has(.timer-chip) .brand-name {
+    display: none;
+  }
+}
+
+@media (max-width: 400px) {
+  .timer-chip svg {
+    display: none;
+  }
+
+  .topbar:has(.timer-chip) .search-trigger-short {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* Hours need more room than the smallest phones have. Home is in the bar below and in the menu. */
+@media (max-width: 350px) {
+  .topbar:has(.timer-chip) .brand {
+    display: none;
+  }
+
+  .timer-chip {
+    margin-left: auto;
+  }
+}
+
+/* What is over. At the top, away from the controls of games and the bar on phones. */
+.timer-alerts {
+  position: fixed;
+  top: calc(0.75rem + env(safe-area-inset-top, 0px));
+  right: 0;
+  bottom: auto;
+  left: 0;
+  /* For browsers without popovers: above a game that fills the window. */
+  z-index: 110;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: center;
+  width: auto;
+  height: auto;
+  max-height: 80dvh;
+  margin: 0;
+  padding: 0 0.75rem;
+  border: 0;
+  background: none;
+  overflow-y: auto;
+  pointer-events: none;
+}
+
+.timer-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem 0.9rem;
+  width: min(100%, 36rem);
+  padding: 0.75rem 0.9rem;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  pointer-events: auto;
+}
+
+.timer-alert[data-quiet='true'] {
+  border-width: 1px;
+  border-color: var(--line-strong);
+}
+
+.timer-alert > svg {
+  flex: none;
+  color: var(--accent-strong);
+}
+
+.timer-alert p {
+  display: grid;
+  flex: 1 1 10rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.timer-alert p span {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.timer-alert-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-left: auto;
+}

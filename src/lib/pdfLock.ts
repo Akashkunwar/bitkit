@@ -1,15 +1,16 @@
 /**
  * PDF passwords: protect, change, remove, and restrict.
  *
- * Uses @cantoo/pdf-lib, a maintained pdf-lib fork that implements the PDF
- * Standard Security Handler. Only the PDF password tool imports this module,
- * and it does so lazily, so the fork never lands in another tool's bundle.
+ * Uses @cantoo/pdf-lib, which implements the PDF Standard Security Handler.
+ * Tools import this module lazily, so its library does not hold up a page.
  *
  * Encryption is AES-256 (security handler revision 6, ISO 32000-2), the
  * strongest a PDF can carry. Removing a password genuinely decrypts every
  * string and stream; nothing is rasterised.
  */
 import { PDFDict, PDFDocument, PDFInvalidObject, PDFName, PDFStream, type PDFRef } from '@cantoo/pdf-lib'
+import { requirePages } from './pdfLoad'
+import { mendUnlockedText, packTexts } from './pdfStrings'
 
 export type Permission =
   'print' | 'printHigh' | 'copy' | 'modify' | 'annotate' | 'fillForms' | 'assemble' | 'accessibility'
@@ -89,6 +90,7 @@ export class LockError extends Error {
 }
 
 async function openFork(bytes: Uint8Array, password?: string): Promise<PDFDocument> {
+  if (password !== undefined) mendUnlockedText()
   try {
     return await PDFDocument.load(
       bytes,
@@ -106,6 +108,7 @@ async function openFork(bytes: Uint8Array, password?: string): Promise<PDFDocume
 
 export async function isEncrypted(bytes: Uint8Array): Promise<boolean> {
   const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
+  if (!doc.isEncrypted) requirePages(doc)
   return doc.isEncrypted
 }
 
@@ -167,6 +170,7 @@ export type ProtectOptions = {
 function encryptAndSave(doc: PDFDocument, opts: ProtectOptions): Promise<Uint8Array> {
   const owner = opts.ownerPassword || opts.userPassword
   if (!owner) throw new LockError('other', 'Enter at least one password.')
+  packTexts(doc)
   doc.encrypt({
     userPassword: opts.userPassword,
     ownerPassword: owner,

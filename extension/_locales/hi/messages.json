@@ -1,0 +1,138 @@
+{
+  "name": {
+    "message": "BitKit को भेजें"
+  },
+  "description": {
+    "message": "किसी पेज से लिखाई, तस्वीर, लिंक या PDF BitKit को भेजें, और उसका कोई भी टूल ढूँढें।"
+  },
+  "actionTitle": {
+    "message": "BitKit: टूल ढूँढें"
+  },
+  "menuText": {
+    "message": "यह लिखाई BitKit को भेजें"
+  },
+  "menuImage": {
+    "message": "यह तस्वीर BitKit को भेजें"
+  },
+  "menuPdf": {
+    "message": "यह PDF BitKit में खोलें"
+  },
+  "menuQrLink": {
+    "message": "इस लिंक का QR कोड बनाएँ"
+  },
+  "menuQrPage": {
+    "message": "इस पेज का QR कोड बनाएँ"
+  },
+  "searchLabel": {
+    "message": "टूल ढूँढें"
+  },
+  "searchHint": {
+    "message": "PDF जोड़ें, तस्वीर छोटी करें…"
+  },
+  "searchNone": {
+    "message": "कोई टूल नहीं मिला। कोई और शब्द आज़माएँ।"
+  },
+  "openBitkit": {
+    "message": "BitKit खोलें"
+  },
+  "popupTip": {
+    "message": "किसी भी पेज पर लिखाई, तस्वीर या लिंक पर राइट-क्लिक करके उसे BitKit को भेजें।"
+  },
+  "askTitleImage": {
+    "message": "क्या एक्सटेंशन यह तस्वीर पढ़ सकता है?"
+  },
+  "askTitlePdf": {
+    "message": "क्या एक्सटेंशन यह PDF पढ़ सकता है?"
+  },
+  "askText": {
+    "message": "फ़ाइल किसी दूसरी साइट पर है। वहाँ से उसे लाने से पहले ब्राउज़र को आपकी अनुमति चाहिए:"
+  },
+  "askOnlyThis": {
+    "message": "एक्सटेंशन सिर्फ़ यही फ़ाइल पढ़ता है, उस साइट पर और कुछ नहीं।"
+  },
+  "askKeep": {
+    "message": "इस साइट के लिए दोबारा न पूछें"
+  },
+  "askAllow": {
+    "message": "अनुमति दें और आगे बढ़ें"
+  },
+  "askClose": {
+    "message": "बंद करें"
+  },
+  "askRefused": {
+    "message": "कुछ नहीं लाया गया। आप फ़ाइल खुद सेव करके BitKit में डाल सकते हैं।"
+  },
+  "askWorking": {
+    "message": "फ़ाइल लाई जा रही है…"
+  },
+  "failTitleImage": {
+    "message": "वह तस्वीर नहीं लाई जा सकी"
+  },
+  "failTitlePdf": {
+    "message": "वह PDF नहीं लाई जा सकी"
+  },
+  "failText": {
+    "message": "साइट ने एक्सटेंशन को फ़ाइल नहीं दी। पेज से फ़ाइल सेव करें, फिर BitKit में डालें।"
+  },
+  "failLarge": {
+    "message": "यह 200 MB से बड़ी है, इसलिए भेजी नहीं जा सकती। इसे सेव करें, फिर BitKit में डालें।"
+  },
+  "failNotPdf": {
+    "message": "उस पते से PDF नहीं मिली। हो सकता है पहले उस साइट पर साइन इन करके उसे खोलना पड़े।"
+  },
+  "failNotImage": {
+    "message": "उस पते से तस्वीर नहीं मिली। पेज से तस्वीर सेव करें, फिर BitKit में डालें।"
+  },
+  "optionsTitle": {
+    "message": "सेटिंग"
+  },
+  "optionsText": {
+    "message": "इसे तभी बदलें जब आप BitKit की अपनी कॉपी किसी और पते पर चलाते हों।"
+  },
+  "optionsAddress": {
+    "message": "BitKit का पता"
+  },
+  "optionsSave": {
+    "message": "सेव करें"
+  },
+  "optionsReset": {
+    "message": "सामान्य पता इस्तेमाल करें"
+  },
+  "optionsSaved": {
+    "message": "सेव हो गया।"
+  },
+  "optionsBad": {
+    "message": "पूरा पता लिखें, जैसे https://bitkit.pages.dev।"
+  },
+  "optionsRefused": {
+    "message": "सेव नहीं हुआ। आपकी अनुमति के बिना एक्सटेंशन उस पते को कुछ नहीं दे सकता।"
+  },
+  "optionsNote": {
+    "message": "पता इसी कंप्यूटर पर रहता है। एक्सटेंशन का न कोई खाता है, न सर्वर, न कोई ट्रैकिंग।"
+  },
+  "optionsSites": {
+    "message": "जिन साइटों को पढ़ सकता है"
+  },
+  "optionsSitesText": {
+    "message": "इनसे फ़ाइल भेजते समय आपने अनुमति दी थी। अनुमति वापस लेने के लिए दबाएँ।"
+  },
+  "omniboxNone": {
+    "message": "कोई टूल नहीं मिला। BitKit खोलने के लिए Enter दबाएँ।"
+  },
+  "omniboxOpen": {
+    "message": "BitKit में $TOOL$ खोलें",
+    "placeholders": {
+      "tool": {
+        "content": "$1"
+      }
+    }
+  },
+  "optionsForget": {
+    "message": "$TOOL$ की अनुमति हटाएँ",
+    "placeholders": {
+      "tool": {
+        "content": "$1"
+      }
+    }
+  }
+}

@@ -12,6 +12,21 @@ import {
   type PadMemory,
   type PadReading,
 } from '../../lib/diagnose'
+import type { Words } from './words'
+
+/** Hindi names for the buttons whose English name is a description. Letters printed on the pad stay. */
+const PAD_HI: Record<number, string> = {
+  4: 'बायाँ बंपर',
+  5: 'दायाँ बंपर',
+  6: 'बायाँ ट्रिगर',
+  7: 'दायाँ ट्रिगर',
+  10: 'बाईं स्टिक',
+  11: 'दाईं स्टिक',
+  12: 'डी-पैड ऊपर',
+  13: 'डी-पैड नीचे',
+  14: 'डी-पैड बाएँ',
+  15: 'डी-पैड दाएँ',
+}
 
 function livePads(): PadReading[] {
   const pads = navigator.getGamepads?.() ?? []
@@ -69,7 +84,7 @@ function Cluster({ children }: { children: ReactNode }) {
   return <div className="diag-cluster">{children}</div>
 }
 
-export function PadCheck() {
+export function PadCheck({ L }: { L: Words }) {
   const [pads, setPads] = useState<PadReading[]>([])
   const [memory, setMemory] = useState<PadMemory>({})
   const [rumbleNote, setRumbleNote] = useState<string | null>(null)
@@ -95,21 +110,25 @@ export function PadCheck() {
     const pad = navigator.getGamepads?.()[index]
     const actuator = pad?.vibrationActuator
     if (!actuator) {
-      setRumbleNote('This controller did not offer rumble to the page.')
+      setRumbleNote(L('This controller offers no rumble to web pages.', 'यह कंट्रोलर वेब पेज को कंपन नहीं देता।'))
       return
     }
     void actuator
       .playEffect('dual-rumble', { duration: 280, startDelay: 0, strongMagnitude: 0.7, weakMagnitude: 0.45 })
       .then((result) => {
-        setRumbleNote(result === 'complete' ? 'Rumble played.' : 'The controller declined rumble.')
+        setRumbleNote(
+          result === 'complete'
+            ? L('Rumble played.', 'कंपन चला।')
+            : L('The controller did not play it.', 'कंट्रोलर ने कंपन नहीं चलाया।'),
+        )
       })
-      .catch(() => setRumbleNote('The controller declined rumble.'))
+      .catch(() => setRumbleNote(L('The controller did not play it.', 'कंट्रोलर ने कंपन नहीं चलाया।')))
   }
 
   return (
     <section className="panel" aria-labelledby="diag-pad-title">
       <div className="diag-head">
-        <h2 id="diag-pad-title">Controller</h2>
+        <h2 id="diag-pad-title">{L('Controller', 'कंट्रोलर')}</h2>
         <button
           type="button"
           className="btn"
@@ -118,16 +137,21 @@ export function PadCheck() {
             setRumbleNote(null)
           }}
         >
-          Reset
+          {L('Reset', 'रीसेट करें')}
         </button>
       </div>
       <p className="hint">
-        Press a button on the controller. Chrome waits for that before it will show the pad. A joystick that does not
-        use the standard layout still lists every button and axis underneath. Sticks count as moved once they leave the
-        centre.
+        {L(
+          'Press a button on the controller to make it appear. One with its own layout still lists every button and axis below. Sticks count as moved once they leave the centre.',
+          'कंट्रोलर दिखाने के लिए उसका कोई बटन दबाएँ। अलग बनावट वाले कंट्रोलर के भी सभी बटन और एक्सिस नीचे दिखते हैं। बीच से हटते ही स्टिक चली मानी जाती है।',
+        )}
       </p>
-      {pads.length === 0 ? <p className="diag-readout">No controller yet.</p> : null}
-      {rumbleNote ? <p className="hint">{rumbleNote}</p> : null}
+      {pads.length === 0 ? <p className="diag-readout">{L('No controller yet.', 'अभी कोई कंट्रोलर नहीं।')}</p> : null}
+      {rumbleNote ? (
+        <p className="hint" role="status">
+          {rumbleNote}
+        </p>
+      ) : null}
       {pads.map((pad) => {
         const remembered = memory[padMemoryKey(pad)] ?? { buttons: [], axes: [] }
         const standard = pad.mapping === 'standard'
@@ -136,26 +160,38 @@ export function PadCheck() {
         const axis = (index: number) => pad.axes[index] ?? 0
         return (
           <article key={`${pad.index}-${pad.id}`} className="diag-pad">
-            <h3>{pad.id || `Controller ${pad.index + 1}`}</h3>
+            <h3>{pad.id || L(`Controller ${pad.index + 1}`, `कंट्रोलर ${pad.index + 1}`)}</h3>
             <p className="diag-pad-id">
               {standard
-                ? 'Standard layout.'
-                : 'This pad uses its own layout, so the names below may not match the printed buttons.'}{' '}
-              {remembered.buttons.length} buttons and {remembered.axes.length} axes have responded.
+                ? L('Standard layout.', 'सामान्य बनावट।')
+                : L(
+                    'This pad uses its own layout, so the names below may not match the printed buttons.',
+                    'इस पैड की अपनी बनावट है, इसलिए नीचे के नाम बटन पर छपे नामों से अलग हो सकते हैं।',
+                  )}{' '}
+              {L(
+                `Buttons that responded: ${remembered.buttons.length} of ${pad.buttons.length}. Axes: ${remembered.axes.length} of ${pad.axes.length}.`,
+                `चले हुए बटन: ${pad.buttons.length} में से ${remembered.buttons.length}। एक्सिस: ${pad.axes.length} में से ${remembered.axes.length}।`,
+              )}
             </p>
             {standard ? (
               <div className="diag-schematic">
-                <Stick x={axis(0)} y={axis(1)} clicked={pressed(10)} seen={seen(10)} label="Left stick" />
+                <Stick
+                  x={axis(0)}
+                  y={axis(1)}
+                  clicked={pressed(10)}
+                  seen={seen(10)}
+                  label={L('Left stick', 'बाईं स्टिक')}
+                />
                 <div className="diag-pad-mid">
                   <Cluster>
                     <span className="diag-hole" />
-                    <PadKey label="Up" held={pressed(12)} seen={seen(12)} />
+                    <PadKey label={L('Up', 'ऊपर')} held={pressed(12)} seen={seen(12)} />
                     <span className="diag-hole" />
-                    <PadKey label="Left" held={pressed(14)} seen={seen(14)} />
+                    <PadKey label={L('Left', 'बाएँ')} held={pressed(14)} seen={seen(14)} />
                     <span className="diag-hole" />
-                    <PadKey label="Right" held={pressed(15)} seen={seen(15)} />
+                    <PadKey label={L('Right', 'दाएँ')} held={pressed(15)} seen={seen(15)} />
                     <span className="diag-hole" />
-                    <PadKey label="Down" held={pressed(13)} seen={seen(13)} />
+                    <PadKey label={L('Down', 'नीचे')} held={pressed(13)} seen={seen(13)} />
                     <span className="diag-hole" />
                   </Cluster>
                   <div className="diag-menus">
@@ -175,7 +211,13 @@ export function PadCheck() {
                     <span className="diag-hole" />
                   </Cluster>
                 </div>
-                <Stick x={axis(2)} y={axis(3)} clicked={pressed(11)} seen={seen(11)} label="Right stick" />
+                <Stick
+                  x={axis(2)}
+                  y={axis(3)}
+                  clicked={pressed(11)}
+                  seen={seen(11)}
+                  label={L('Right stick', 'दाईं स्टिक')}
+                />
               </div>
             ) : null}
             {standard ? (
@@ -196,7 +238,7 @@ export function PadCheck() {
                 const fromCentre = stickPercent(value) - 50
                 return (
                   <div className="diag-axis" key={index} data-seen={remembered.axes.includes(index) ? '' : undefined}>
-                    <span>Axis {index}</span>
+                    <span>{L(`Axis ${index}`, `एक्सिस ${index}`)}</span>
                     <div className="diag-axis-track" aria-hidden="true">
                       <span className="diag-axis-zero" />
                       <span
@@ -213,7 +255,7 @@ export function PadCheck() {
                 )
               })}
             </div>
-            <div className="diag-chips" aria-label="All buttons">
+            <div className="diag-chips" role="group" aria-label={L('All buttons', 'सभी बटन')}>
               {pad.buttons.map((button, index) => (
                 <span
                   key={index}
@@ -221,14 +263,14 @@ export function PadCheck() {
                   data-held={buttonActive(button) ? '' : undefined}
                   data-seen={!buttonActive(button) && seen(index) ? '' : undefined}
                 >
-                  {padLabel(index)}
+                  {L(padLabel(index), PAD_HI[index] ?? padLabel(index).replace('Button', 'बटन'))}
                   {button.value > 0 && button.value < 1 ? ` ${Math.round(button.value * 100)}%` : ''}
                 </span>
               ))}
             </div>
             <div className="row">
               <button type="button" className="btn" onClick={() => rumble(pad.index)}>
-                Test rumble
+                {L('Test rumble', 'कंपन जाँचें')}
               </button>
             </div>
           </article>

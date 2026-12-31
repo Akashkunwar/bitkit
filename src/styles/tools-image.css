@@ -237,11 +237,487 @@
 /* Long checkbox labels wrap beside the box, not under it. */
 .flt-toggle,
 .ck-check,
-.sht-check {
+.sht-check,
+.ascii-check,
+.meme-check,
+.carousel-check,
+.img-check {
   flex-wrap: nowrap;
   align-items: flex-start;
 }
 
 .sht-stage + .toolbar {
   margin-top: 1rem;
+}
+
+/* ---------- Image lab (/imagelab) ---------- */
+
+.imagelab-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  margin-inline: auto;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+}
+
+.imagelab-canvas[hidden] {
+  display: none;
+}
+
+/* ---------- Passport sheet (/passport) ---------- */
+
+.passport-source {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.passport-source img {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  flex: none;
+}
+
+.passport-source .hint {
+  margin: 0;
+}
+
+.passport-sheet {
+  display: block;
+  width: min(100%, 26rem);
+  height: auto;
+  margin-inline: auto;
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow);
+}
+
+.passport-sheet[hidden] {
+  display: none;
+}
+
+/* ---------- Carousel splitter (/carousel) ---------- */
+
+.carousel-meta {
+  font-weight: 450;
+  font-size: 0.85rem;
+}
+
+.carousel-check {
+  margin-bottom: var(--space-4);
+  cursor: pointer;
+}
+
+/* ---------- Picture edits (/picture) ---------- */
+
+.picture-compare {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.picture-compare-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.picture-pane {
+  margin: 0;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.picture-pane .hint {
+  margin: 0;
+  text-align: center;
+}
+
+.picture-stage {
+  display: grid;
+  place-items: center;
+  min-height: 12rem;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background-color: var(--bg-sunken);
+}
+
+.picture-stage img {
+  display: block;
+  max-width: 100%;
+  max-height: 22rem;
+}
+
+@media (max-width: 560px) {
+  .picture-compare {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---------- Image effects (/imagefx) ---------- */
+
+.imagefx-narrow {
+  max-width: 24rem;
+}
+
+.imagefx-stage {
+  display: grid;
+  place-items: center;
+  margin-top: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-sunken);
+}
+
+.imagefx-stage[hidden] {
+  display: none;
+}
+
+.imagefx-stage canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  width: auto;
+  height: auto;
+  box-shadow: var(--shadow);
+}
+
+.imagefx-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: var(--space-2);
+}
+
+.imagefx-swatch {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.imagefx-swatch:hover {
+  border-color: var(--line-strong);
+}
+
+.imagefx-swatch-chip {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--line);
+}
+
+.imagefx-swatch-code {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+}
+
+.imagefx-actions {
+  margin-top: var(--space-4);
+}
+
+/* ---------- Meme generator (/meme) ---------- */
+
+.meme-preview img {
+  max-width: 100%;
+  max-height: 70vh;
+  margin-inline: auto;
+}
+
+.meme-preview {
+  max-height: none;
+}
+
+.meme-note {
+  margin-top: calc(var(--space-2) * -1);
+  margin-bottom: var(--space-4);
+}
+
+.meme-colours {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.meme-check {
+  margin-bottom: var(--space-4);
+  cursor: pointer;
+}
+
+/* ---------- ASCII from image (/ascii) ---------- */
+
+.ascii-actions {
+  margin-top: var(--space-3);
+}
+
+.ascii-check {
+  margin-bottom: var(--space-4);
+  cursor: pointer;
+}
+
+/* ---------- Ordered thumbnails on phones (/collage, /gif-maker, /image-sheets) ---------- */
+
+/* The shared 9.5rem minimum leaves a single full-width tile per row on a phone,
+   so three photos fill several screens. Three small tiles per row instead. */
+@media (max-width: 640px) {
+  .collage-order-title + .thumb-grid,
+  .gifm-title + .thumb-grid,
+  .toolbar:has(> .sht-sub) + .thumb-grid {
+    grid-template-columns: repeat(auto-fill, minmax(5.25rem, 1fr));
+    gap: 0.6rem;
+  }
+
+  .collage-order-title + .thumb-grid .thumb-media,
+  .gifm-title + .thumb-grid .thumb-media,
+  .toolbar:has(> .sht-sub) + .thumb-grid .thumb-media {
+    aspect-ratio: 1;
+    padding: 0;
+  }
+
+  /* Pin the picture inside the square so a tall photo cannot push the tile taller. */
+  .collage-order-title + .thumb-grid .thumb-media img,
+  .gifm-title + .thumb-grid .thumb-media img,
+  .toolbar:has(> .sht-sub) + .thumb-grid .thumb-media img {
+    position: absolute;
+    inset: 0.4rem;
+    width: calc(100% - 0.8rem);
+    height: calc(100% - 0.8rem);
+    max-width: none;
+    max-height: none;
+    box-shadow: none;
+  }
+}
+
+/* A long single-choice list wraps into even columns instead of a ragged row. */
+.img-seg-grid .segmented {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(6.25rem, 100%), 1fr));
+  width: 100%;
+}
+
+/* ---------- Resize & compress (/compress) ---------- */
+
+.cmp-dims {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.cmp-run {
+  margin-top: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.cmp-over {
+  margin: var(--space-3) 0 0;
+}
+
+.cmp-over .btn {
+  margin-left: 0.25rem;
+}
+
+.cmp-add {
+  margin-top: var(--space-4);
+}
+
+.file-row-meta .status-ok svg,
+.file-row-meta .status-bad svg {
+  vertical-align: -1px;
+}
+
+.cmp-send {
+  margin-top: var(--space-4);
+}
+
+@media (max-width: 480px) {
+  .cmp-dim {
+    display: none;
+  }
+}
+
+.cmp-send .send-to {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.img-seg-top {
+  max-width: 34rem;
+}
+
+.img-seg-wide .segmented {
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+}
+
+.img-seg-wide .segmented-option {
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+  padding: 0.35rem 0.6rem;
+}
+
+.markup-seg .segmented {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.markup-seg .segmented-option {
+  padding-inline: 0.25rem;
+}
+
+/* Image FX: thirteen effects read as a grid on wide screens and a menu on phones. */
+.ifx-select {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .ifx-seg {
+    display: none;
+  }
+
+  .ifx-select {
+    display: grid;
+  }
+}
+
+/* ---------- Screenshot markup (/markup) ---------- */
+
+.markup-hint {
+  margin: var(--space-2) 0 0;
+  text-align: center;
+}
+
+.markup-edit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.markup-swap {
+  margin-top: var(--space-2);
+}
+
+/* ---------- Rotate & flip (/rotate-flip) ---------- */
+
+/* Keep the turn and flip buttons side by side on phones; one per row wasted a screen. */
+.grid-3.rotate-btns {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.grid-2.rotate-btns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.rotate-btns .btn {
+  padding-inline: 0.5rem;
+}
+
+/* ---------- Image compare (/image-diff) ---------- */
+
+/* Drag anywhere on the pair to move the divider; vertical swipes still scroll the page. */
+.diff-slider {
+  position: relative;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  cursor: ew-resize;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.diff-slider img {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  pointer-events: none;
+}
+
+.diff-slider img.diff-slider-top {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: fill;
+}
+
+.diff-slider-line {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.diff-slider-knob {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2.25rem;
+  height: 2.25rem;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.diff-slider-knob::before,
+.diff-slider-knob::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  border: 5px solid transparent;
+  transform: translateY(-50%);
+}
+
+.diff-slider-knob::before {
+  left: 0.3rem;
+  border-right-color: #1a1a17;
+}
+
+.diff-slider-knob::after {
+  right: 0.3rem;
+  border-left-color: #1a1a17;
+}
+
+.diff-slider-tag {
+  position: absolute;
+  top: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.diff-slider-tag[data-side='left'] {
+  left: 0.5rem;
+}
+
+.diff-slider-tag[data-side='right'] {
+  right: 0.5rem;
+}
+
+label.img-check + label.img-check {
+  margin-top: var(--space-2);
 }

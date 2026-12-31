@@ -1,0 +1,129 @@
+.svg-files {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.svg-files li {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+/* The squares say which parts are clear. */
+.svg-thumb,
+.svg-stage {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background:
+    repeating-conic-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 0% 25%, transparent 0% 50%) 50% / 16px 16px,
+    var(--bg-sunken);
+  overflow: hidden;
+}
+
+.svg-thumb {
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.svg-thumb img {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.svg-file-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.svg-file-text b {
+  overflow-wrap: anywhere;
+}
+
+.svg-file-text .hint {
+  margin: 0;
+}
+
+.svg-files .icon-btn {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.svg-stage {
+  min-height: 12rem;
+  padding: 0.75rem;
+}
+
+.svg-stage img {
+  width: 100%;
+  max-height: 60vh;
+  max-height: 60dvh;
+  object-fit: contain;
+  transition: opacity 140ms;
+}
+
+.svg-stage[data-busy] img {
+  opacity: 0.45;
+}
+
+.svg-sizes {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.4rem;
+}
+
+.svg-sizes .btn {
+  min-height: 44px;
+  padding-inline: 0.2rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.svg-sizes .btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.svg-check {
+  min-height: 44px;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.svg-colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.9rem;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+.svg-colours li {
+  display: inline-flex;
+  gap: 0.35rem;
+  align-items: center;
+}
+
+.svg-colours i {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  forced-color-adjust: none;
+}

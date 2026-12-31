@@ -1,0 +1,82 @@
+.is-dragging-card,
+.is-dragging-card * {
+  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.drag-ghost {
+  position: fixed;
+  z-index: 200;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  max-height: 8rem;
+  overflow: hidden;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-pop);
+  color: var(--ink);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  white-space: pre-wrap;
+}
+
+.drag-grip {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.drag-grip:hover {
+  color: var(--ink);
+}
+
+@media (pointer: coarse) {
+  .drag-grip {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* The gap where it would land. */
+[data-drop-here]::before,
+[data-drop-end]::after {
+  position: absolute;
+  right: 0;
+  left: 0;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+  content: '';
+}
+
+[data-drop-here],
+[data-drop-end] {
+  position: relative;
+}
+
+[data-drop-here]::before {
+  top: -4px;
+}
+
+[data-drop-end]::after {
+  bottom: -4px;
+}
+
+[data-dragged] {
+  opacity: 0.4;
+}

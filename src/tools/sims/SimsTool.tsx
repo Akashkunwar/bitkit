@@ -94,12 +94,23 @@ export default function SimsTool() {
   }))
 
   return (
-    <ToolLayout
-      title="Simulations"
-      lede="Local models for life, motion, orbits, and charts. Everything stays in the browser."
-    >
-      <Segmented label="Simulation" value={mode} options={options} onChange={setMode} />
-      <SimBody mode={mode} />
+    <ToolLayout title="Simulations" lede="Small models for life, motion, orbits, and charts.">
+      <div className="sims-pick-seg">
+        <Segmented label="Simulation" value={mode} options={options} onChange={setMode} />
+      </div>
+      <label className="field sims-pick-select">
+        <span>Simulation</span>
+        <select className="text-input" value={mode} onChange={(event) => setMode(event.target.value as SimMode)}>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <section className="panel sims-body" aria-label={options.find((option) => option.value === mode)?.label}>
+        <SimBody mode={mode} />
+      </section>
     </ToolLayout>
   )
 }

@@ -1,14 +1,18 @@
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { pdfjs } from '../../lib/pdfjsRuntime'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { SendTo } from '../../components/SendTo'
 import { PdfPassword } from '../../components/PdfPassword'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { downloadNamed } from '../../lib/download'
+import { useI18n } from '../../lib/i18n'
+import { setHandoff } from '../../lib/handoff'
 import { useHandoff } from '../../lib/useHandoff'
-import { destroyPdfJs, isPdfPasswordError, openPdfJs } from '../../lib/pdfJs'
-import { blocksToStandaloneHtml, extractPdfText, NO_TEXT_LAYER, type ExtractOptions } from '../../lib/pdfText'
+import { useWarmEngine } from '../../lib/useWarmEngine'
+import { destroyPdfJs, isPdfPasswordError, openPdf, warmPdfJs } from '../../lib/pdfJs'
+import { blocksToStandaloneHtml, extractPdfText, type ExtractOptions } from '../../lib/pdfText'
 import { buildDocx } from '../../lib/docx'
 import { blocksToMarkdown, blocksToText, countWords, documentTitle, type DocBlock } from '../../lib/docBlocks'
 
@@ -19,7 +23,9 @@ function baseName(name: string): string {
 }
 
 export default function PdfTextTool() {
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [source, setSource] = useState<File | null>(null)
+  const { language } = useI18n()
   const [result, setResult] = useState<Result | null>(null)
   const [headings, setHeadings] = useState(true)
   const [pageBreaks, setPageBreaks] = useState(true)
@@ -28,7 +34,7 @@ export default function PdfTextTool() {
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [warning, setWarning] = useState<string | null>(null)
+  const [noText, setNoText] = useState(false)
   const [password, setPassword] = useState('')
   const [needsPassword, setNeedsPassword] = useState(false)
 
@@ -37,18 +43,18 @@ export default function PdfTextTool() {
   const run = async (file: File, pass = password) => {
     setBusy(true)
     setError(null)
-    setWarning(null)
+    setNoText(false)
     setProgress('')
     try {
       const data = new Uint8Array(await file.arrayBuffer())
-      const doc = await openPdfJs(pdfjs, data, pass || undefined)
+      const doc = await openPdf(data, pass || undefined)
       try {
         const extract = await extractPdfText(doc, options, (page, total) =>
-          setProgress(`Reading page ${page} of ${total}…`),
+          setProgress(L(`Reading page ${page} of ${total}…`, `${total} में से पेज ${page} पढ़ रहे हैं…`)),
         )
         if (!extract.hasTextLayer) {
           setResult(null)
-          setWarning(NO_TEXT_LAYER)
+          setNoText(true)
           return
         }
         setResult({ name: file.name, blocks: extract.blocks, pages: extract.pages })
@@ -73,13 +79,15 @@ export default function PdfTextTool() {
   const take = (files: File[]) => {
     const pdf = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'))
     if (!pdf) {
-      setError('Drop a PDF file.')
+      setError('That is not a PDF. Choose a PDF file.')
       return
     }
     setSource(pdf)
     setResult(null)
     void run(pdf)
   }
+
+  useWarmEngine(warmPdfJs)
 
   useHandoff((payload) => {
     if (payload.files?.length) take(payload.files)
@@ -120,7 +128,7 @@ export default function PdfTextTool() {
   return (
     <ToolLayout
       title="PDF to Word & text"
-      lede="Pull the text layer out of a PDF as .docx, Markdown, HTML, or plain text. The file never leaves this tab."
+      lede="Pull the text layer out of a PDF as .docx, Markdown, HTML, or plain text."
     >
       <DropZone
         accept="application/pdf,.pdf"
@@ -129,12 +137,36 @@ export default function PdfTextTool() {
         onFiles={take}
       />
 
-      {busy ? <p className="hint">{progress || 'Reading…'}</p> : null}
-      {error ? <p className="status-bad">{error}</p> : null}
-      {warning ? (
-        <p className="banner warn">
-          {warning} <Link to="/ocr">Open OCR →</Link>
-        </p>
+      <StatusText busy={busy && (progress || L('Reading…', 'पढ़ रहे हैं…'))}>
+        {result
+          ? L(
+              `Read ${result.pages.length} ${result.pages.length === 1 ? 'page' : 'pages'}.`,
+              `${result.pages.length} पेज पढ़े गए।`,
+            )
+          : null}
+      </StatusText>
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      {noText ? (
+        <div className="banner warn">
+          <div className="stack">
+            <div role="status">
+              {L(
+                'This PDF holds no text. Its pages are scans or pictures. OCR can read them and save the text for Word.',
+                'इस PDF में टेक्स्ट नहीं है, इसके पेज स्कैन या तस्वीरें हैं। OCR इन्हें पढ़कर टेक्स्ट Word के लिए सेव कर सकता है।',
+              )}
+            </div>
+            <div className="row">
+              <Link
+                className="btn"
+                to="/ocr"
+                state={{ handoff: 1 }}
+                onClick={() => source && setHandoff({ files: [source], from: 'pdf-text' })}
+              >
+                {L('Read it with OCR', 'OCR से पढ़ें')}
+              </Link>
+            </div>
+          </div>
+        </div>
       ) : null}
       {needsPassword ? (
         <PdfPassword
@@ -146,32 +178,50 @@ export default function PdfTextTool() {
       ) : null}
 
       <div className="split">
+        <section className="panel">
+          <span className="field-label">Extracted text</span>
+          <textarea
+            className="code-area editor ptx-text"
+            readOnly
+            value={markdown}
+            placeholder={busy ? 'Reading…' : 'The text of your PDF shows here, as Markdown.'}
+            aria-label="Extracted text"
+          />
+        </section>
         <aside className="panel">
           <span className="field-label">Reconstruction</span>
-          <label className="row">
-            <input type="checkbox" checked={headings} onChange={(e) => setHeadings(e.target.checked)} />
-            Treat larger type as headings
-          </label>
-          <label className="row">
-            <input type="checkbox" checked={pageBreaks} onChange={(e) => setPageBreaks(e.target.checked)} />
-            Keep a break between pages
-          </label>
-          <label className="row">
-            <input type="checkbox" checked={dropRunningHeads} onChange={(e) => setDropRunningHeads(e.target.checked)} />
-            Drop repeated headers and footers
-          </label>
-          <div className="row" style={{ marginTop: '0.9rem' }}>
-            <button type="button" className="btn" disabled={!source || busy} onClick={() => source && void run(source)}>
-              Re-read with these settings
-            </button>
+          <div className="ptx-checks">
+            <label className="row">
+              <input type="checkbox" checked={headings} onChange={(e) => setHeadings(e.target.checked)} />
+              Treat larger type as headings
+            </label>
+            <label className="row">
+              <input type="checkbox" checked={pageBreaks} onChange={(e) => setPageBreaks(e.target.checked)} />
+              Keep a break between pages
+            </label>
+            <label className="row">
+              <input
+                type="checkbox"
+                checked={dropRunningHeads}
+                onChange={(e) => setDropRunningHeads(e.target.checked)}
+              />
+              Drop repeated headers and footers
+            </label>
+          </div>
+          <div className="row">
+            {source ? (
+              <button type="button" className="btn" disabled={busy} onClick={() => source && void run(source)}>
+                Re-read with these settings
+              </button>
+            ) : null}
           </div>
           {result ? (
             <>
-              <p className="hint" style={{ marginTop: '0.9rem' }}>
+              <p className="hint ptx-meta">
                 {result.pages.length} page{result.pages.length === 1 ? '' : 's'} · {words} words ·{' '}
                 {result.blocks.length} blocks
               </p>
-              <div className="row" style={{ flexWrap: 'wrap' }}>
+              <div className="row">
                 <button type="button" className="btn btn-primary" onClick={saveDocx}>
                   Download .docx
                 </button>
@@ -185,7 +235,7 @@ export default function PdfTextTool() {
                   Download .html
                 </button>
               </div>
-              <label className="row">
+              <label className="row ptx-html">
                 <input
                   type="checkbox"
                   checked={htmlSections}
@@ -202,16 +252,6 @@ export default function PdfTextTool() {
             </>
           ) : null}
         </aside>
-
-        <section className="panel">
-          <span className="field-label">Extracted text</span>
-          <textarea
-            className="code-area editor"
-            readOnly
-            value={markdown || 'Nothing extracted yet.'}
-            aria-label="Extracted text"
-          />
-        </section>
       </div>
     </ToolLayout>
   )

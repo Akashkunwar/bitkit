@@ -14,6 +14,17 @@ import {
   singleElim,
   targetPosition,
 } from '../lib/playroom'
+import {
+  delayLeft,
+  formatClock,
+  freshClock,
+  pauseClock,
+  pressClock,
+  remaining,
+  resumeClock,
+  tickClock,
+  type ClockConfig,
+} from '../lib/chessClock'
 
 function mulberry32(seed: number): () => number {
   let a = seed >>> 0
@@ -91,6 +102,16 @@ describe('playroom', () => {
     expect(names).toEqual(['Katniss', 'Peeta', 'Rue', 'Thresh'])
   })
 
+  it('reports dropped dice and deals several imposters', () => {
+    const roll = rollNotation('4d6kh3', 9)
+    expect(roll.dropped).toHaveLength(1)
+    expect(roll.dropped[0]).toBeLessThanOrEqual(Math.min(...roll.rolls))
+    expect(roll.sides).toBe(6)
+    const roles = assignRoles(['A', 'B', 'C', 'D', 'E'], 3, 2)
+    expect(roles.filter((entry) => entry.role === 'imposter')).toHaveLength(2)
+    expect(assignRoles(['A', 'B'], 3, 5).filter((entry) => entry.role === 'imposter')).toHaveLength(1)
+  })
+
   it('allows a steal only after a gift is opened, and only once', () => {
     expect(canSteal(false, false)).toBe(false)
     expect(canSteal(false, true)).toBe(false)
@@ -133,5 +154,50 @@ describe('playroom', () => {
     expect(spot.y).toBeGreaterThanOrEqual(0)
     expect(spot.y).toBeLessThan(100)
     expect(targetPosition(6, 100)).toEqual(spot)
+  })
+})
+
+describe('chess clock', () => {
+  const fischer: ClockConfig = { base: [60_000, 60_000], inc: 2_000, mode: 'fischer' }
+
+  it('starts the other side, adds the increment, and counts moves', () => {
+    let clock = freshClock(fischer)
+    clock = pressClock(clock, 1, 0, fischer)
+    expect(clock.active).toBe(0)
+    expect(remaining(clock, 0, 5_000, fischer)).toBe(55_000)
+    clock = pressClock(clock, 1, 5_000, fischer)
+    expect(clock.active).toBe(0)
+    clock = pressClock(clock, 0, 5_000, fischer)
+    expect(clock.left[0]).toBe(57_000)
+    expect(clock.moves).toEqual([1, 0])
+    expect(clock.active).toBe(1)
+  })
+
+  it('waits out a delay and gives back Bronstein time', () => {
+    const delay: ClockConfig = { base: [10_000, 10_000], inc: 3_000, mode: 'delay' }
+    const running = pressClock(freshClock(delay), 1, 0, delay)
+    expect(remaining(running, 0, 2_000, delay)).toBe(10_000)
+    expect(remaining(running, 0, 5_000, delay)).toBe(8_000)
+    expect(delayLeft(running, 1_000, delay)).toBe(2_000)
+    const bronstein: ClockConfig = { base: [10_000, 10_000], inc: 3_000, mode: 'bronstein' }
+    const b = pressClock(pressClock(freshClock(bronstein), 1, 0, bronstein), 0, 2_000, bronstein)
+    expect(b.left[0]).toBe(10_000)
+    const c = pressClock(pressClock(freshClock(bronstein), 1, 0, bronstein), 0, 5_000, bronstein)
+    expect(c.left[0]).toBe(8_000)
+  })
+
+  it('pauses without losing time and flags at zero', () => {
+    let clock = pressClock(freshClock(fischer), 1, 0, fischer)
+    clock = pauseClock(clock, 10_000)
+    expect(remaining(clock, 0, 99_000, fischer)).toBe(50_000)
+    expect(pressClock(clock, 0, 99_000, fischer)).toBe(clock)
+    clock = resumeClock(clock, 99_000)
+    expect(remaining(clock, 0, 100_000, fischer)).toBe(49_000)
+    clock = tickClock(clock, 160_000, fischer)
+    expect(clock.flag).toBe(0)
+    expect(clock.active).toBe(null)
+    expect(formatClock(9_450)).toBe('9.4')
+    expect(formatClock(65_000)).toBe('1:05')
+    expect(formatClock(3_600_000)).toBe('1:00:00')
   })
 })

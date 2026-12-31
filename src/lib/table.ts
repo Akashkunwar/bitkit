@@ -1,3 +1,4 @@
+import { plainDigits } from './digits'
 import { parseCsv } from './textbench'
 import { readXlsx, readXlsxWorkbook, buildXlsx } from './xlsx'
 
@@ -123,9 +124,19 @@ export async function workbookFromFile(file: File): Promise<{ name: string; tabl
 const DATE_LIKE = /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2})?)?/
 const NUMBER_LIKE = /^-?[\d,]*\.?\d+(?:[eE][+-]?\d+)?%?$/
 
+const MONEY = String.raw`(?:[A-Z]{0,2}\p{Sc}|Rs\.?|INR|USD|EUR|GBP)`
+const MONEY_BEFORE = new RegExp(String.raw`^([-−]?)\s*${MONEY}\s*(?=[-−.\d])`, 'iu')
+const MONEY_AFTER = new RegExp(String.raw`(\d)\s*${MONEY}$`, 'iu')
+
+/** Reads an amount the way people write it: "1,250", "45%", "₹1,20,000", "Rs. 500/-", "-$5.50" or "१२०". */
 export function toNumber(value: string): number | null {
-  const clean = value.trim().replaceAll(',', '').replace(/%$/, '')
-  if (!clean || !NUMBER_LIKE.test(value.trim())) return null
+  const text = plainDigits(value.trim())
+    .replace(MONEY_BEFORE, '$1')
+    .replace(/(\d)\s*\/-$/, '$1')
+    .replace(MONEY_AFTER, '$1')
+    .replace(/^−/, '-')
+  const clean = text.replaceAll(',', '').replace(/%$/, '')
+  if (!clean || !NUMBER_LIKE.test(text)) return null
   const n = Number(clean)
   return Number.isFinite(n) ? n : null
 }

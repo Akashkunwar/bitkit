@@ -4,7 +4,7 @@ import { contrastRatio, parseHex, wcagLevel } from '../lib/contrast'
 import { diffLines, diffStats, unifiedPatch } from '../lib/diff'
 import { crc32, zipStore } from '../lib/zip'
 import { parsePageRange, mergePdfs, pdfPageCount } from '../lib/pdfPages'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument } from '@cantoo/pdf-lib'
 import { gpsDecimal, stripJpeg, stripPng } from '../lib/exif'
 import { passportLayout } from '../lib/passport'
 import { buildIco } from '../lib/favicon'
@@ -18,7 +18,7 @@ describe('tool registry', () => {
         'pages',
         'image-pdf',
         'exif',
-        'favicon',
+        'appicons',
         'passport',
         'contrast',
         'diff',
@@ -136,7 +136,7 @@ describe('handoff', () => {
     const pdf = new File([new Uint8Array([1])], 'a.pdf', { type: 'application/pdf' })
     expect(fileKind(image)).toBe('image')
     expect(fileKind(pdf)).toBe('pdf')
-    expect(suggestPath([image])).toBe('/compress')
+    expect(suggestPath([image])).toBe('/share')
     expect(suggestPath([pdf, pdf])).toBe('/pages')
     setHandoff({ files: [image], from: 'test' })
     expect(takeHandoff()?.from).toBe('test')
@@ -153,12 +153,13 @@ describe('convert / encode / text / links / regex', () => {
   })
 
   it('converts units, percent, and clamp', async () => {
-    const { convert, percentOf, addTax, splitBill, fluidClamp } = await import('../lib/units')
-    expect(convert('length', 1, 'm', 'cm')).toBeCloseTo(100)
-    expect(convert('type', 32, 'px', 'rem', 16)).toBeCloseTo(2)
-    expect(percentOf(18, 1000)).toBeCloseTo(180)
-    expect(addTax(100, 18).total).toBeCloseTo(118)
-    expect(splitBill(100, 4, 0).each).toBeCloseTo(25)
+    const { percentOf, addTax, splitBill, fluidClamp } = await import('../lib/units')
+    const { convertUnit } = await import('../lib/unitConvert')
+    const { exact } = await import('../lib/exact')
+    expect(convertUnit('length', 1, 'm', 'cm')).toBe(100)
+    expect(percentOf(exact(18), exact(1000))).toEqual(exact(180))
+    expect(addTax(exact(100), exact(18)).total).toEqual(exact(118))
+    expect(splitBill(exact(100), exact(4), exact(0)).each).toEqual(exact(25))
     expect(fluidClamp(16, 32)).toContain('clamp(')
   })
 
@@ -170,12 +171,12 @@ describe('convert / encode / text / links / regex', () => {
   })
 
   it('transforms text and csv', async () => {
-    const { applyCase, textStats, csvToJson, jsonToCsv, dummyPeople } = await import('../lib/textbench')
+    const { applyCase, csvToJson, jsonToCsv } = await import('../lib/textbench')
+    const { countText } = await import('../lib/textCount')
     expect(applyCase('Hello World', 'kebab')).toBe('hello-world')
-    expect(textStats('one two').words).toBe(2)
+    expect(countText('one two').words).toBe(2)
     expect(csvToJson('a,b\n1,2')[0]).toEqual({ a: '1', b: '2' })
     expect(jsonToCsv('[{"a":"1"}]')).toContain('a')
-    expect(dummyPeople(2)[0].email).toContain('@example.com')
   })
 
   it('builds everyday links', async () => {
@@ -206,10 +207,11 @@ describe('audit fixes', () => {
 
   it('extracts GST from an inclusive amount', async () => {
     const { extractTax } = await import('../lib/units')
-    const result = extractTax(118, 18)
-    expect(result.base).toBeCloseTo(100)
-    expect(result.tax).toBeCloseTo(18)
-    expect(result.total).toBe(118)
+    const { exact } = await import('../lib/exact')
+    const result = extractTax(exact(118), exact(18))
+    expect(result.base).toEqual(exact(100))
+    expect(result.tax).toEqual(exact(18))
+    expect(result.total).toEqual(exact(118))
   })
 
   it('rejects invalid annotation colours as black', async () => {
@@ -231,13 +233,6 @@ describe('audit fixes', () => {
     const { HASH_MAX_BYTES, hashFile } = await import('../lib/checksum')
     const huge = { size: HASH_MAX_BYTES + 1 } as Blob
     await expect(hashFile(huge, 'SHA-256')).rejects.toThrow(/256/)
-  })
-
-  it('explains encrypted PDFs instead of pretending to decrypt them', async () => {
-    const { encryptionWarning } = await import('../lib/pdfLoad')
-    expect(encryptionWarning(false)).toBeNull()
-    expect(encryptionWarning(true)).toMatch(/cannot decrypt/i)
-    expect(encryptionWarning(true, 'pdfjs')).toMatch(/password/i)
   })
 
   it('maps pdf.js password failures to a typed error', async () => {
@@ -270,34 +265,25 @@ describe('audit fixes', () => {
   })
 
   it('advances a pipeline run to the next tool', async () => {
-    const {
-      advanceRun,
-      continueRun,
-      endRun,
-      newPipeline,
-      peekPipelineOutput,
-      reportPipelineOutput,
-      startRun,
-      upsertPipeline,
-    } = await import('../lib/pipelines')
+    const { advanceRun, continueRun, endRun, newPipeline, reportPipelineOutput, startRun, upsertPipeline } =
+      await import('../lib/pipelines')
+    const { outputsOf } = await import('../lib/pipelineRun')
     const pipeline = { ...newPipeline('audit'), steps: [{ toolId: 'compress' }, { toolId: 'finish' }] }
     await upsertPipeline(pipeline)
-    startRun(pipeline.id)
-    reportPipelineOutput({ text: 'ready' })
-    expect(peekPipelineOutput()?.text).toBe('ready')
+    startRun(pipeline)
+    reportPipelineOutput('compress', { from: 'compress', text: 'ready' })
+    expect(outputsOf('compress', () => false)[0]?.text).toBe('ready')
     const next = await continueRun()
-    expect(next).toEqual({ path: '/finish' })
+    expect(next).toEqual({ path: '/photo-editor' })
     expect(advanceRun({ pipelineId: pipeline.id, index: 0, startedAt: 1 }).index).toBe(1)
     endRun()
   })
 
-  it('restores a handoff only when the generation still matches', async () => {
-    const { handoffGeneration, restoreHandoff, setHandoff, takeHandoff } = await import('../lib/handoff')
+  it('hands a payload over once, and always the newest one', async () => {
+    const { setHandoff, takeHandoff } = await import('../lib/handoff')
     setHandoff({ text: 'first', from: 'test' })
-    const gen = handoffGeneration()
-    const payload = takeHandoff()
     setHandoff({ text: 'second', from: 'test' })
-    restoreHandoff(payload!, gen)
     expect(takeHandoff()?.text).toBe('second')
+    expect(takeHandoff()).toBeNull()
   })
 })

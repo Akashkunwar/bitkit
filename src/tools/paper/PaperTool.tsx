@@ -3,8 +3,16 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { downloadNamed } from '../../lib/download'
 import { PAPER, wrapByMeasure } from '../../lib/paper'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { handoffText } from '../../lib/handoff'
+import { useHandoff } from '../../lib/useHandoff'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { canvasPicture } from '../../lib/copyImage'
+import { useI18n } from '../../lib/i18n'
 
-type Mode = 'hand' | 'graph'
+const MODE_IDS = ['hand', 'graph'] as const
+type Mode = (typeof MODE_IDS)[number]
 type Graph = 'square' | 'dot' | 'ruled'
 
 const FONTS = [
@@ -84,9 +92,19 @@ function paint(
 }
 
 export default function PaperTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const [mode, setMode] = useState<Mode>('hand')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'hand')
   const [text, setText] = useState('The quick brown fox writes on ruled paper.')
+  useDraft('paper', text, setText)
+  useHandoff((payload) => {
+    void handoffText(payload).then((sent) => {
+      if (!sent) return
+      setMode('hand')
+      setText(sent)
+    })
+  })
   const [fontId, setFontId] = useState(FONTS[0].id)
   const [ink, setInk] = useState('#1d3557')
   const [graph, setGraph] = useState<Graph>('square')
@@ -100,10 +118,7 @@ export default function PaperTool() {
   }, [mode, text, font.stack, ink, graph, gap])
 
   return (
-    <ToolLayout
-      title="Writing paper"
-      lede="Handwriting on ruled paper, or a printable graph sheet. The page is drawn in this tab."
-    >
+    <ToolLayout title="Writing paper" lede="Handwriting on ruled paper, or a printable graph sheet.">
       <div className="split">
         <section className="panel">
           <Segmented
@@ -161,22 +176,44 @@ export default function PaperTool() {
               ) : null}
             </>
           )}
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => {
-              const canvas = canvasRef.current
-              if (!canvas) return
-              canvas.toBlob((blob) => {
-                if (blob) void downloadNamed(blob, mode === 'hand' ? 'handwriting.png' : 'graph-paper.png')
-              }, 'image/png')
-            }}
-          >
-            Download PNG
-          </button>
+          <div className="row">
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                const canvas = canvasRef.current
+                if (!canvas) return
+                canvas.toBlob((blob) => {
+                  if (blob) void downloadNamed(blob, mode === 'hand' ? 'handwriting.png' : 'graph-paper.png')
+                }, 'image/png')
+              }}
+            >
+              Download PNG{' '}
+            </button>
+            <CopyImageButton image={() => canvasPicture(canvasRef.current)} />
+          </div>
         </section>
         <aside className="panel">
-          <canvas ref={canvasRef} className="paper-preview" />
+          <canvas
+            ref={canvasRef}
+            className="paper-preview"
+            role="img"
+            aria-label={
+              mode === 'hand'
+                ? L(
+                    `Handwriting on lined paper: ${text.slice(0, 200)}`,
+                    `लाइनों वाले काग़ज़ पर लिखावट: ${text.slice(0, 200)}`,
+                  )
+                : {
+                    square: L(
+                      `Squared paper, one square every ${gap} px`,
+                      `चौखाने वाला काग़ज़, हर ${gap} px पर एक खाना`,
+                    ),
+                    dot: L(`Dotted paper, one dot every ${gap} px`, `बिंदुओं वाला काग़ज़, हर ${gap} px पर एक बिंदु`),
+                    ruled: L('Lined paper', 'लाइनों वाला काग़ज़'),
+                  }[graph]
+            }
+          />
         </aside>
       </div>
     </ToolLayout>

@@ -1,81 +1,215 @@
-export type Boxes = { h: boolean[]; v: boolean[]; owner: number[]; turn: 1 | 2; score: [number, number]; over: boolean }
+/**
+ * Dots and Boxes on an n x n grid of boxes. Horizontal edges are indexed
+ * row * n + col over n + 1 rows; vertical edges row * (n + 1) + col over n
+ * rows. An edge holds the player who drew it (0 when open). Closing a box
+ * claims it and earns another move.
+ */
+export type Boxes = {
+  n: number
+  h: number[]
+  v: number[]
+  owner: number[]
+  turn: 1 | 2
+  score: [number, number]
+  over: boolean
+}
 
-const H = 5 * 4
-const V = 4 * 5
+export type Edge = { kind: 'h' | 'v'; index: number }
 
-export function freshBoxes(): Boxes {
+export function freshBoxes(n = 4, first: 1 | 2 = 1): Boxes {
   return {
-    h: Array(H).fill(false),
-    v: Array(V).fill(false),
-    owner: Array(16).fill(0),
-    turn: 1,
+    n,
+    h: Array((n + 1) * n).fill(0),
+    v: Array(n * (n + 1)).fill(0),
+    owner: Array(n * n).fill(0),
+    turn: first,
     score: [0, 0],
     over: false,
   }
 }
 
-function completes(state: Boxes, kind: 'h' | 'v', index: number) {
-  const boxes: number[] = []
+/** The four edges of a box. */
+export function boxEdges(n: number, box: number): Edge[] {
+  const row = Math.floor(box / n)
+  const col = box % n
+  return [
+    { kind: 'h', index: row * n + col },
+    { kind: 'h', index: (row + 1) * n + col },
+    { kind: 'v', index: row * (n + 1) + col },
+    { kind: 'v', index: row * (n + 1) + col + 1 },
+  ]
+}
+
+/** The one or two boxes an edge borders. */
+export function edgeBoxes(n: number, kind: 'h' | 'v', index: number): number[] {
+  const out: number[] = []
   if (kind === 'h') {
-    const row = Math.floor(index / 4)
-    const col = index % 4
-    ;[row - 1, row].forEach((r) => {
-      if (r < 0 || r > 3) return
-      const top = r * 4 + col
-      const bottom = (r + 1) * 4 + col
-      const left = r * 5 + col
-      const right = r * 5 + col + 1
-      const h = state.h.slice()
-      h[index] = true
-      if (h[top] && h[bottom] && state.v[left] && state.v[right]) boxes.push(r * 4 + col)
-    })
+    const row = Math.floor(index / n)
+    const col = index % n
+    if (row > 0) out.push((row - 1) * n + col)
+    if (row < n) out.push(row * n + col)
   } else {
-    const row = Math.floor(index / 5)
-    const col = index % 5
-    ;[col - 1, col].forEach((c) => {
-      if (c < 0 || c > 3) return
-      const left = row * 5 + c
-      const right = row * 5 + c + 1
-      const top = row * 4 + c
-      const bottom = (row + 1) * 4 + c
-      const v = state.v.slice()
-      v[index] = true
-      if (state.h[top] && state.h[bottom] && v[left] && v[right]) boxes.push(row * 4 + c)
-    })
+    const row = Math.floor(index / (n + 1))
+    const col = index % (n + 1)
+    if (col > 0) out.push(row * n + col - 1)
+    if (col < n) out.push(row * n + col)
   }
-  return boxes
+  return out
+}
+
+/** How many of a box's sides are drawn. */
+export function sides(state: Pick<Boxes, 'n' | 'h' | 'v'>, box: number): number {
+  return boxEdges(state.n, box).filter((edge) => (edge.kind === 'h' ? state.h : state.v)[edge.index]).length
+}
+
+export function openEdges(state: Boxes): Edge[] {
+  const out: Edge[] = []
+  state.h.forEach((by, index) => {
+    if (!by) out.push({ kind: 'h', index })
+  })
+  state.v.forEach((by, index) => {
+    if (!by) out.push({ kind: 'v', index })
+  })
+  return out
 }
 
 export function playBoxes(state: Boxes, kind: 'h' | 'v', index: number): Boxes {
-  if (state.over || (kind === 'h' ? state.h[index] : state.v[index])) return state
+  const list = kind === 'h' ? state.h : state.v
+  if (state.over || index < 0 || index >= list.length || list[index]) return state
   const h = state.h.slice()
   const v = state.v.slice()
-  if (kind === 'h') h[index] = true
-  else v[index] = true
+  if (kind === 'h') h[index] = state.turn
+  else v[index] = state.turn
   const owner = state.owner.slice()
-  const made = completes({ ...state, h, v }, kind, index)
   const score: [number, number] = [state.score[0], state.score[1]]
-  made.forEach((box) => {
-    if (!owner[box]) {
+  let made = 0
+  for (const box of edgeBoxes(state.n, kind, index)) {
+    if (!owner[box] && sides({ n: state.n, h, v }, box) === 4) {
       owner[box] = state.turn
       score[state.turn - 1] += 1
+      made += 1
     }
-  })
+  }
   const over = owner.every((cell) => cell !== 0)
-  return { h, v, owner, turn: made.length && !over ? state.turn : state.turn === 1 ? 2 : 1, score, over }
+  const turn = made || over ? state.turn : state.turn === 1 ? 2 : 1
+  return { n: state.n, h, v, owner, turn, score, over }
 }
 
-export function cpuBoxes(state: Boxes): Boxes {
-  if (state.over || state.turn !== 2) return state
-  const edges: { kind: 'h' | 'v'; index: number; boxes: number }[] = []
-  state.h.forEach((taken, index) => {
-    if (!taken) edges.push({ kind: 'h', index, boxes: completes(state, 'h', index).length })
-  })
-  state.v.forEach((taken, index) => {
-    if (!taken) edges.push({ kind: 'v', index, boxes: completes(state, 'v', index).length })
-  })
-  const scoring = edges.find((edge) => edge.boxes > 0)
-  const safe = edges.find((edge) => edge.boxes === 0)
-  const pick = scoring ?? safe ?? edges[0]
-  return pick ? playBoxes(state, pick.kind, pick.index) : state
+/** Boxes an edge would close right now. */
+function closes(state: Boxes, edge: Edge): number {
+  return edgeBoxes(state.n, edge.kind, edge.index).filter((box) => !state.owner[box] && sides(state, box) === 3).length
+}
+
+/** An edge is safe when it neither closes a box nor gives a box its third side. */
+function safe(state: Boxes, edge: Edge): boolean {
+  return edgeBoxes(state.n, edge.kind, edge.index).every((box) => sides(state, box) < 2)
+}
+
+export type Level = 'easy' | 'medium' | 'hard'
+
+/**
+ * The simple strong policy: take any box on offer, otherwise draw a safe
+ * line, otherwise open the move that hands over the fewest boxes.
+ */
+function greedy(state: Boxes, rand: () => number): Edge | null {
+  const open = openEdges(state)
+  if (!open.length) return null
+  const scoring = open.filter((edge) => closes(state, edge) > 0)
+  if (scoring.length) return scoring[Math.floor(rand() * scoring.length)]
+  const calm = open.filter((edge) => safe(state, edge))
+  if (calm.length) return calm[Math.floor(rand() * calm.length)]
+  const size = chainSizes(state)
+  let best = open[0]
+  let fewest = Infinity
+  for (const edge of open) {
+    const boxes = [...new Set(edgeBoxes(state.n, edge.kind, edge.index).map((box) => size.group[box]))]
+    const given = boxes.reduce((sum, group) => sum + (group >= 0 ? size.count[group] : 0), 0)
+    if (given < fewest) {
+      fewest = given
+      best = edge
+    }
+  }
+  return best
+}
+
+/**
+ * Groups open boxes into chains: neighbours joined by an undrawn shared line.
+ * Once no safe line is left, opening any line hands over its whole chain.
+ */
+function chainSizes(state: Boxes) {
+  const { n } = state
+  const group: number[] = Array(n * n).fill(-1)
+  const count: number[] = []
+  for (let start = 0; start < n * n; start += 1) {
+    if (state.owner[start] || group[start] >= 0) continue
+    const id = count.length
+    count.push(0)
+    const stack = [start]
+    group[start] = id
+    while (stack.length) {
+      const box = stack.pop() as number
+      count[id] += 1
+      for (const edge of boxEdges(n, box)) {
+        if ((edge.kind === 'h' ? state.h : state.v)[edge.index]) continue
+        for (const other of edgeBoxes(n, edge.kind, edge.index)) {
+          if (other === box || state.owner[other] || group[other] >= 0) continue
+          group[other] = id
+          stack.push(other)
+        }
+      }
+    }
+  }
+  return { group, count }
+}
+
+function rollout(state: Boxes, me: 1 | 2, rand: () => number): number {
+  let current = state
+  for (let guard = 0; guard < 400 && !current.over; guard += 1) {
+    const edge = greedy(current, rand)
+    if (!edge) break
+    current = playBoxes(current, edge.kind, edge.index)
+  }
+  return current.score[me - 1] - current.score[me === 1 ? 1 : 0]
+}
+
+/** The computer's next line for the side to move. */
+export function bestBoxesEdge(state: Boxes, level: Level = 'hard', rand: () => number = Math.random): Edge | null {
+  const open = openEdges(state)
+  if (!open.length || state.over) return null
+  if (level === 'easy') {
+    // Takes boxes it sees most of the time and often avoids third sides, but slips.
+    const scoring = open.filter((edge) => closes(state, edge) > 0)
+    if (scoring.length && rand() < 0.75) return scoring[0]
+    const calm = open.filter((edge) => safe(state, edge))
+    if (calm.length && rand() < 0.6) return calm[Math.floor(rand() * calm.length)]
+    return open[Math.floor(rand() * open.length)]
+  }
+  if (level === 'medium') return greedy(state, rand)
+  // Hard: while safe lines remain, play one. In the endgame, test every line
+  // (including declining the last two boxes of a chain) with greedy playouts.
+  const calm = open.filter((edge) => safe(state, edge))
+  const scoring = open.filter((edge) => closes(state, edge) > 0)
+  if (calm.length && scoring.length) return scoring[0]
+  if (calm.length) return calm[Math.floor(rand() * calm.length)]
+  const me = state.turn
+  let best: Edge = open[0]
+  let bestValue = -Infinity
+  for (const edge of open) {
+    const next = playBoxes(state, edge.kind, edge.index)
+    let value = 0
+    const tries = 3
+    for (let k = 0; k < tries; k += 1) value += rollout(next, me, rand)
+    value /= tries
+    if (value > bestValue) {
+      bestValue = value
+      best = edge
+    }
+  }
+  return best
+}
+
+export function cpuBoxes(state: Boxes, level: Level = 'hard'): Boxes {
+  if (state.over) return state
+  const edge = bestBoxesEdge(state, level)
+  return edge ? playBoxes(state, edge.kind, edge.index) : state
 }

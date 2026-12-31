@@ -1,0 +1,89 @@
+.gpa-index {
+  text-align: center;
+}
+
+.gpa-add {
+  margin-top: 0.75rem;
+}
+
+.gpa-answer {
+  font-size: 2rem;
+}
+
+.gpa-next {
+  margin-top: 0.75rem;
+}
+
+.gpa-note {
+  margin-top: 0.9rem;
+}
+
+.gpa-rules {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.gpa-rule {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 3.25rem;
+  padding: 0.45rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  text-align: left;
+}
+
+.gpa-rule:hover {
+  border-color: var(--accent);
+}
+
+.gpa-rule[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.gpa-rule strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.gpa-rule strong + span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.gpa-rule-value {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.gpa-own {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: 0.6rem;
+}
+
+.gpa-own .field {
+  margin: 0;
+}
+
+/* Four choices with long names: two by two on a phone. */
+@media (max-width: 560px) {
+  .gpa-modes .segmented {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .gpa-modes .segmented-option {
+    min-width: 0;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}

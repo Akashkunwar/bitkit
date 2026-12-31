@@ -1,5 +1,5 @@
 import type { CompressOptions, CompressResult } from './compress'
-import { compressImage } from './compress'
+import { compressImage, decodeImage } from './compress'
 
 type Pending = {
   resolve: (value: CompressResult) => void
@@ -43,16 +43,27 @@ function getWorker(): Worker | null {
   }
 }
 
+const ask = (w: Worker, file: Blob, options: CompressOptions, bitmap?: ImageBitmap) =>
+  new Promise<CompressResult>((resolve, reject) => {
+    const id = seq++
+    pending.set(id, { resolve, reject })
+    w.postMessage({ id, file, options, bitmap }, bitmap ? [bitmap] : [])
+  })
+
+/**
+ * Compresses away from the page, so that it stays usable. Some pictures only
+ * open in the page (HEIC, SVG): those are opened here and the rest of the work
+ * still goes to the worker.
+ */
 export async function compressInWorker(file: Blob, options: CompressOptions): Promise<CompressResult> {
   const w = typeof Worker !== 'undefined' ? getWorker() : null
   if (!w) return compressImage(file, options)
-  const id = seq++
   try {
-    return await new Promise<CompressResult>((resolve, reject) => {
-      pending.set(id, { resolve, reject })
-      w.postMessage({ id, file, options })
-    })
+    return await ask(w, file, options)
   } catch {
-    return compressImage(file, options)
+    const picture = await decodeImage(file)
+    const bitmap = 'close' in picture ? picture : await createImageBitmap(picture)
+    const again = getWorker()
+    return again ? ask(again, file, options, bitmap) : compressImage(file, options, bitmap)
   }
 }

@@ -1,0 +1,23 @@
+.mock-more {
+  padding-top: 0.75rem;
+}
+
+.mock-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.mock-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+}
+
+.mock-more summary,
+.mock-check input {
+  flex: none;
+}

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
+import { announce } from '../../lib/announce'
+import { useI18n } from '../../lib/i18n'
 import { useCopied } from '../../lib/useCopied'
 import { downloadNamed } from '../../lib/download'
 import {
@@ -17,11 +20,14 @@ import {
   type RsaBits,
   type RsaScheme,
 } from '../../lib/keypair'
+import { useQueryMode } from '../../lib/useQueryMode'
 
 type Output = { id: string; title: string; text: string; file: string; mime: string; rows: number }
 
 export default function KeysTool() {
-  const [algo, setAlgo] = useState<KeyAlgo>('ed25519')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [picked, setAlgo] = useQueryMode<KeyAlgo>(['ed25519', 'ecdsa', 'rsa'], 'ed25519')
   const [bits, setBits] = useState<RsaBits>(3072)
   const [scheme, setScheme] = useState<RsaScheme>('RSASSA-PKCS1-v1_5')
   const [curve, setCurve] = useState<Curve>('P-256')
@@ -31,17 +37,16 @@ export default function KeysTool() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [edOk, setEdOk] = useState<boolean | null>(null)
+  // Some browsers cannot make Ed25519 keys, so they start on the next best kind.
+  const [starting, setStarting] = useState(true)
+  const algo = starting && edOk === false && picked === 'ed25519' ? 'ecdsa' : picked
   const { copied, copy } = useCopied()
   const hasCrypto = typeof crypto !== 'undefined' && Boolean(crypto.subtle)
 
   useEffect(() => {
     let live = true
     if (!hasCrypto) return undefined
-    void supportsEd25519().then((ok) => {
-      if (!live) return
-      setEdOk(ok)
-      if (!ok) setAlgo((cur) => (cur === 'ed25519' ? 'ecdsa' : cur))
-    })
+    void supportsEd25519().then((ok) => live && setEdOk(ok))
     return () => {
       live = false
     }
@@ -56,6 +61,7 @@ export default function KeysTool() {
       const made = await generateKeyPair(spec)
       setBundle(made)
       setFingerprint(await sshFingerprint(made.sshBlob))
+      announce(L('The key pair is ready.', 'कुंजी की जोड़ी तैयार है।'))
     } catch (err) {
       setBundle(null)
       setError(err instanceof Error ? err.message : 'Could not make that key.')
@@ -121,20 +127,21 @@ export default function KeysTool() {
 
   if (!hasCrypto) {
     return (
-      <ToolLayout title="Key pairs" lede="RSA, ECDSA, and Ed25519 keys as PEM or OpenSSH, made in this tab.">
-        <p className="status-bad">This browser has no WebCrypto here. Open the page over HTTPS to make keys.</p>
+      <ToolLayout title="Key pairs" lede="RSA, ECDSA, and Ed25519 keys as PEM or OpenSSH.">
+        <ErrorText>This browser has no WebCrypto here. Open the page over HTTPS to make keys.</ErrorText>
       </ToolLayout>
     )
   }
 
   return (
-    <ToolLayout title="Key pairs" lede="RSA, ECDSA, and Ed25519 keys as PEM or OpenSSH, made in this tab.">
+    <ToolLayout title="Key pairs" lede="RSA, ECDSA, and Ed25519 keys as PEM or OpenSSH.">
       <div className="panel stack">
         <Segmented
           label="Algorithm"
           value={algo}
           onChange={(next) => {
             setAlgo(next)
+            setStarting(false)
             setBundle(null)
             setError(null)
           }}
@@ -145,7 +152,7 @@ export default function KeysTool() {
           ]}
         />
         {algo === 'ed25519' && edOk === false ? (
-          <p className="status-bad">This browser cannot make Ed25519 keys yet. Pick ECDSA or RSA.</p>
+          <ErrorText>This browser cannot make Ed25519 keys yet. Pick ECDSA or RSA.</ErrorText>
         ) : null}
         <div className="grid-2">
           {algo === 'rsa' ? (
@@ -206,7 +213,7 @@ export default function KeysTool() {
             <span className="hint">A 4096-bit key can take a few seconds.</span>
           ) : null}
         </div>
-        {error ? <p className="status-bad">{error}</p> : null}
+        {error ? <ErrorText>{error}</ErrorText> : null}
         <p className="hint">
           Keys are made in this tab and are never stored or sent. Close the tab and they are gone. For production
           servers, prefer <code>ssh-keygen</code> on the machine itself.
@@ -220,7 +227,7 @@ export default function KeysTool() {
       </div>
 
       {bundle ? (
-        <section className="stack" aria-live="polite">
+        <section className="panel stack dev-panel" aria-live="polite">
           <div className="dv2-fact dv2-fp">
             <span className="field-label">SHA256 fingerprint</span>
             <span className="dv2-copyval">

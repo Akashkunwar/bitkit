@@ -1,0 +1,186 @@
+.totp-lock {
+  margin-top: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.totp-lock h2,
+.totp-unlock h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+}
+
+.totp-unlock {
+  max-width: 32rem;
+}
+
+.totp-check {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+
+.totp-check input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.totp-unlock .btn-primary {
+  margin-top: var(--space-2);
+}
+
+.totp-lock .row + [role='status']:not(:empty) {
+  margin-top: var(--space-3);
+}
+
+.totp-forgot {
+  margin-top: var(--space-4);
+}
+
+.totp-forgot summary {
+  padding-block: 0.7rem;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.totp-add h2 {
+  margin: 0 0 var(--space-3);
+  font-size: 1rem;
+}
+
+.totp-add .qr-video {
+  margin-bottom: var(--space-3);
+}
+
+.totp-add form,
+.totp-many {
+  margin-top: var(--space-4);
+}
+
+.totp-more {
+  margin-bottom: var(--space-3);
+}
+
+.totp-more summary {
+  padding-block: 0.6rem;
+  cursor: pointer;
+}
+
+.totp-more summary small {
+  margin-left: 0.5rem;
+  color: var(--muted);
+}
+
+.totp-settings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: 0 var(--space-3);
+}
+
+.totp-many ul {
+  max-height: 22rem;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.totp-many .totp-check span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.totp-many small,
+.totp-name small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 400;
+}
+
+.totp-name {
+  white-space: normal;
+}
+
+.totp-name > span:first-child {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* The seconds must stay in view on a narrow phone, so the bar gives way. */
+.totp-name .totp-timer {
+  display: flex;
+}
+
+.totp-name .totp-timer-bar {
+  flex: 0 1 4.5rem;
+  min-width: 0;
+}
+
+.totp-code {
+  white-space: nowrap;
+}
+
+.totp-edit {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.totp-edit .field,
+.totp-edit .hint {
+  margin: 0;
+}
+
+.totp-edit .totp-settings {
+  gap: var(--space-3);
+}
+
+/* The form is a narrow column, so the words get a line of their own above the buttons. */
+.totp-add .dropzone-compact {
+  grid-template-columns: auto 1fr;
+}
+
+.totp-add .dropzone-compact .dropzone-actions {
+  grid-column: 1 / -1;
+}
+
+/* Eight digits do not fit beside the buttons. */
+@media (max-width: 380px) {
+  .totp-item .totp-code {
+    grid-column: 1 / -1;
+  }
+
+  .totp-item .totp-actions {
+    grid-row: 1;
+  }
+}
+
+.totp-name small {
+  white-space: normal;
+}
+
+.totp-name small.status-bad {
+  color: var(--danger);
+}
+
+.totp-add .btn-block {
+  margin-top: var(--space-3);
+}
+
+@media (pointer: coarse) {
+  .totp-more summary {
+    min-height: 44px;
+    padding-block: 0.75rem;
+  }
+
+  .totp-lock .btn,
+  .totp-unlock .btn,
+  .totp-item .btn,
+  .totp-item .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

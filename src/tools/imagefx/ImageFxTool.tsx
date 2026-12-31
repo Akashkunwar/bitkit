@@ -2,6 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { ToolLayout } from '../../components/ToolLayout'
+import { ErrorText } from '../../components/ErrorText'
+import { SendMade } from '../../components/SendMade'
+import { SendTo } from '../../components/SendTo'
+import { StatusText } from '../../components/StatusText'
 import { downloadNamed } from '../../lib/download'
 import {
   applyFisheye,
@@ -25,6 +29,11 @@ import {
   type Raster,
 } from '../../lib/imagefx'
 import { useCopied } from '../../lib/useCopied'
+import { useHandoff } from '../../lib/useHandoff'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { canvasPicture } from '../../lib/copyImage'
 
 const MODES = [
   { value: 'booth', label: 'Photo booth strip' },
@@ -33,13 +42,13 @@ const MODES = [
   { value: 'disposable', label: 'Disposable camera' },
   { value: 'digicam', label: 'Digicam filter' },
   { value: 'fisheye', label: 'Fisheye' },
-  { value: 'colors', label: 'Every color in a photo' },
+  { value: 'colors', label: 'Every colour in a photo' },
   { value: 'stroke', label: 'SVG stroke to fill' },
   { value: 'live', label: 'Live Photo and Motion Photo' },
   { value: 'sort', label: 'Pixel sorting' },
   { value: 'ascii', label: 'Video to ASCII' },
   { value: 'trace', label: 'Trace to SVG' },
-  { value: 'season', label: 'Seasonal color drape' },
+  { value: 'season', label: 'Seasonal colour drape' },
 ] as const
 
 type Mode = (typeof MODES)[number]['value']
@@ -63,12 +72,12 @@ const NOTES: Record<Mode, string> = {
   disposable: 'Warm flash, heavy grain, a dark vignette, and an orange date stamp.',
   digicam: 'Hard contrast, a small flash, fine grain, and a yellow camera date.',
   fisheye: 'Remaps every pixel. The center stays where it is and the corners move inward.',
-  colors: 'Up to 12 swatches from this photo, plus the full count of unique colors.',
+  colors: 'Up to 12 swatches from this photo, plus the full count of unique colours.',
   stroke:
     'Stroked rect, circle, and path tags are rewritten as fills. This is an attribute rewrite, not a full vector tracer.',
-  live: 'The still is shown as-is. A short pan, zoom, and motion blur is generated in this tab. Apple Live Photo and Motion Photo movies are not opened.',
+  live: 'The still is shown as-is. A short pan, zoom, and motion blur is added. Apple Live Photo and Motion Photo movies are not opened.',
   sort: 'Each row is sorted by brightness, dark to light.',
-  ascii: 'One local frame, drawn as text in this tab. The file is not uploaded.',
+  ascii: 'One frame, drawn as text.',
   trace: 'Dark pixels become black rectangles on a downscaled grid. Coarse on purpose, not a full outline trace.',
   season: 'A season palette is draped with multiply and overlay.',
 }
@@ -79,12 +88,16 @@ const SAMPLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 80"
 </svg>`
 
 export default function ImageFxTool() {
-  const [mode, setMode] = useState<Mode>('booth')
+  const [mode, setMode] = useQueryMode<Mode>(
+    MODES.map((item) => item.value),
+    'booth',
+  )
   const [files, setFiles] = useState<File[]>([])
   const [stills, setStills] = useState<Raster[]>([])
   const [frameCount, setFrameCount] = useState(3)
   const [seasonId, setSeasonId] = useState(seasonalDrapes()[0].id)
   const [svgSource, setSvgSource] = useState(SAMPLE_SVG)
+  useDraft('imagefx', svgSource, setSvgSource)
   const [ascii, setAscii] = useState('')
   const [colors, setColors] = useState<{ colors: string[]; total: number } | null>(null)
   const [traced, setTraced] = useState('')
@@ -96,6 +109,20 @@ export default function ImageFxTool() {
   const filled = useMemo(() => strokeToFill(svgSource), [svgSource])
   const seasons = seasonalDrapes()
   const showCanvas = stills.length > 0 && mode !== 'stroke' && mode !== 'ascii' && mode !== 'trace'
+
+  const openFiles = (picked: File[]) => {
+    const accepted = takeFiles(picked, mode)
+    if (!accepted.length) {
+      setError(mode === 'ascii' ? 'Choose an image or a video.' : 'Choose an image.')
+      return
+    }
+    setError(null)
+    setFiles(accepted)
+  }
+
+  useHandoff((payload) => {
+    if (payload.files?.length) openFiles(payload.files)
+  })
 
   useEffect(() => {
     let live = true
@@ -189,8 +216,10 @@ export default function ImageFxTool() {
     return () => cancelAnimationFrame(raf)
   }, [mode, stills])
 
+  const shownCanvas = () => (mode === 'live' ? stills[0]?.canvas : canvasRef.current) ?? null
+
   const savePng = () => {
-    const canvas = mode === 'live' ? stills[0]?.canvas : canvasRef.current
+    const canvas = shownCanvas()
     if (!canvas) return
     void canvasToPng(canvas)
       .then((blob) => downloadNamed(blob, outputName(mode)))
@@ -198,11 +227,20 @@ export default function ImageFxTool() {
   }
 
   return (
-    <ToolLayout
-      title="Image FX"
-      lede="Photo booth strips, film looks, fisheye, color lists, and coarse traces. Files stay in this tab."
-    >
-      <Segmented label="Effect" value={mode} options={[...MODES]} onChange={setMode} />
+    <ToolLayout title="Image FX" lede="Photo booth strips, film looks, fisheye, colour lists, and coarse traces.">
+      <div className="img-seg-grid img-seg-wide ifx-seg">
+        <Segmented label="Effect" value={mode} options={[...MODES]} onChange={setMode} />
+      </div>
+      <label className="field ifx-select">
+        <span>Effect</span>
+        <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
+          {MODES.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </select>
+      </label>
       <p className={mode === 'live' ? undefined : 'hint'}>{NOTES[mode]}</p>
 
       {mode !== 'stroke' ? (
@@ -212,22 +250,15 @@ export default function ImageFxTool() {
           label={
             mode === 'booth' ? 'Drop 2–4 photos.' : mode === 'ascii' ? 'Drop a video or an image.' : 'Drop an image.'
           }
-          hint={mode === 'ascii' ? 'A single frame is drawn here. Nothing is uploaded.' : 'Processed in this tab.'}
-          onFiles={(picked) => {
-            const accepted = takeFiles(picked, mode)
-            if (!accepted.length) {
-              setError(mode === 'ascii' ? 'Choose an image or a video.' : 'Choose an image.')
-              return
-            }
-            setError(null)
-            setFiles(accepted)
-          }}
+          hint={files.length ? undefined : mode === 'ascii' ? 'A single frame is used.' : 'JPG, PNG and WebP work.'}
+          compact={files.length > 0}
+          onFiles={openFiles}
         />
       ) : null}
 
       {mode === 'booth' ? (
-        <label className="field">
-          <span>Frames — {boothStripCount(frameCount)}</span>
+        <label className="field imagefx-narrow">
+          <span>Frames · {boothStripCount(frameCount)}</span>
           <input
             type="range"
             min={2}
@@ -261,18 +292,12 @@ export default function ImageFxTool() {
         </label>
       ) : null}
 
-      {busy ? <p className="hint">Reading the file…</p> : null}
-      {error ? (
-        <p className="status-bad" role="alert">
-          {error}
-        </p>
-      ) : null}
+      <StatusText busy={busy && 'Reading the file…'} />
+      {error ? <ErrorText>{error}</ErrorText> : null}
 
-      <canvas
-        ref={canvasRef}
-        aria-label="Preview"
-        style={{ display: showCanvas ? 'block' : 'none', maxWidth: '100%', height: 'auto', marginTop: '1rem' }}
-      />
+      <div className="imagefx-stage checker" hidden={!showCanvas}>
+        <canvas ref={canvasRef} aria-label="Preview" />
+      </div>
 
       {mode === 'colors' && colors ? (
         <>
@@ -280,20 +305,18 @@ export default function ImageFxTool() {
             {colors.total} unique {colors.total === 1 ? 'color' : 'colors'}
             {colors.colors.length < colors.total ? `. Showing ${colors.colors.length}.` : '.'}
           </p>
-          <div className="row" style={{ flexWrap: 'wrap', gap: '0.75rem' }}>
+          <div className="imagefx-swatches">
             {colors.colors.map((color) => (
-              <div key={color}>
-                <span
-                  style={{
-                    display: 'block',
-                    width: '2.4rem',
-                    height: '2.4rem',
-                    background: color,
-                    border: '1px solid var(--line)',
-                  }}
-                />
-                <span className="hint">{color}</span>
-              </div>
+              <button
+                key={color}
+                type="button"
+                className="imagefx-swatch"
+                title="Copy"
+                onClick={() => void copy(color, color)}
+              >
+                <span className="imagefx-swatch-chip" style={{ background: color }} />
+                <span className="imagefx-swatch-code">{copied === color ? 'Copied' : color}</span>
+              </button>
             ))}
           </div>
         </>
@@ -333,12 +356,17 @@ export default function ImageFxTool() {
         </>
       ) : null}
 
-      <div className="row" style={{ flexWrap: 'wrap', marginTop: '0.8rem' }}>
-        {PNG_MODES.has(mode) ? (
-          <button type="button" className="btn btn-primary" disabled={!ready || busy} onClick={savePng}>
-            Download PNG
+      <div className="row imagefx-actions">
+        {PNG_MODES.has(mode) && ready ? (
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={savePng}>
+            {' '}
+            Download PNG{' '}
           </button>
         ) : null}
+        <CopyImageButton
+          disabled={busy}
+          image={PNG_MODES.has(mode) && ready ? () => canvasPicture(shownCanvas()) : null}
+        />
         {mode === 'stroke' ? (
           <>
             <button
@@ -400,6 +428,28 @@ export default function ImageFxTool() {
           </>
         ) : null}
       </div>
+      <SendMade
+        from="imagefx"
+        name={outputName(mode)}
+        make={PNG_MODES.has(mode) && ready ? () => canvasPicture(shownCanvas()) : null}
+      />
+      {mode === 'stroke' && filled ? (
+        <SendMade
+          from="imagefx"
+          name={outputName('stroke')}
+          type="image/svg+xml"
+          make={() => new Blob([filled], { type: 'image/svg+xml' })}
+        />
+      ) : null}
+      {mode === 'trace' && traced ? (
+        <SendMade
+          from="imagefx"
+          name={outputName('trace')}
+          type="image/svg+xml"
+          make={() => new Blob([traced], { type: 'image/svg+xml' })}
+        />
+      ) : null}
+      {mode === 'ascii' && ascii ? <SendTo from="imagefx" text={ascii} /> : null}
     </ToolLayout>
   )
 }

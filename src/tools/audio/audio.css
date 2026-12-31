@@ -1,0 +1,352 @@
+.export-about {
+  margin: -0.4rem 0 var(--space-3);
+}
+
+/* ---------- The waveform ---------- */
+
+.aud-main {
+  min-width: 0;
+}
+
+.aud-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.aud-title h2 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.aud-title .row {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+/* A finger still scrolls the page up and down from here; sideways it selects. */
+.aud-wave-live {
+  touch-action: pan-y;
+}
+
+.aud-wave-live canvas {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Progress lies over the waveform, so the page below keeps still while a step runs. */
+.aud-working-place {
+  position: relative;
+}
+
+.aud-working {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: min(17rem, calc(100% - 0.8rem));
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.aud-working .aud-busy {
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.aud-over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.aud-strip {
+  position: relative;
+  height: 34px;
+  margin-top: 0.35rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  background: var(--bg-sunken);
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.aud-strip:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+
+.aud-strip canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.aud-strip-box {
+  position: absolute;
+  inset-block: 0;
+  min-width: 10px;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-xs);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+
+.aud-zoom {
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.aud-transport {
+  gap: 0.5rem;
+}
+
+.aud-transport .field {
+  margin: 0;
+}
+
+.aud-selected,
+.aud-none {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.aud-none {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
+
+.aud-none .hint {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+
+.aud-part {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-2) var(--space-4);
+  max-width: 40rem;
+}
+
+.aud-actions {
+  gap: 0.4rem;
+  margin-top: var(--space-3);
+}
+
+/* ---------- Opening a long file ---------- */
+
+.aud-choices {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+
+.aud-choices legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.aud-choice {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  cursor: pointer;
+}
+
+.aud-choice[data-on='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.aud-choice:focus-within {
+  box-shadow: var(--ring);
+}
+
+.aud-choice > span {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.aud-choice .hint {
+  margin: 0;
+}
+
+.aud-open-go,
+.switch + .aud-part {
+  margin-top: var(--space-4);
+}
+
+/* ---------- Effects, parts and numbers ---------- */
+
+.aud-quick {
+  gap: 0.4rem;
+  margin-bottom: var(--space-3);
+}
+
+.aud-step[data-off='true'] > :not(.aud-step-head) {
+  opacity: 0.55;
+}
+
+.aud-step-head .row {
+  gap: 0.25rem;
+}
+
+.aud-step .aud-params {
+  gap: var(--space-3) var(--space-4);
+  align-items: start;
+}
+
+.aud-step .aud-params > * {
+  margin-bottom: 0;
+}
+
+.aud-step .aud-params > .btn {
+  align-self: end;
+}
+
+.aud-step > .segmented-field,
+.aud-step > .field {
+  margin-top: var(--space-3);
+}
+
+.aud-parts {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.aud-parts li {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.aud-parts .row {
+  flex-wrap: nowrap;
+  gap: 0.35rem;
+}
+
+.aud-part-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.aud-details summary {
+  display: list-item;
+  min-height: 1.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.aud-filefacts {
+  display: grid;
+  gap: 0.15rem;
+  margin: var(--space-3) 0;
+  overflow-wrap: anywhere;
+}
+
+.aud-filefacts .hint {
+  margin: 0;
+}
+
+.aud-numbers {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The shared table keeps its headings in view while it scrolls. With one in every row they would cover the numbers. */
+.aud-numbers th {
+  position: static;
+}
+
+@media (max-width: 640px) {
+  .aud-parts li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .aud-parts .text-input {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+
+  /* One measure under another, with both values side by side, instead of a table that runs off the screen. */
+  .aud-numbers,
+  .aud-numbers tbody {
+    display: block;
+  }
+
+  .aud-numbers thead {
+    display: none;
+  }
+
+  .aud-numbers tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.1rem var(--space-3);
+    padding: 0.6rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .aud-numbers th,
+  .aud-numbers td {
+    display: block;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+  }
+
+  .aud-numbers th {
+    grid-column: 1 / -1;
+    background: none;
+  }
+
+  .aud-numbers td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.75rem;
+    color: var(--muted);
+  }
+}
+
+@media (pointer: coarse) {
+  .aud-strip {
+    height: 44px;
+  }
+
+  .aud-details summary {
+    min-height: 44px;
+    align-content: center;
+  }
+
+  .aud-part input,
+  .aud-main input {
+    font-size: 1rem;
+  }
+}

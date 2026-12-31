@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
-import { triggerDownload } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { downloadNamed } from '../../lib/download'
 import { useCopied } from '../../lib/useCopied'
 import { useHandoff } from '../../lib/useHandoff'
 import {
@@ -14,8 +15,13 @@ import {
   SQLSERVER_MAX_ROWS,
   type Dialect,
 } from '../../lib/sqlgen'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink } from '../../lib/shareLink'
+import { showNumber } from '../../lib/numberStyle'
 
-type Tab = 'insert' | 'in'
+const TABS = ['insert', 'in'] as const
+type Tab = (typeof TABS)[number]
 
 const SAMPLE = `id,name,email,joined,score,active
 1,Asha Rao,asha@example.com,2025-04-01,92.5,true
@@ -31,6 +37,8 @@ const LIST_SAMPLE = `1001
 /** Very large pastes are refused so typing stays responsive. */
 const MAX_INPUT_ROWS = 50_000
 
+const DIALECT_IDS: readonly Dialect[] = ['postgres', 'mysql', 'sqlite', 'sqlserver']
+
 function InsertTab({ input, setInput }: { input: string; setInput: (value: string) => void }) {
   const [dialect, setDialect] = useState<Dialect>('postgres')
   const [table, setTable] = useState('people')
@@ -38,6 +46,14 @@ function InsertTab({ input, setInput }: { input: string; setInput: (value: strin
   const [batch, setBatch] = useState<'single' | 'multi'>('multi')
   const [perStatement, setPerStatement] = useState('100')
   const [createTable, setCreateTable] = useState(true)
+  useShareLink({
+    dialect: [dialect, setDialect, DIALECT_IDS],
+    table: [table, setTable],
+    emptyAsNull: [emptyAsNull, setEmptyAsNull],
+    batch: [batch, setBatch, ['single', 'multi']],
+    perStatement: [perStatement, setPerStatement],
+    createTable: [createTable, setCreateTable],
+  })
   const { copied, copy } = useCopied()
 
   const result = useMemo(() => {
@@ -48,7 +64,7 @@ function InsertTab({ input, setInput }: { input: string; setInput: (value: strin
           sql: '',
           columns: [],
           rows: 0,
-          error: `That is ${data.rows.length.toLocaleString()} rows. The limit here is ${MAX_INPUT_ROWS.toLocaleString()}.`,
+          error: `That is ${showNumber(data.rows.length)} rows. The limit here is ${showNumber(MAX_INPUT_ROWS)}.`,
         }
       }
       const options = {
@@ -67,7 +83,7 @@ function InsertTab({ input, setInput }: { input: string; setInput: (value: strin
   const tooMany = dialect === 'sqlserver' && batch === 'multi' && Number(perStatement) > SQLSERVER_MAX_ROWS
 
   return (
-    <div className="split">
+    <div className="split dev-split">
       <section className="panel">
         <label className="field">
           <span>CSV or JSON array</span>
@@ -80,7 +96,7 @@ function InsertTab({ input, setInput }: { input: string; setInput: (value: strin
           />
         </label>
         <p className="hint">CSV needs a header row. Commas, tabs, semicolons, and pipes are detected.</p>
-        {result.error ? <p className="status-bad">{result.error}</p> : null}
+        {result.error ? <ErrorText>{result.error}</ErrorText> : null}
         {result.columns.length ? (
           <div className="table-wrap sq-types">
             <table className="simple-table">
@@ -107,7 +123,7 @@ function InsertTab({ input, setInput }: { input: string; setInput: (value: strin
           </div>
         ) : null}
         <label className="field sq-output">
-          <span>SQL{result.rows ? ` · ${result.rows.toLocaleString()} rows` : ''}</span>
+          <span>SQL{result.rows ? ` · ${showNumber(result.rows)} rows` : ''}</span>
           <textarea className="code-area" rows={14} readOnly value={result.sql} spellCheck={false} />
         </label>
         <div className="row">
@@ -124,7 +140,7 @@ function InsertTab({ input, setInput }: { input: string; setInput: (value: strin
             className="btn"
             disabled={!result.sql}
             onClick={() =>
-              triggerDownload(new Blob([result.sql], { type: 'application/sql' }), `${table.trim() || 'data'}.sql`)
+              void downloadNamed(new Blob([result.sql], { type: 'application/sql' }), `${table.trim() || 'data'}.sql`)
             }
           >
             Download .sql
@@ -178,11 +194,11 @@ function InsertTab({ input, setInput }: { input: string; setInput: (value: strin
         {tooMany ? (
           <p className="hint">SQL Server allows 1,000 rows in one VALUES list, so batches stop there.</p>
         ) : null}
-        <label className="row sq-check">
+        <label className="row dev-check sq-check">
           <input type="checkbox" checked={emptyAsNull} onChange={(event) => setEmptyAsNull(event.target.checked)} />
           Empty text cells become NULL
         </label>
-        <label className="row sq-check">
+        <label className="row dev-check sq-check">
           <input type="checkbox" checked={createTable} onChange={(event) => setCreateTable(event.target.checked)} />
           Add CREATE TABLE
         </label>
@@ -202,13 +218,21 @@ function InTab() {
   const [dedupe, setDedupe] = useState(true)
   const [chunk, setChunk] = useState('1000')
   const [dialect, setDialect] = useState<Dialect>('postgres')
+  useShareLink({
+    list: [list, setList],
+    column: [column, setColumn],
+    quote: [quote, setQuote, ['auto', 'always', 'never']],
+    dedupe: [dedupe, setDedupe],
+    chunk: [chunk, setChunk],
+    dialect: [dialect, setDialect, DIALECT_IDS],
+  })
   const { copied, copy } = useCopied()
   const result = useMemo(
     () => inClause(list, { column, quote, dedupe, chunk: Number(chunk) || 1000, dialect }),
     [list, column, quote, dedupe, chunk, dialect],
   )
   return (
-    <div className="split">
+    <div className="split dev-split">
       <section className="panel">
         <label className="field">
           <span>Values</span>
@@ -222,7 +246,7 @@ function InTab() {
         </label>
         <p className="hint">One per line, or separated by commas, tabs, or semicolons.</p>
         <p className="status-ok" aria-live="polite">
-          {result.count.toLocaleString()} value{result.count === 1 ? '' : 's'}
+          {showNumber(result.count)} value{result.count === 1 ? '' : 's'}
           {result.duplicates ? ` · ${result.duplicates} duplicate${result.duplicates === 1 ? '' : 's'} removed` : ''}
           {result.chunks > 1 ? ` · ${result.chunks} lists` : ''}
           {result.count ? (result.quoted ? ' · quoted' : ' · not quoted') : ''}
@@ -255,7 +279,7 @@ function InTab() {
             { value: 'never', label: 'Never' },
           ]}
         />
-        <label className="row sq-check">
+        <label className="row dev-check sq-check">
           <input type="checkbox" checked={dedupe} onChange={(event) => setDedupe(event.target.checked)} />
           Remove duplicates
         </label>
@@ -292,8 +316,10 @@ function InTab() {
 }
 
 export default function SqlGenTool() {
-  const [tab, setTab] = useState<Tab>('insert')
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'insert')
   const [input, setInput] = useState(SAMPLE)
+  useDraft('sqlgen', input, setInput)
+  useShareLink({ input: [input, setInput] })
   useHandoff((payload) => {
     if (payload.text) {
       setInput(payload.text)

@@ -4,15 +4,21 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
 import { useHandoff } from '../../lib/useHandoff'
 import { usePasteFiles } from '../../lib/usePasteFiles'
+import { useI18n } from '../../lib/i18n'
+import { useQueryMode } from '../../lib/useQueryMode'
 import { GifMake } from './GifMake'
 import { GifSplit } from './GifSplit'
+import './gif.css'
 
-type Mode = 'make' | 'split'
+const MODE_IDS = ['make', 'split'] as const
+type Mode = (typeof MODE_IDS)[number]
 
 const isGif = (file: File) => file.type === 'image/gif' || /\.gif$/i.test(file.name)
 
 export default function GifTool() {
-  const [mode, setMode] = useState<Mode>('make')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'make')
   // Files that arrive by paste or Send to, handed to whichever mode takes them.
   const [incoming, setIncoming] = useState<{ files: File[]; id: number } | null>(null)
 
@@ -35,22 +41,32 @@ export default function GifTool() {
   return (
     <ToolLayout title="GIF maker" lede="Pictures into an animated GIF, or a GIF back into frames.">
       <Segmented
-        label="Mode"
+        label={L('What to do', 'क्या करना है')}
         value={mode}
         onChange={setMode}
         options={[
-          { value: 'make', label: 'Make a GIF' },
-          { value: 'split', label: 'Split a GIF' },
+          { value: 'make', label: L('Make a GIF', 'GIF बनाएँ') },
+          { value: 'split', label: L('Split a GIF', 'GIF के फ़्रेम निकालें') },
         ]}
       />
-      <p className="hint">
-        To make a GIF from a video clip, use <Link to="/media">Video &amp; audio trim</Link>.
-      </p>
       {mode === 'make' ? (
         <GifMake incoming={incoming} onTaken={() => setIncoming(null)} />
       ) : (
         <GifSplit incoming={incoming} onTaken={() => setIncoming(null)} />
       )}
+      <p className="hint">
+        {language === 'hi' ? (
+          <>
+            वीडियो से GIF बनाने के लिए <Link to="/media">वीडियो और ऑडियो ट्रिम</Link> खोलें। तैयार GIF को काटने या छोटा
+            करने के लिए <Link to="/gif-editor">GIF एडिटर</Link> खोलें।
+          </>
+        ) : (
+          <>
+            To make a GIF from a video, open <Link to="/media">Video &amp; audio trim</Link>. To crop or shrink a
+            finished GIF, open the <Link to="/gif-editor">GIF editor</Link>.
+          </>
+        )}
+      </p>
     </ToolLayout>
   )
 }

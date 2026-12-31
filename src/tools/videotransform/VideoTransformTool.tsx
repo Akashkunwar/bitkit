@@ -4,8 +4,11 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
+import { fileKind } from '../../lib/handoff'
 import { useHandoff } from '../../lib/useHandoff'
 import { extensionFor, formatClock, probeMedia, trimMedia, type MediaInfo } from '../../lib/media'
 import {
@@ -21,6 +24,7 @@ import {
   type CropRatio,
   type Rotation,
 } from '../../lib/videoTransform'
+import { useUnsavedWork } from '../../lib/unsaved'
 
 type Container = 'mp4' | 'webm'
 type Loaded = { file: File; url: string; info: MediaInfo }
@@ -64,6 +68,7 @@ export default function VideoTransformTool() {
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [output, setOutput] = useState<Output | null>(null)
+  useUnsavedWork(output)
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -116,7 +121,7 @@ export default function VideoTransformTool() {
   }
 
   useHandoff((payload) => {
-    const video = payload.files?.find((f) => f.type.startsWith('video/'))
+    const video = payload.files?.find((f) => fileKind(f) === 'video')
     if (video) void take(video)
   })
 
@@ -265,7 +270,7 @@ export default function VideoTransformTool() {
   if (!support.recorder) {
     return (
       <ToolLayout title="Video transform" lede="Crop to a ratio, rotate, change speed, or convert WebM and MP4.">
-        <p className="status-bad">This browser cannot record video from a canvas, so this tool cannot run here.</p>
+        <ErrorText>This browser cannot record video from a canvas, so this tool cannot run here.</ErrorText>
       </ToolLayout>
     )
   }
@@ -279,11 +284,7 @@ export default function VideoTransformTool() {
         compact={Boolean(loaded)}
         onFiles={(files) => (files[0] ? void take(files[0]) : undefined)}
       />
-      {error ? (
-        <p className="status-bad" role="alert">
-          {error}
-        </p>
-      ) : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
 
       {loaded && source && crop && outSize ? (
         <div className="split" style={{ marginTop: '1rem' }}>
@@ -340,7 +341,7 @@ export default function VideoTransformTool() {
               {formatBytes(loaded.file.size)}
             </p>
 
-            <div className="grid-2">
+            <div className="grid-2 grid-fields">
               <label className="field">
                 <span>Start · {formatClock(start)}</span>
                 <input
@@ -412,7 +413,7 @@ export default function VideoTransformTool() {
               </select>
             </label>
             {ratio === 'free' ? (
-              <div className="grid-2">
+              <div className="grid-2 grid-fields">
                 <label className="field">
                   <span>Width · {Math.round(freeW * 100)}%</span>
                   <input
@@ -459,7 +460,7 @@ export default function VideoTransformTool() {
               </label>
             ) : null}
             {ratio !== 'original' ? (
-              <div className="grid-2">
+              <div className="grid-2 grid-fields">
                 <label className="field">
                   <span>Left to right · {Math.round(posX * 100)}%</span>
                   <input
@@ -543,7 +544,7 @@ export default function VideoTransformTool() {
             <p className="hint">Turned {rotation}° clockwise.</p>
 
             <h2>Output</h2>
-            <div className="grid-2">
+            <div className="grid-2 grid-fields">
               <label className="field">
                 <span>Speed</span>
                 <select
@@ -642,7 +643,7 @@ export default function VideoTransformTool() {
                 <div className="meter-fill vtf-fill" style={{ width: `${progress * 100}%` }} />
               </div>
             ) : null}
-            {notice ? <p className="hint">{notice}</p> : null}
+            <StatusText tone="quiet">{notice}</StatusText>
           </aside>
         </div>
       ) : null}

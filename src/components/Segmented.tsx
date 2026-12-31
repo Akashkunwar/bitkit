@@ -1,4 +1,5 @@
 import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEmbed } from '../lib/embedContext'
 
 type Option<T extends string> = { value: T; label: ReactNode; title?: string }
 
@@ -11,6 +12,8 @@ type Props<T extends string> = {
   hideLabel?: boolean
   /** Stretch options to fill the row. */
   block?: boolean
+  /** Extra class on the field wrapper, for a tool's own layout tweaks. */
+  className?: string
 }
 
 /**
@@ -19,13 +22,25 @@ type Props<T extends string> = {
  * Semantically a radiogroup: one tab stop, arrow keys move and select, which
  * is what screen-reader and keyboard users expect from a set of radios.
  */
-export function Segmented<T extends string>({ label, value, options, onChange, hideLabel, block }: Props<T>) {
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  hideLabel,
+  block,
+  className,
+}: Props<T>) {
+  const embed = useEmbed()
   const labelId = useId()
   const refs = useRef<(HTMLButtonElement | null)[]>([])
   const selected = Math.max(
     0,
     options.findIndex((option) => option.value === value),
   )
+
+  // A calculator on another site does one job, so the switch between jobs is left out.
+  if (embed?.mode && embed.mode === value) return null
 
   const move = (index: number) => {
     const next = (index + options.length) % options.length
@@ -50,7 +65,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, h
   }
 
   return (
-    <div className="field">
+    <div className={className ? `field ${className}` : 'field'}>
       <span id={labelId} className={hideLabel ? 'visually-hidden' : undefined}>
         {label}
       </span>

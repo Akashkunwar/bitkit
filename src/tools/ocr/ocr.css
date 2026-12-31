@@ -1,0 +1,147 @@
+.ocr-files {
+  margin-top: 0.75rem;
+}
+
+.ocr-file {
+  flex-wrap: wrap;
+}
+
+.ocr-range {
+  display: flex;
+  flex: 1 1 100%;
+  flex-direction: row;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.ocr-range > input {
+  flex: 1;
+  min-width: 0;
+  max-width: 16rem;
+}
+
+.ocr-settings {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.ocr-settings > .field {
+  margin: 0;
+}
+
+.ocr-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.ocr-check > input {
+  flex: none;
+  margin-top: 0.25rem;
+}
+
+.ocr-check .hint {
+  display: block;
+  margin: 0.1rem 0 0;
+}
+
+.ocr-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+}
+
+.ocr-bar .btn,
+.ocr-consent ~ .btn {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.ocr-nav {
+  display: flex;
+  flex: 1 1 16rem;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  max-width: 28rem;
+}
+
+.ocr-nav > .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.ocr-nav select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+
+.ocr-page {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.ocr-picture {
+  overflow: auto;
+  max-height: 36rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+}
+
+.ocr-sheet {
+  position: relative;
+}
+
+.ocr-sheet > canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ocr-unsure {
+  position: absolute;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--warn) 22%, transparent);
+  box-shadow: 0 0 0 1.5px var(--warn);
+  pointer-events: none;
+}
+
+.ocr-save {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0.75rem 0 1rem;
+}
+
+@media (max-width: 760px) {
+  .ocr-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ocr-picture {
+    max-height: 50vh;
+  }
+}
+
+@media (pointer: coarse) {
+  .ocr-check {
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .ocr-check > input {
+    margin-top: 0;
+  }
+}

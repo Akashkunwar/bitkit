@@ -25,7 +25,8 @@ describe('text shape', () => {
 
   it('repeats, reverses, and shuffles without dropping characters', () => {
     expect(repeatText('ha', 3, ' ')).toBe('ha ha ha')
-    expect(reverseText('नमस्ते')).toBe('ेत्समन')
+    // Letters keep their marks, so what comes out can still be read.
+    expect(reverseText('कमाल')).toBe('लमाक')
     const shuffled = transformLines('a\nb\nc', 'shuffle', 4)
     expect(shuffled.split('\n').sort()).toEqual(['a', 'b', 'c'])
     expect(shuffled).not.toBe('a\nb\nc')

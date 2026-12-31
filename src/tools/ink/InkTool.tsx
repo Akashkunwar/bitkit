@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
+import { ErrorText } from '../../components/ErrorText'
 import { useCopied } from '../../lib/useCopied'
 import { channelsFromHex, hexFromCmyk } from '../../lib/ink'
+import { colourHex } from '../../lib/pasteKind'
+import { useHandoff } from '../../lib/useHandoff'
+import { useRemembered } from '../../lib/useRemembered'
 
 export default function InkTool() {
   const [hex, setHex] = useState('#c45b2d')
@@ -9,13 +13,19 @@ export default function InkTool() {
   const [m, setM] = useState('68')
   const [y, setY] = useState('90')
   const [k, setK] = useState('8')
+  useRemembered('ink', { hex: [hex, setHex], c: [c, setC], m: [m, setM], y: [y, setY], k: [k, setK] })
   const { copied, copy } = useCopied()
+
+  useHandoff((payload) => {
+    const colour = payload.text ? colourHex(payload.text) : null
+    if (colour) setHex(colour)
+  })
 
   const fromHex = useMemo(() => {
     try {
       return { value: channelsFromHex(hex), error: null as string | null }
     } catch (err) {
-      return { value: null, error: err instanceof Error ? err.message : 'Use a hex color.' }
+      return { value: null, error: err instanceof Error ? err.message : 'Use a hex colour.' }
     }
   }, [hex])
 
@@ -27,56 +37,100 @@ export default function InkTool() {
     }
   }, [c, m, y, k])
 
+  const pickerValue = fromHex.value?.hex ?? '#000000'
+
   return (
     <ToolLayout
-      title="Ink colors"
+      title="CMYK & RGB converter"
       lede="Hex, RGB, HSL, and a simple device CMYK. The CMYK numbers are not a press profile."
     >
       <div className="split">
         <section className="panel">
-          <label className="field">
+          <h2>From hex</h2>
+          <div className="field">
             <span>Hex</span>
-            <input className="text-input" value={hex} onChange={(event) => setHex(event.target.value)} />
-          </label>
+            <div className="ink-hex-row">
+              <input
+                type="color"
+                className="ink-picker"
+                value={pickerValue}
+                onChange={(event) => setHex(event.target.value)}
+                aria-label="Pick a colour"
+              />
+              <input
+                className="text-input"
+                value={hex}
+                spellCheck={false}
+                onChange={(event) => setHex(event.target.value)}
+                aria-label="Hex"
+              />
+            </div>
+          </div>
           {fromHex.error ? (
-            <p className="status-bad" role="alert">
-              {fromHex.error}
-            </p>
+            <ErrorText>{fromHex.error}</ErrorText>
           ) : fromHex.value ? (
             <>
-              <div className="stat-grid">
-                <Swatch hex={fromHex.value.hex} />
-                <Stat label="RGB" value={fromHex.value.rgb} />
-                <Stat label="HSL" value={fromHex.value.hsl} />
-                <Stat label="CMYK" value={fromHex.value.cmyk} />
+              <div className="ink-swatch" style={{ background: fromHex.value.hex }} aria-hidden="true" />
+              <div className="ink-values">
+                <Value label="Hex" value={fromHex.value.hex} copied={copied === 'hex'} onCopy={(v) => copy(v, 'hex')} />
+                <Value
+                  label="RGB"
+                  value={`rgb(${fromHex.value.rgb})`}
+                  copied={copied === 'rgb'}
+                  onCopy={(v) => copy(v, 'rgb')}
+                />
+                <Value
+                  label="HSL"
+                  value={hslCss(fromHex.value.hsl)}
+                  copied={copied === 'hsl'}
+                  onCopy={(v) => copy(v, 'hsl')}
+                />
+                <Value
+                  label="CMYK"
+                  value={fromHex.value.cmyk}
+                  copied={copied === 'cmyk'}
+                  onCopy={(v) => copy(v, 'cmyk')}
+                />
               </div>
-              <button type="button" className="btn" onClick={() => void copy(fromHex.value?.cmyk ?? '')}>
-                {copied ? 'Copied' : 'Copy CMYK'}
-              </button>
             </>
           ) : null}
         </section>
-        <section className="panel">
-          <div className="split">
+        <aside className="panel">
+          <h2>From CMYK</h2>
+          <div className="ink-channels">
             <ChannelField label="C" value={c} onChange={setC} />
             <ChannelField label="M" value={m} onChange={setM} />
             <ChannelField label="Y" value={y} onChange={setY} />
             <ChannelField label="K" value={k} onChange={setK} />
           </div>
           {fromCmyk.error ? (
-            <p className="status-bad" role="alert">
-              {fromCmyk.error}
-            </p>
+            <ErrorText>{fromCmyk.error}</ErrorText>
           ) : fromCmyk.value ? (
-            <div className="stat-grid">
-              <Swatch hex={fromCmyk.value} />
-              <Stat label="Hex" value={fromCmyk.value} />
-            </div>
+            <>
+              <div className="ink-swatch" style={{ background: fromCmyk.value }} aria-hidden="true" />
+              <div className="ink-values">
+                <Value
+                  label="Hex"
+                  value={fromCmyk.value}
+                  copied={copied === 'cmyk-hex'}
+                  onCopy={(v) => copy(v, 'cmyk-hex')}
+                />
+              </div>
+              <button type="button" className="btn" onClick={() => setHex(fromCmyk.value ?? hex)}>
+                Use as hex
+              </button>
+            </>
           ) : null}
-        </section>
+          <p className="hint">Percentages from 0 to 100.</p>
+        </aside>
       </div>
     </ToolLayout>
   )
+}
+
+/** "18 63% 47%" → "hsl(18 63% 47%)" so the copied value pastes straight into CSS. */
+function hslCss(value: string): string {
+  return `hsl(${value})`
 }
 
 function ChannelField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
@@ -93,22 +147,24 @@ function ChannelField({ label, value, onChange }: { label: string; value: string
   )
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Value({
+  label,
+  value,
+  copied,
+  onCopy,
+}: {
+  label: string
+  value: string
+  copied: boolean
+  onCopy: (value: string) => void
+}) {
   return (
-    <div className="stat">
+    <div className="ink-value">
       <span className="stat-label">{label}</span>
-      <span className="stat-value" style={{ fontSize: '1rem' }}>
-        {value}
-      </span>
-    </div>
-  )
-}
-
-function Swatch({ hex }: { hex: string }) {
-  return (
-    <div className="stat">
-      <span className="stat-label">Swatch</span>
-      <span className="stat-value" style={{ background: hex, minHeight: '2rem', borderRadius: 6 }} />
+      <code>{value}</code>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => onCopy(value)}>
+        {copied ? 'Copied' : 'Copy'}
+      </button>
     </div>
   )
 }

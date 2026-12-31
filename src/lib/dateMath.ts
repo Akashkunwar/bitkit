@@ -1,4 +1,8 @@
+import { breakdown } from './dates'
+import { plainDigits } from './digits'
 import { type Formula } from './formula'
+import type { Language } from './i18n'
+import { dateLocale, showNumber } from './numberStyle'
 
 export function parseDate(value: string): Date {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim())
@@ -10,8 +14,8 @@ export function parseDate(value: string): Date {
   return date
 }
 
-export function formatLongDate(date: Date): string {
-  return date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+export function formatLongDate(date: Date, locale = 'en-GB'): string {
+  return date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 }
 
 export function isLeapYear(year: number): boolean {
@@ -49,27 +53,16 @@ export function addCalendar(date: Date, years: number, months: number, days: num
   return next
 }
 
+/** The gap in days, and in calendar years, months and days. All of them are negative when `end` comes first. */
 export function spanBetween(start: Date, end: Date): { days: number; years: number; months: number; rest: number } {
-  const sign = end >= start ? 1 : -1
-  const [from, to] = end >= start ? [start, end] : [end, start]
-  let years = to.getFullYear() - from.getFullYear()
-  let months = to.getMonth() - from.getMonth()
-  let rest = to.getDate() - from.getDate()
-  if (rest < 0) {
-    months -= 1
-    const previous = new Date(to.getFullYear(), to.getMonth(), 0).getDate()
-    rest += previous
-  }
-  if (months < 0) {
-    years -= 1
-    months += 12
-  }
-  const days = calendarDaysBetween(from, to)
-  return { days: sign * days, years: sign * years, months: sign * months, rest: sign * rest }
+  const { years, months, days: rest } = breakdown(start, end)
+  const days = calendarDaysBetween(start, end)
+  const signed = (value: number) => (days < 0 && value ? -value : value)
+  return { days, years: signed(years), months: signed(months), rest: signed(rest) }
 }
 
 function readInt(raw: string | undefined, label: string): number {
-  const text = String(raw ?? '').trim()
+  const text = plainDigits(String(raw ?? '')).trim()
   if (!/^-?\d+$/.test(text)) throw new Error(`Enter a whole number for ${label}.`)
   return Number(text)
 }
@@ -209,7 +202,7 @@ function shift(date: Date, amount: number, unit: RelUnit | 'fortnight'): Date {
  * "tomorrow", or Hindi such as "3 दिन पहले" / "2 हफ़्ते बाद" into a date.
  */
 export function parseRelative(text: string, now: Date): Date {
-  const input = text
+  const input = plainDigits(text)
     .trim()
     .toLowerCase()
     .replace(/[.,!]+$/g, '')
@@ -280,7 +273,7 @@ export function parseRelative(text: string, now: Date): Date {
 /* ---------- ISO 8601 ---------- */
 
 export function parseClock(value: string): { h: number; m: number; s: number } {
-  const text = value.trim()
+  const text = plainDigits(value).trim()
   if (!text) return { h: 0, m: 0, s: 0 }
   const match = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(text)
   if (!match) throw new Error('Write the time as HH:MM or HH:MM:SS.')
@@ -385,7 +378,23 @@ export function durationSeconds(parts: DurationParts): number {
   return parts.negative ? -total : total
 }
 
-export function durationText(parts: DurationParts): string {
+const DURATION_HI: Record<string, string> = {
+  years: 'साल',
+  months: 'महीने',
+  weeks: 'हफ़्ते',
+  days: 'दिन',
+  hours: 'घंटे',
+  minutes: 'मिनट',
+  seconds: 'सेकंड',
+}
+
+export function durationText(parts: DurationParts, language: Language = 'en'): string {
+  if (language === 'hi') {
+    const pieces = DURATION_KEYS.filter((key) => parts[key]).map((key) => `${parts[key]} ${DURATION_HI[key]}`)
+    if (!pieces.length) return 'शून्य'
+    const joined = pieces.length > 1 ? `${pieces.slice(0, -1).join(', ')} और ${pieces.at(-1)}` : pieces[0]
+    return parts.negative ? `ऋण ${joined}` : joined
+  }
   const names: Record<string, string> = {
     years: 'year',
     months: 'month',
@@ -464,244 +473,324 @@ const OFFSETS = [
   345, 360, 390, 420, 480, 540, 570, 600, 660, 720, 780,
 ]
 
-export const DATE_FORMULAS: Formula[] = [
-  {
-    id: 'inspect',
-    label: 'Week and day of year',
-    hint: 'ISO week number, weekday, and how far the date sits into its year.',
-    fields: [{ id: 'date', label: 'Date', date: true, sample: '2026-01-01' }],
-    run: (raw) => {
-      const date = parseDate(raw.date ?? '')
-      const week = isoWeek(date)
-      const day = dayOfYear(date)
-      const length = isLeapYear(date.getFullYear()) ? 366 : 365
-      return [
-        { label: 'Weekday', value: formatLongDate(date).split(',')[0] },
-        { label: 'ISO week', value: `${week.year}-W${String(week.week).padStart(2, '0')}` },
-        { label: 'Day of year', value: `${day} of ${length}` },
-        { label: 'Leap year', value: isLeapYear(date.getFullYear()) ? 'Yes' : 'No' },
-      ]
+const L_YES = { en: 'Yes', hi: 'हाँ' }
+const L_NO = { en: 'No', hi: 'नहीं' }
+
+/** The calculators of /dates, with their words in one language. */
+export function dateFormulas(language: Language): Formula[] {
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const locale = dateLocale(language)
+  const yesNo = (yes: boolean) => (yes ? L_YES : L_NO)[language]
+  const formulas: Formula[] = [
+    {
+      id: 'inspect',
+      label: L('Week and day of year', 'सप्ताह और साल का दिन'),
+      hint: L(
+        'ISO week number, weekday, and how far the date sits into its year.',
+        'ISO सप्ताह संख्या, वार, और साल में यह कौन-सा दिन है।',
+      ),
+      fields: [{ id: 'date', label: L('Date', 'तारीख'), date: true, sample: '2026-01-01' }],
+      run: (raw) => {
+        const date = parseDate(raw.date ?? '')
+        const week = isoWeek(date)
+        const day = dayOfYear(date)
+        const length = isLeapYear(date.getFullYear()) ? 366 : 365
+        return [
+          { label: L('Weekday', 'वार'), value: date.toLocaleDateString(locale, { weekday: 'long' }) },
+          { label: L('ISO week', 'ISO सप्ताह'), value: `${week.year}-W${String(week.week).padStart(2, '0')}` },
+          { label: L('Day of year', 'साल का दिन'), value: L(`${day} of ${length}`, `${length} में से ${day}`) },
+          { label: L('Leap year', 'लीप वर्ष'), value: yesNo(isLeapYear(date.getFullYear())) },
+        ]
+      },
     },
-  },
-  {
-    id: 'add',
-    label: 'Add or subtract',
-    hint: 'Moves a calendar date by years, months, and days. Month ends clamp, so 31 January plus one month is 28 or 29 February.',
-    fields: [
-      { id: 'date', label: 'Start', date: true, sample: '2026-01-31' },
-      { id: 'years', label: 'Years', sample: '0' },
-      { id: 'months', label: 'Months', sample: '1' },
-      { id: 'days', label: 'Days', sample: '0' },
-    ],
-    run: (raw) => {
-      const next = addCalendar(
-        parseDate(raw.date ?? ''),
-        readInt(raw.years, 'years'),
-        readInt(raw.months, 'months'),
-        readInt(raw.days, 'days'),
-      )
-      return [{ label: 'Result', value: formatLongDate(next) }]
+    {
+      id: 'add',
+      label: L('Add or subtract', 'जोड़ें या घटाएँ'),
+      hint: L(
+        'Moves a calendar date by years, months, and days. Month ends clamp, so 31 January plus one month is 28 or 29 February.',
+        'तारीख को साल, महीने और दिन से आगे या पीछे ले जाता है। महीने का आख़िरी दिन वहीं रुकता है, इसलिए 31 जनवरी में एक महीना जोड़ने पर 28 या 29 फ़रवरी आती है।',
+      ),
+      fields: [
+        { id: 'date', label: L('Start', 'शुरू'), date: true, sample: '2026-01-31' },
+        { id: 'years', label: L('Years', 'साल'), sample: '0', signed: true },
+        { id: 'months', label: L('Months', 'महीने'), sample: '1', signed: true },
+        { id: 'days', label: L('Days', 'दिन'), sample: '0', signed: true },
+      ],
+      run: (raw) => {
+        const next = addCalendar(
+          parseDate(raw.date ?? ''),
+          readInt(raw.years, 'years'),
+          readInt(raw.months, 'months'),
+          readInt(raw.days, 'days'),
+        )
+        return [{ label: L('Result', 'नतीजा'), value: formatLongDate(next, locale) }]
+      },
     },
-  },
-  {
-    id: 'between',
-    label: 'Between two dates',
-    hint: 'Total days, and the same span in calendar years, months, and days.',
-    fields: [
-      { id: 'from', label: 'From', date: true, sample: '2024-02-29' },
-      { id: 'to', label: 'To', date: true, sample: '2026-03-01' },
-    ],
-    run: (raw) => {
-      const span = spanBetween(parseDate(raw.from ?? ''), parseDate(raw.to ?? ''))
-      const sign = span.days < 0 ? '−' : ''
-      return [
-        { label: 'Days', value: String(span.days) },
+    {
+      id: 'between',
+      label: L('Between two dates', 'दो तारीखों के बीच'),
+      hint: L(
+        'Total days, and the same span in calendar years, months, and days.',
+        'कुल दिन, और वही अंतर साल, महीने और दिन में।',
+      ),
+      fields: [
+        { id: 'from', label: L('From', 'कब से'), date: true, sample: '2024-02-29' },
+        { id: 'to', label: L('To', 'कब तक'), date: true, sample: '2026-03-01' },
+      ],
+      run: (raw) => {
+        const span = spanBetween(parseDate(raw.from ?? ''), parseDate(raw.to ?? ''))
+        const sign = span.days < 0 ? '−' : ''
+        return [
+          { label: L('Days', 'दिन'), value: String(span.days) },
+          {
+            label: L('Calendar', 'साल, महीने, दिन'),
+            value: L(
+              `${sign}${Math.abs(span.years)}y ${Math.abs(span.months)}m ${Math.abs(span.rest)}d`,
+              `${sign}${Math.abs(span.years)} साल ${Math.abs(span.months)} महीने ${Math.abs(span.rest)} दिन`,
+            ),
+          },
+        ]
+      },
+    },
+    {
+      id: 'leap',
+      label: L('Leap year', 'लीप वर्ष'),
+      hint: L(
+        'A year is a leap year when it is divisible by 4, except century years, which must be divisible by 400.',
+        'जो साल 4 से बँट जाए, वह लीप वर्ष है। सौ पर ख़त्म होने वाले साल 400 से बँटने चाहिए।',
+      ),
+      fields: [{ id: 'year', label: L('Year', 'साल'), sample: '2028' }],
+      run: (raw) => {
+        const year = readInt(raw.year, 'year')
+        return [
+          { label: L('Leap year', 'लीप वर्ष'), value: yesNo(isLeapYear(year)) },
+          { label: L('Days', 'दिन'), value: isLeapYear(year) ? '366' : '365' },
+        ]
+      },
+    },
+    {
+      id: 'relative',
+      label: L('Relative time', 'कितने समय पहले या बाद'),
+      hint: L(
+        'How far a date is from now, in words such as “3 days ago” or “in 2 weeks”. Under a day it counts hours; from a day up it counts calendar days.',
+        'तारीख अभी से कितनी दूर है, जैसे “3 दिन पहले” या “2 हफ़्ते में”। एक दिन से कम हो तो घंटे गिने जाते हैं, उससे ज़्यादा हो तो दिन।',
+      ),
+      fields: [
+        { id: 'date', label: L('Date', 'तारीख'), date: true, sample: '2026-12-25' },
+        { id: 'time', label: L('Time (HH:MM, optional)', 'समय (HH:MM, चाहें तो)'), sample: '09:00', text: true },
         {
-          label: 'Calendar',
-          value: `${sign}${Math.abs(span.years)}y ${Math.abs(span.months)}m ${Math.abs(span.rest)}d`,
+          id: 'unit',
+          label: L('Unit', 'इकाई'),
+          sample: 'auto',
+          options: [
+            { value: 'auto', label: L('Best fit', 'जो सबसे ठीक हो') },
+            { value: 'second', label: L('Seconds', 'सेकंड') },
+            { value: 'minute', label: L('Minutes', 'मिनट') },
+            { value: 'hour', label: L('Hours', 'घंटे') },
+            { value: 'day', label: L('Days', 'दिन') },
+            { value: 'week', label: L('Weeks', 'हफ़्ते') },
+            { value: 'month', label: L('Months', 'महीने') },
+            { value: 'year', label: L('Years', 'साल') },
+          ],
         },
-      ]
-    },
-  },
-  {
-    id: 'leap',
-    label: 'Leap year',
-    hint: 'A year is a leap year when it is divisible by 4, except century years, which must be divisible by 400.',
-    fields: [{ id: 'year', label: 'Year', sample: '2028' }],
-    run: (raw) => {
-      const year = readInt(raw.year, 'year')
-      return [
-        { label: 'Leap year', value: isLeapYear(year) ? 'Yes' : 'No' },
-        { label: 'Days', value: isLeapYear(year) ? '366' : '365' },
-      ]
-    },
-  },
-  {
-    id: 'relative',
-    label: 'Relative time',
-    hint: 'How far a date is from now, in words such as “3 days ago” or “in 2 weeks”. Under a day it counts hours; from a day up it counts calendar days.',
-    fields: [
-      { id: 'date', label: 'Date', date: true, sample: '2026-12-25' },
-      { id: 'time', label: 'Time (HH:MM, optional)', sample: '09:00' },
-      {
-        id: 'unit',
-        label: 'Unit',
-        sample: 'auto',
-        options: [
-          { value: 'auto', label: 'Best fit' },
-          { value: 'second', label: 'Seconds' },
-          { value: 'minute', label: 'Minutes' },
-          { value: 'hour', label: 'Hours' },
-          { value: 'day', label: 'Days' },
-          { value: 'week', label: 'Weeks' },
-          { value: 'month', label: 'Months' },
-          { value: 'year', label: 'Years' },
-        ],
+        {
+          id: 'locale',
+          label: L('Language', 'भाषा'),
+          sample: language,
+          options: [
+            { value: 'en', label: 'English' },
+            { value: 'hi', label: 'हिन्दी' },
+          ],
+        },
+        {
+          id: 'numeric',
+          label: L('Style', 'शैली'),
+          sample: 'always',
+          options: [
+            { value: 'always', label: L('Numbers (1 day ago)', 'संख्या (1 दिन पहले)') },
+            { value: 'auto', label: L('Words (yesterday)', 'शब्द (कल)') },
+          ],
+        },
+      ],
+      run: (raw) => {
+        const date = parseDate(raw.date ?? '')
+        const clock = parseClock(raw.time ?? '')
+        date.setHours(clock.h, clock.m, clock.s)
+        const now = new Date()
+        const unit = (raw.unit || 'auto') as RelUnit | 'auto'
+        const numeric = raw.numeric === 'auto' ? 'auto' : 'always'
+        return [
+          { label: L('Relative', 'अभी से'), value: relativeTime(date, now, unit, raw.locale || 'en', numeric) },
+          {
+            label: L('Other language', 'दूसरी भाषा में'),
+            value: relativeTime(date, now, unit, raw.locale === 'hi' ? 'en' : 'hi', numeric),
+          },
+          { label: L('Exact days', 'ठीक दिन'), value: String(calendarDaysBetween(now, date)) },
+        ]
       },
-      {
-        id: 'locale',
-        label: 'Language',
-        sample: 'en',
-        options: [
-          { value: 'en', label: 'English' },
-          { value: 'hi', label: 'हिन्दी' },
-        ],
+    },
+    {
+      id: 'from-relative',
+      label: L('Relative text to date', 'शब्दों से तारीख'),
+      hint: L(
+        'Type “3 days ago”, “in 2 weeks”, “1 year 2 months from now”, “next month”, or Hindi such as “3 दिन पहले”. Counted from now.',
+        '“3 दिन पहले”, “2 हफ़्ते बाद” लिखें, या अंग्रेज़ी में “in 2 weeks”, “next month”। गिनती अभी से होती है।',
+      ),
+      fields: [{ id: 'text', label: L('When', 'कब'), sample: L('in 2 weeks', '2 हफ़्ते बाद'), text: true }],
+      run: (raw) => {
+        const now = new Date()
+        const date = parseRelative(raw.text ?? '', now)
+        const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+        return [
+          { label: L('Date', 'तारीख'), value: formatLongDate(date, locale) },
+          { label: L('Time', 'समय'), value: time },
+          { label: 'ISO', value: date.toISOString().replace(/\.\d{3}Z$/, 'Z') },
+        ]
       },
-      {
-        id: 'numeric',
-        label: 'Style',
-        sample: 'always',
-        options: [
-          { value: 'always', label: 'Numbers (1 day ago)' },
-          { value: 'auto', label: 'Words (yesterday)' },
-        ],
+    },
+    {
+      id: 'iso',
+      label: L('ISO 8601 formats', 'ISO 8601 के रूप'),
+      hint: L(
+        'A date and time written in the common ISO 8601 forms: calendar date, date-time with offset, UTC, week date, and ordinal date.',
+        'तारीख और समय ISO 8601 के आम रूपों में: तारीख, UTC अंतर के साथ तारीख-समय, UTC, सप्ताह वाली तारीख और साल के दिन वाली तारीख।',
+      ),
+      fields: [
+        { id: 'date', label: L('Date', 'तारीख'), date: true, sample: '2026-12-01' },
+        { id: 'time', label: L('Time (HH:MM:SS)', 'समय (HH:MM:SS)'), sample: '10:30:00', text: true },
+        {
+          id: 'offset',
+          label: L('UTC offset', 'UTC से अंतर'),
+          sample: 'local',
+          options: [
+            { value: 'local', label: L('This device', 'यह डिवाइस') },
+            ...OFFSETS.map((m) => ({ value: String(m), label: `UTC${formatOffset(m)}` })),
+          ],
+        },
+      ],
+      run: (raw) => {
+        const date = parseDate(raw.date ?? '')
+        if (!(raw.time ?? '').trim()) throw new Error('Enter a time. For midnight, type 00:00.')
+        const clock = parseClock(raw.time ?? '')
+        const offset =
+          !raw.offset || raw.offset === 'local'
+            ? -new Date(
+                date.getFullYear(),
+                date.getMonth(),
+                date.getDate(),
+                clock.h,
+                clock.m,
+                clock.s,
+              ).getTimezoneOffset()
+            : Number(raw.offset)
+        const forms = isoForms(date, clock, offset)
+        return [
+          { label: L('Date', 'तारीख'), value: forms.date },
+          { label: L('Date-time with offset', 'अंतर के साथ तारीख-समय'), value: forms.local },
+          { label: 'UTC', value: forms.utc },
+          { label: L('Week date', 'सप्ताह वाली तारीख'), value: forms.week },
+          { label: L('Ordinal date', 'साल के दिन वाली तारीख'), value: forms.ordinal },
+          { label: L('Basic (compact)', 'छोटा रूप'), value: forms.basic },
+          { label: L('Unix seconds', 'Unix सेकंड'), value: String(forms.unix) },
+        ]
       },
-    ],
-    run: (raw) => {
-      const date = parseDate(raw.date ?? '')
-      const clock = parseClock(raw.time ?? '')
-      date.setHours(clock.h, clock.m, clock.s)
-      const now = new Date()
-      const unit = (raw.unit || 'auto') as RelUnit | 'auto'
-      const numeric = raw.numeric === 'auto' ? 'auto' : 'always'
-      return [
-        { label: 'Relative', value: relativeTime(date, now, unit, raw.locale || 'en', numeric) },
-        { label: 'Other language', value: relativeTime(date, now, unit, raw.locale === 'hi' ? 'en' : 'hi', numeric) },
-        { label: 'Exact days', value: String(calendarDaysBetween(now, date)) },
-      ]
     },
-  },
-  {
-    id: 'from-relative',
-    label: 'Relative text to date',
-    hint: 'Type “3 days ago”, “in 2 weeks”, “1 year 2 months from now”, “next month”, or Hindi such as “3 दिन पहले”. Counted from now.',
-    fields: [{ id: 'text', label: 'When', sample: 'in 2 weeks' }],
-    run: (raw) => {
-      const now = new Date()
-      const date = parseRelative(raw.text ?? '', now)
-      const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
-      return [
-        { label: 'Date', value: formatLongDate(date) },
-        { label: 'Time', value: time },
-        { label: 'ISO', value: date.toISOString().replace(/\.\d{3}Z$/, 'Z') },
-      ]
-    },
-  },
-  {
-    id: 'iso',
-    label: 'ISO 8601 formats',
-    hint: 'A date and time written in the common ISO 8601 forms: calendar date, date-time with offset, UTC, week date, and ordinal date.',
-    fields: [
-      { id: 'date', label: 'Date', date: true, sample: '2026-12-01' },
-      { id: 'time', label: 'Time (HH:MM:SS)', sample: '10:30:00' },
-      {
-        id: 'offset',
-        label: 'UTC offset',
-        sample: 'local',
-        options: [
-          { value: 'local', label: 'This device' },
-          ...OFFSETS.map((m) => ({ value: String(m), label: `UTC${formatOffset(m)}` })),
-        ],
+    {
+      id: 'duration',
+      label: L('Read an ISO duration', 'ISO अवधि पढ़ें'),
+      hint: L(
+        'Reads PnYnMnWnDTnHnMnS into words and seconds. For seconds, a year counts as 365 days and a month as 30.',
+        'PnYnMnWnDTnHnMnS को शब्दों और सेकंड में बताता है। सेकंड के लिए साल 365 दिन और महीना 30 दिन का माना जाता है।',
+      ),
+      fields: [{ id: 'text', label: L('Duration', 'अवधि'), sample: 'P1Y2M10DT2H30M', text: true }],
+      run: (raw) => {
+        const parts = parseIsoDuration(raw.text ?? '')
+        const seconds = durationSeconds(parts)
+        return [
+          { label: L('In words', 'शब्दों में'), value: durationText(parts, language) },
+          { label: L('Seconds', 'सेकंड'), value: showNumber(seconds, { maximumFractionDigits: 3 }) },
+          { label: L('Days', 'दिन'), value: showNumber(seconds / 86_400, { maximumFractionDigits: 4 }) },
+        ]
       },
-    ],
-    run: (raw) => {
-      const date = parseDate(raw.date ?? '')
-      const clock = parseClock(raw.time ?? '')
-      const offset =
-        !raw.offset || raw.offset === 'local'
-          ? -new Date(
-              date.getFullYear(),
-              date.getMonth(),
-              date.getDate(),
-              clock.h,
-              clock.m,
-              clock.s,
-            ).getTimezoneOffset()
-          : Number(raw.offset)
-      const forms = isoForms(date, clock, offset)
-      return [
-        { label: 'Date', value: forms.date },
-        { label: 'Date-time with offset', value: forms.local },
-        { label: 'UTC', value: forms.utc },
-        { label: 'Week date', value: forms.week },
-        { label: 'Ordinal date', value: forms.ordinal },
-        { label: 'Basic (compact)', value: forms.basic },
-        { label: 'Unix seconds', value: String(forms.unix) },
-      ]
     },
-  },
-  {
-    id: 'duration',
-    label: 'Read an ISO duration',
-    hint: 'Reads PnYnMnWnDTnHnMnS into words and seconds. For seconds, a year counts as 365 days and a month as 30.',
-    fields: [{ id: 'text', label: 'Duration', sample: 'P1Y2M10DT2H30M' }],
-    run: (raw) => {
-      const parts = parseIsoDuration(raw.text ?? '')
-      const seconds = durationSeconds(parts)
-      return [
-        { label: 'In words', value: durationText(parts) },
-        { label: 'Seconds', value: seconds.toLocaleString('en-US', { maximumFractionDigits: 3 }) },
-        { label: 'Days', value: (seconds / 86_400).toLocaleString('en-US', { maximumFractionDigits: 4 }) },
-      ]
+    {
+      id: 'build-duration',
+      label: L('Build an ISO duration', 'ISO अवधि बनाएँ'),
+      hint: L('Fill in any parts; empty ones are left out.', 'जो हिस्से चाहिए, भरें। ख़ाली हिस्से छोड़ दिए जाते हैं।'),
+      fields: [
+        { id: 'years', label: L('Years', 'साल'), sample: '0' },
+        { id: 'months', label: L('Months', 'महीने'), sample: '0' },
+        { id: 'weeks', label: L('Weeks', 'हफ़्ते'), sample: '0' },
+        { id: 'days', label: L('Days', 'दिन'), sample: '1' },
+        { id: 'hours', label: L('Hours', 'घंटे'), sample: '2' },
+        { id: 'minutes', label: L('Minutes', 'मिनट'), sample: '30' },
+        { id: 'seconds', label: L('Seconds', 'सेकंड'), sample: '0' },
+      ],
+      run: (raw) => {
+        const read = (key: string) => {
+          const text = plainDigits(raw[key] ?? '').trim()
+          if (!text) return 0
+          const n = Number(text)
+          if (!Number.isFinite(n) || n < 0) throw new Error(`Enter zero or more for ${key}.`)
+          return n
+        }
+        const parts = {
+          years: read('years'),
+          months: read('months'),
+          weeks: read('weeks'),
+          days: read('days'),
+          hours: read('hours'),
+          minutes: read('minutes'),
+          seconds: read('seconds'),
+        }
+        const iso = buildIsoDuration(parts)
+        const full = { ...parts, negative: false }
+        return [
+          { label: 'ISO 8601', value: iso },
+          { label: L('In words', 'शब्दों में'), value: durationText(full, language) },
+          { label: L('Seconds', 'सेकंड'), value: showNumber(durationSeconds(full)) },
+        ]
+      },
     },
-  },
-  {
-    id: 'build-duration',
-    label: 'Build an ISO duration',
-    hint: 'Fill in any parts; empty ones are left out.',
-    fields: [
-      { id: 'years', label: 'Years', sample: '0' },
-      { id: 'months', label: 'Months', sample: '0' },
-      { id: 'weeks', label: 'Weeks', sample: '0' },
-      { id: 'days', label: 'Days', sample: '1' },
-      { id: 'hours', label: 'Hours', sample: '2' },
-      { id: 'minutes', label: 'Minutes', sample: '30' },
-      { id: 'seconds', label: 'Seconds', sample: '0' },
-    ],
+  ]
+  if (language !== 'hi') return formulas
+  return formulas.map((formula) => ({
+    ...formula,
     run: (raw) => {
-      const read = (key: string) => {
-        const text = (raw[key] ?? '').trim()
-        if (!text) return 0
-        const n = Number(text)
-        if (!Number.isFinite(n) || n < 0) throw new Error(`Enter zero or more for ${key}.`)
-        return n
+      try {
+        return formula.run(raw)
+      } catch (error) {
+        throw new Error(errorInHindi(error instanceof Error ? error.message : ''))
       }
-      const parts = {
-        years: read('years'),
-        months: read('months'),
-        weeks: read('weeks'),
-        days: read('days'),
-        hours: read('hours'),
-        minutes: read('minutes'),
-        seconds: read('seconds'),
-      }
-      const iso = buildIsoDuration(parts)
-      const full = { ...parts, negative: false }
-      return [
-        { label: 'ISO 8601', value: iso },
-        { label: 'In words', value: durationText(full) },
-        { label: 'Seconds', value: durationSeconds(full).toLocaleString('en-US') },
-      ]
     },
-  },
+  }))
+}
+
+export const DATE_FORMULAS: Formula[] = dateFormulas('en')
+
+const PART_HI: Record<string, string> = { ...DURATION_HI, year: 'साल' }
+
+const ERRORS_HI: [RegExp, string | ((part: string) => string)][] = [
+  [/^Choose a date/, 'तारीख चुनें।'],
+  [/^That date is not valid/, 'यह तारीख सही नहीं है।'],
+  [/^Enter a whole number for (.+)\.$/, (part) => `${PART_HI[part] ?? part} में पूरी संख्या लिखें।`],
+  [/^Type something like/, '“3 दिन पहले” या “2 हफ़्ते बाद” जैसा कुछ लिखें।'],
+  [/^Use either “in/, '“in …” या “… ago” में से एक ही लिखें, दोनों नहीं।'],
+  [/^Add “ago” or “in”/, '“पहले” या “बाद” भी लिखें, जैसे “3 दिन बाद”।'],
+  [/^“(.+)” is not a unit/, (word) => `“${word}” कौन-सी इकाई है, यह समझ नहीं आया।`],
+  [/^Add a unit/, 'इकाई भी लिखें, जैसे दिन, हफ़्ते या महीने।'],
+  [/^Write the time as/, 'समय HH:MM या HH:MM:SS में लिखें।'],
+  [/^That time is not valid/, 'यह समय सही नहीं है।'],
+  [/^Use an ISO 8601 duration/, 'ISO 8601 अवधि लिखें, जैसे P1Y2M10DT2H30M या PT45S।'],
+  [/^Use zero or more/, 'हर हिस्से में शून्य या उससे ज़्यादा लिखें।'],
+  [/^Enter a time\. For midnight/, 'समय लिखें। आधी रात के लिए 00:00 लिखें।'],
+  [/^Enter zero or more for (.+)\.$/, (part) => `${PART_HI[part] ?? part} में शून्य या उससे ज़्यादा लिखें।`],
 ]
+
+function errorInHindi(message: string): string {
+  for (const [pattern, hindi] of ERRORS_HI) {
+    const found = pattern.exec(message)
+    if (found) return typeof hindi === 'string' ? hindi : hindi(found[1])
+  }
+  return 'इसका हिसाब नहीं लग सका।'
+}

@@ -47,7 +47,7 @@
 }
 
 .dv2-fact dt {
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--muted);
 }
@@ -137,7 +137,48 @@
   overflow: auto;
 }
 
+/* A tool's main panel laid out as a stack: the stack's gap does the spacing,
+   so fields and hints drop their own margins. */
+.panel.dev-panel {
+  gap: var(--space-3);
+}
+
+.dev-panel > .field,
+.dev-panel > .hint,
+.dev-panel > p,
+.dev-panel > .row > .hint,
+.dev-panel > .grid-2 > .field,
+.dev-panel > .grid-2 > .stack > .field {
+  margin: 0;
+}
+
+.dev-panel > .field > .text-input:not(select) {
+  max-width: 40rem;
+}
+
+.dev-panel > .dv2-h:not(:first-child) {
+  margin-top: var(--space-2);
+}
+
+.row.dev-head {
+  flex-wrap: nowrap;
+}
+
+.row.dev-head > .btn {
+  flex: none;
+}
+
 /* ---------- IP & subnet ---------- */
+
+.dev-panel .dv2-facts {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr));
+}
+
+@media (max-width: 640px) {
+  .dev-panel .dv2-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 
 .dv2-binary {
   display: grid;
@@ -185,6 +226,12 @@
   align-items: center;
 }
 
+@media (max-width: 640px) {
+  .dv2-outhead .dv2-h {
+    flex-basis: 100%;
+  }
+}
+
 .dv2-keytext {
   white-space: pre;
   overflow: auto;
@@ -227,6 +274,11 @@
   vertical-align: top;
 }
 
+/* Descriptions are for reading, so they wrap; only the command stays on one line. */
+.dv2-ref td:not(.dv2-mono) {
+  white-space: normal;
+}
+
 .dv2-ref td.dv2-mono {
   white-space: nowrap;
 }
@@ -238,7 +290,7 @@
   border-radius: 999px;
   background: var(--bg-mute);
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -383,6 +435,40 @@
   min-height: 16rem;
 }
 
+/* Side by side only takes effect from 900px, so the switch hides below that. */
+@media (max-width: 899px) {
+  .dv2-layoutpick {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .dv2-pgbar .toolbar-group {
+    width: 100%;
+  }
+
+  .dv2-pgbar .dv2-inline-field {
+    flex: 1 1 100%;
+  }
+
+  .dv2-pgbar .dv2-inline-field .text-input {
+    flex: 1 1 auto;
+  }
+
+  .dv2-pgbar .toolbar-group + .toolbar-group > .btn {
+    flex: 1 1 0;
+  }
+
+  .dv2-editor,
+  .dv2-pg[data-layout='stacked'] .dv2-editor {
+    min-height: 14rem;
+  }
+
+  .dv2-frame {
+    height: 18rem;
+  }
+}
+
 .dv2-frame {
   display: block;
   width: 100%;
@@ -445,7 +531,7 @@
   flex: 0 0 3rem;
   color: var(--muted);
   text-transform: uppercase;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   padding-top: 0.1rem;
 }
@@ -469,4 +555,71 @@
 .dv2-log .dv2-empty {
   color: var(--muted);
   font-family: var(--font-ui);
+}
+
+/* On a phone the wide reference tables become one card per row, so nothing hides off to the side. */
+@media (max-width: 640px) {
+  .dv2-cards thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .dv2-cards,
+  .dv2-cards tbody,
+  .dv2-cards tr,
+  .dv2-cards td {
+    display: block;
+    width: 100%;
+  }
+
+  .dv2-cards tr {
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .dv2-cards td,
+  .dv2-cards td.dv2-mono {
+    padding: 0.1rem 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .dv2-cards td.dv2-mono {
+    font-weight: 650;
+  }
+
+  .dv2-cards td:not(.dv2-mono) {
+    color: var(--muted);
+    font-size: 0.86rem;
+  }
+
+  .dv2-cards .dv2-codebtn {
+    margin: 0.25rem 0 0 -0.35rem;
+    width: calc(100% + 0.35rem);
+    min-height: 40px;
+  }
+
+  .dv2-cards .dv2-codebtn code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+/* .split switches to one column at a 960px viewport, but with the sidebar open the
+   content column is still narrow up to about 1100px; the input pane got squeezed
+   beside a 19rem aside. Stack these tools a little earlier. */
+@media (max-width: 1100px) {
+  .split.dev-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .split.dev-split > aside.panel {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
 }

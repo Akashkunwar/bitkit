@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PDFDocument, StandardFonts } from 'pdf-lib'
+import { PDFDocument, StandardFonts } from '@cantoo/pdf-lib'
 import {
   blocksToHtml,
   blocksToMarkdown,
@@ -10,7 +10,8 @@ import {
 } from '../lib/docBlocks'
 import { buildDocx, docxBlocksFromXml, readDocx } from '../lib/docx'
 import { blocksFromHtml } from '../lib/pdf'
-import { rtfToText, detectSource } from '../lib/office'
+import { detectSource } from '../lib/office'
+import { readRtf } from '../lib/rtf'
 import { extractPdfText } from '../lib/pdfText'
 import {
   DEFAULT_NUMBERS,
@@ -20,7 +21,6 @@ import {
   numberLabel,
   rotatePages,
   stampPdf,
-  unsupportedGlyphs,
 } from '../lib/stamp'
 import { zipIndex, unzip } from '../lib/zipRead'
 import { zipStore } from '../lib/zip'
@@ -210,7 +210,7 @@ describe('office sources', () => {
 
   it('recovers text from RTF', () => {
     const rtf = '{\\rtf1\\ansi\\deff0 {\\fonttbl{\\f0 Calibri;}}\\f0\\fs22 Hello \\b world\\b0\\par Second line\\par}'
-    const text = rtfToText(rtf)
+    const text = blocksToText(readRtf(rtf).blocks)
     expect(text).toContain('Hello')
     expect(text).toContain('world')
     expect(text).toContain('Second line')
@@ -330,11 +330,6 @@ describe('pdf stamping', () => {
     expect(expandTokens('{file} — {n}/{total}', { n: 2, total: 8, filename: 'deal.pdf' })).toBe('deal.pdf — 2/8')
   })
 
-  it('flags glyphs the built-in fonts cannot draw', () => {
-    expect(unsupportedGlyphs('DRAFT')).toEqual([])
-    expect(unsupportedGlyphs('मसौदा').length).toBeGreaterThan(0)
-  })
-
   it('stamps without changing the page count', async () => {
     const source = await samplePdf(3)
     const out = await stampPdf(source, {
@@ -346,15 +341,6 @@ describe('pdf stamping', () => {
     })
     expect((await inspectPdf(out)).pages).toBe(3)
     expect(out.length).toBeGreaterThan(source.length)
-  })
-
-  it('refuses a watermark it cannot draw rather than writing a broken file', async () => {
-    await expect(
-      stampPdf(await samplePdf(1), {
-        watermark: { ...DEFAULT_WATERMARK, text: 'मसौदा' },
-        margin: 28,
-      }),
-    ).rejects.toThrow(/cannot draw/i)
   })
 
   it('rotates and removes pages by range', async () => {

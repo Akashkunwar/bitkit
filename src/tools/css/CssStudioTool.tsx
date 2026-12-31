@@ -30,25 +30,30 @@ import {
   type PatternKind,
   type TrianglePoint,
 } from '../../lib/cssStudio'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { isColour } from '../../lib/prefs'
+import { useRemembered } from '../../lib/useRemembered'
 
-type Kind =
-  | 'shadow'
-  | 'radius'
-  | 'clip'
-  | 'bezier'
-  | 'glass'
-  | 'pattern'
-  | 'triangle'
-  | 'loader'
-  | 'switch'
-  | 'check'
-  | 'glitch'
-  | 'native'
-  | 'textshadow'
-  | 'neu'
-  | 'brutal'
-  | 'button'
-  | 'noise'
+const KIND_IDS = [
+  'shadow',
+  'radius',
+  'clip',
+  'bezier',
+  'glass',
+  'pattern',
+  'triangle',
+  'loader',
+  'switch',
+  'check',
+  'glitch',
+  'native',
+  'textshadow',
+  'neu',
+  'brutal',
+  'button',
+  'noise',
+] as const
+type Kind = (typeof KIND_IDS)[number]
 
 const KINDS: { value: Kind; label: string }[] = [
   { value: 'shadow', label: 'Box shadow' },
@@ -74,13 +79,14 @@ const BTN_PREVIEW = 'css-btn-preview'
 const BRUTAL_PREVIEW = 'css-brutal-preview'
 
 export default function CssStudioTool() {
-  const [kind, setKind] = useState<Kind>('shadow')
+  const [kind, setKind] = useQueryMode<Kind>(KIND_IDS, 'shadow')
   const [x, setX] = useState(0)
   const [y, setY] = useState(12)
   const [blur, setBlur] = useState(28)
   const [spread, setSpread] = useState(0)
   const [inset, setInset] = useState(false)
   const [color, setColor] = useState('#1c1915')
+  const [shadowAlpha, setShadowAlpha] = useState(0.25)
   const [tl, setTl] = useState(16)
   const [tr, setTr] = useState(16)
   const [br, setBr] = useState(16)
@@ -136,10 +142,59 @@ export default function CssStudioTool() {
     opacity: 0.35,
     background: '#e8e4da',
   })
+  useRemembered('css', {
+    x: [x, setX],
+    y: [y, setY],
+    blur: [blur, setBlur],
+    spread: [spread, setSpread],
+    inset: [inset, setInset],
+    color: [color, setColor, isColour],
+    shadowAlpha: [shadowAlpha, setShadowAlpha],
+    tl: [tl, setTl],
+    tr: [tr, setTr],
+    br: [br, setBr],
+    bl: [bl, setBl],
+    clip: [clip, setClip, ['circle', 'ellipse', 'triangle', 'diamond', 'hexagon', 'blob']],
+    x1: [x1, setX1],
+    y1: [y1, setY1],
+    x2: [x2, setX2],
+    y2: [y2, setY2],
+    alpha: [alpha, setAlpha],
+    pattern: [pattern, setPattern, ['dots', 'grid', 'stripes', 'checker']],
+    gap: [gap, setGap],
+    point: [point, setPoint, ['up', 'down', 'left', 'right']],
+    size: [size, setSize],
+    glitch: [glitch, setGlitch],
+    tsPreset: [tsPreset, setTsPreset, ['layered', 'long', 'neon', 'outline']],
+    tsAccent: [tsAccent, setTsAccent, isColour],
+    tsFill: [tsFill, setTsFill, isColour],
+    tsSize: [tsSize, setTsSize],
+    tsAngle: [tsAngle, setTsAngle],
+    tsText: [tsText, setTsText],
+    neuShape: [neuShape, setNeuShape, ['flat', 'concave', 'convex', 'pressed']],
+    neuColor: [neuColor, setNeuColor, isColour],
+    neuSize: [neuSize, setNeuSize],
+    neuRadius: [neuRadius, setNeuRadius],
+    neuDistance: [neuDistance, setNeuDistance],
+    neuIntensity: [neuIntensity, setNeuIntensity],
+    neuBlur: [neuBlur, setNeuBlur],
+    brutal: [
+      brutal,
+      setBrutal,
+      (v) => ['card', 'button'].includes(v.target) && [v.background, v.text, v.ink].every(isColour),
+    ],
+    button: [
+      button,
+      setButton,
+      (v) => ['solid', 'outline', 'soft', 'ghost', 'brutal'].includes(v.variant) && [v.color, v.text].every(isColour),
+    ],
+    noise: [noise, setNoise, (v) => isColour(v.background)],
+  })
   const { copied, copy } = useCopied()
 
   const css = useMemo(() => {
-    if (kind === 'shadow') return `box-shadow: ${boxShadowCss(x, y, blur, spread, color, inset)};`
+    if (kind === 'shadow')
+      return `box-shadow: ${boxShadowCss(x, y, blur, spread, withAlpha(color, shadowAlpha), inset)};`
     if (kind === 'radius') return `border-radius: ${radiusCss(tl, tr, br, bl)};`
     if (kind === 'clip') return `clip-path: ${clipCss(clip)};`
     if (kind === 'bezier') return `transition-timing-function: ${bezierCss(x1, y1, x2, y2)};`
@@ -164,7 +219,7 @@ export default function CssStudioTool() {
           blur: neuBlur,
         })
       } catch {
-        return '/* Use a hex color like #e0e5ec. */'
+        return '/* Use a hex colour like #e0e5ec. */'
       }
     }
     if (kind === 'brutal') return brutalCss(brutal)
@@ -208,6 +263,7 @@ export default function CssStudioTool() {
     brutal,
     button,
     noise,
+    shadowAlpha,
   ])
 
   const neuPreview = useMemo(() => {
@@ -227,7 +283,7 @@ export default function CssStudioTool() {
   }, [neuShape, neuColor, neuSize, neuRadius, neuDistance, neuIntensity, neuBlur])
 
   const previewStyle = useMemo(() => {
-    if (kind === 'shadow') return { boxShadow: boxShadowCss(x, y, blur, spread, color, inset) }
+    if (kind === 'shadow') return { boxShadow: boxShadowCss(x, y, blur, spread, withAlpha(color, shadowAlpha), inset) }
     if (kind === 'radius') return { borderRadius: radiusCss(tl, tr, br, bl) }
     if (kind === 'clip') return { clipPath: clipCss(clip), background: color }
     if (kind === 'glass') return { background: `rgba(255,255,255,${alpha})`, backdropFilter: `blur(${blur}px)` }
@@ -235,7 +291,7 @@ export default function CssStudioTool() {
     if (kind === 'bezier') return { transition: `transform 0.6s ${bezierCss(x1, y1, x2, y2)}` }
     if (kind === 'native') return { boxShadow: boxShadowCss(x, y, blur, 0, color, false) }
     return undefined
-  }, [kind, x, y, blur, spread, inset, color, tl, tr, br, bl, clip, alpha, x1, y1, x2, y2])
+  }, [kind, x, y, blur, spread, inset, color, shadowAlpha, tl, tr, br, bl, clip, alpha, x1, y1, x2, y2])
 
   return (
     <ToolLayout
@@ -265,7 +321,10 @@ export default function CssStudioTool() {
                 <Slider label="Spread" value={spread} min={-20} max={40} onChange={setSpread} />
               ) : null}
               {kind === 'shadow' ? (
-                <label className="row">
+                <Slider label="Opacity" value={shadowAlpha} min={0} max={1} step={0.05} onChange={setShadowAlpha} />
+              ) : null}
+              {kind === 'shadow' ? (
+                <label className="row css-check-row">
                   <input type="checkbox" checked={inset} onChange={(e) => setInset(e.target.checked)} />
                   Inset
                 </label>
@@ -385,12 +444,12 @@ export default function CssStudioTool() {
               ) : null}
               {tsPreset === 'layered' ? (
                 <label className="field">
-                  <span>Second color</span>
+                  <span>Second colour</span>
                   <input type="color" value={tsAccent} onChange={(e) => setTsAccent(e.target.value)} />
                 </label>
               ) : null}
               <label className="field">
-                <span>Text color</span>
+                <span>Text colour</span>
                 <input type="color" value={tsFill} onChange={(e) => setTsFill(e.target.value)} />
               </label>
               <label className="field">
@@ -427,11 +486,11 @@ export default function CssStudioTool() {
               />
               <Slider label="Blur" value={neuBlur} min={0} max={100} onChange={setNeuBlur} />
               <label className="field">
-                <span>Surface color</span>
+                <span>Surface colour</span>
                 <input type="color" value={neuColor} onChange={(e) => setNeuColor(e.target.value)} />
               </label>
               <p className="hint">
-                Set the page behind it to the same color. Very dark or pure black surfaces cannot lighten.
+                Set the page behind it to the same colour. Very dark or pure black surfaces cannot lighten.
               </p>
             </>
           ) : null}
@@ -558,7 +617,7 @@ export default function CssStudioTool() {
               />
               <div className="row">
                 <label className="field">
-                  <span>Brand color</span>
+                  <span>Brand colour</span>
                   <input
                     type="color"
                     value={button.color}
@@ -566,7 +625,7 @@ export default function CssStudioTool() {
                   />
                 </label>
                 <label className="field">
-                  <span>Label color</span>
+                  <span>Label colour</span>
                   <input
                     type="color"
                     value={button.text}
@@ -618,13 +677,21 @@ export default function CssStudioTool() {
           kind !== 'button' &&
           kind !== 'noise' ? (
             <label className="field">
-              <span>{kind === 'textshadow' ? 'Shadow color' : 'Color'}</span>
+              <span>{kind === 'textshadow' ? 'Shadow colour' : 'Colour'}</span>
               <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
             </label>
           ) : null}
-          <textarea className="code-area" rows={12} readOnly value={css} />
+          <label className="field css-output">
+            <span>CSS</span>
+            <textarea
+              className="code-area"
+              rows={Math.min(14, Math.max(3, css.split('\n').length + 1))}
+              readOnly
+              value={css}
+            />
+          </label>
           <button type="button" className="btn btn-primary" onClick={() => void copy(css, 'css')}>
-            {copied === 'css' ? 'Copied ✓' : 'Copy CSS'}
+            {copied === 'css' ? 'Copied' : 'Copy CSS'}
           </button>
         </section>
         <aside className="panel css-stage" data-kind={kind}>
@@ -783,4 +850,12 @@ function Slider({
       />
     </label>
   )
+}
+
+/** Hex plus opacity as a CSS color; full opacity keeps the plain hex. */
+function withAlpha(hex: string, alpha: number): string {
+  const match = /^#([0-9a-f]{6})$/i.exec(hex)
+  if (!match || alpha >= 1) return hex
+  const value = Number.parseInt(match[1], 16)
+  return `rgb(${(value >> 16) & 255} ${(value >> 8) & 255} ${value & 255} / ${Math.round(alpha * 100) / 100})`
 }

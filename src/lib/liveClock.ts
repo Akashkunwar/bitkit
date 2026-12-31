@@ -1,5 +1,7 @@
 import { COMMON_ZONES, zoneLabel } from './meeting'
+import type { Language } from './i18n'
 import { zoneOffset } from './time'
+import { citiesFromParam, citiesToParam, readCities, type City } from './worldClock'
 
 /**
  * A desk clock computed in the browser.
@@ -29,26 +31,34 @@ export type DragStep = 'minute' | 'quarter' | 'hour'
 export const PIXELS_PER_STEP = 8
 const STORAGE_KEY = 'bitkit-live-clock'
 
-export const FACE_LABELS: Record<ClockFace, string> = {
-  digital: 'Digital',
-  mono: 'Mono',
-  flip: 'Flip',
-  analog: 'Analog',
+type Words = Record<Language, string>
+
+export const FACE_LABELS: Record<ClockFace, Words> = {
+  digital: { en: 'Digital', hi: 'डिजिटल' },
+  mono: { en: 'Mono', hi: 'मोनो' },
+  flip: { en: 'Flip', hi: 'फ़्लिप' },
+  analog: { en: 'Analog', hi: 'सुइयाँ' },
 }
 
-export const THEME_LABELS: Record<ClockTheme, string> = {
-  ink: 'Match',
-  paper: 'Paper',
-  amber: 'Amber',
-  phosphor: 'Phosphor',
-  midnight: 'Midnight',
-  sunset: 'Sunset',
-  sakura: 'Sakura',
-  arctic: 'Arctic',
-  vapor: 'Vapor',
+export const THEME_LABELS: Record<ClockTheme, Words> = {
+  ink: { en: 'Match', hi: 'साइट जैसा' },
+  paper: { en: 'Paper', hi: 'काग़ज़' },
+  amber: { en: 'Amber', hi: 'अंबर' },
+  phosphor: { en: 'Phosphor', hi: 'हरी स्क्रीन' },
+  midnight: { en: 'Midnight', hi: 'आधी रात' },
+  sunset: { en: 'Sunset', hi: 'सूर्यास्त' },
+  sakura: { en: 'Sakura', hi: 'साकुरा' },
+  arctic: { en: 'Arctic', hi: 'बर्फ़ीला' },
+  vapor: { en: 'Vapor', hi: 'वेपर' },
 }
+
+export type LiveView = 'clock' | 'world'
 
 export type LivePrefs = {
+  /** One large clock, or several cities at once. */
+  view: LiveView
+  /** The cities of the world clock. Null until somebody chooses. */
+  cities: City[] | null
   face: ClockFace
   theme: ClockTheme
   seconds: boolean
@@ -60,6 +70,8 @@ export type LivePrefs = {
 }
 
 export const DEFAULT_PREFS: LivePrefs = {
+  view: 'clock',
+  cities: null,
   face: 'digital',
   theme: 'ink',
   seconds: true,
@@ -205,12 +217,16 @@ export function dragOffsetMs(originMs: number, deltaX: number, step: DragStep): 
   return originMs + notches * unit * 60_000
 }
 
-export function formatOffset(ms: number): string {
+export function formatOffset(ms: number, language: Language = 'en'): string {
   const minutes = Math.round(ms / 60_000)
   if (minutes === 0) return ''
   const abs = Math.abs(minutes)
   const hours = Math.floor(abs / 60)
   const rest = abs % 60
+  if (language === 'hi') {
+    const size = [hours ? `${hours} घंटे` : '', rest ? `${rest} मिनट` : ''].filter(Boolean).join(' ')
+    return `${size} ${minutes > 0 ? 'आगे' : 'पीछे'}`
+  }
   const body = hours && rest ? `${hours}h ${rest}m` : hours ? `${hours}h` : `${rest}m`
   return `${body} ${minutes > 0 ? 'ahead' : 'behind'}`
 }
@@ -219,6 +235,9 @@ export function sanitizePrefs(value: unknown): Partial<LivePrefs> {
   if (!value || typeof value !== 'object') return {}
   const raw = value as Record<string, unknown>
   const next: Partial<LivePrefs> = {}
+  if (raw.view === 'clock' || raw.view === 'world') next.view = raw.view
+  const cities = readCities(raw.cities)
+  if (cities) next.cities = cities
   if (isFace(raw.face)) next.face = raw.face
   if (isTheme(raw.theme)) next.theme = raw.theme
   if (typeof raw.seconds === 'boolean') next.seconds = raw.seconds
@@ -238,6 +257,10 @@ export function mergePrefs(stored: unknown, params: URLSearchParams): LivePrefs 
   if (params.has('seconds')) next.seconds = params.get('seconds') !== '0'
   if (params.has('date')) next.showDate = params.get('date') !== '0'
   if (params.has('hour')) next.hour12 = params.get('hour') === '12'
+  const view = params.get('view')
+  if (view === 'clock' || view === 'world') next.view = view
+  const cities = params.get('cities')
+  if (cities !== null) next.cities = citiesFromParam(cities)
   const tz = params.get('tz')
   if (tz && (tz === 'auto' || isZone(tz))) next.zone = tz
   return next
@@ -246,6 +269,10 @@ export function mergePrefs(stored: unknown, params: URLSearchParams): LivePrefs 
 /** Only the choices that differ from the default, so a shared link stays short. */
 export function prefsToParams(prefs: LivePrefs): URLSearchParams {
   const params = new URLSearchParams()
+  if (prefs.view === 'world') {
+    params.set('view', 'world')
+    if (prefs.cities) params.set('cities', citiesToParam(prefs.cities))
+  }
   if (prefs.face !== DEFAULT_PREFS.face) params.set('face', prefs.face)
   if (prefs.theme !== DEFAULT_PREFS.theme) params.set('theme', prefs.theme)
   if (!prefs.seconds) params.set('seconds', '0')
@@ -257,6 +284,8 @@ export function prefsToParams(prefs: LivePrefs): URLSearchParams {
 
 export function samePrefs(a: LivePrefs, b: LivePrefs): boolean {
   return (
+    a.view === b.view &&
+    JSON.stringify(a.cities) === JSON.stringify(b.cities) &&
     a.face === b.face &&
     a.theme === b.theme &&
     a.seconds === b.seconds &&

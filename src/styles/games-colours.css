@@ -1,0 +1,235 @@
+/*
+ * The colour-blind friendly look, switched on in Game settings
+ * (engine/gamePrefs.ts puts data-colours='safe' on the frame).
+ *
+ * Two rules: colours that have to be told apart also differ in lightness, and
+ * each of them carries a mark, so colour is never the only thing that says it.
+ * Games drawn on a canvas read useSafeColours() instead.
+ */
+
+[data-colours='safe'] {
+  --safe-orange: #e69f00;
+  --safe-sky: #56b4e9;
+  --safe-blue: #2b6fd6;
+  --safe-yellow: #f0e442;
+  --safe-red: #d55e00;
+  --safe-green: #009e73;
+}
+
+/* ---------- Five Letters and Hangman ---------- */
+
+[data-colours='safe'] :is(.gs-tile, .gs-key) {
+  position: relative;
+}
+
+[data-colours='safe'] .gs-tile[data-state='g'] {
+  --bg: var(--safe-orange);
+  color: #12140e;
+}
+
+[data-colours='safe'] .gs-tile[data-state='y'] {
+  --bg: var(--safe-blue);
+}
+
+[data-colours='safe'] .gs-key[data-state='g'],
+[data-colours='safe'] .hm-keys .gs-key[data-state='g'] {
+  background: var(--safe-orange);
+  color: #12140e;
+}
+
+[data-colours='safe'] .gs-key[data-state='y'] {
+  background: var(--safe-blue);
+}
+
+/* A square for the right place, a ring for somewhere else in the word. */
+[data-colours='safe'] :is(.gs-tile, .gs-key, .gs-marks i):is([data-state='g'], [data-state='y'])::after {
+  content: '';
+  position: absolute;
+  top: 9%;
+  right: 9%;
+  width: 0.42rem;
+  height: 0.42rem;
+  border: 2px solid currentcolor;
+}
+
+[data-colours='safe'] :is(.gs-tile, .gs-key, .gs-marks i)[data-state='g']::after {
+  background: currentcolor;
+}
+
+[data-colours='safe'] :is(.gs-tile, .gs-key, .gs-marks i)[data-state='y']::after {
+  border-radius: 50%;
+}
+
+.gs-marks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.2rem 0.9rem;
+  margin: 0;
+  color: #d9d7c9;
+  font-size: 0.78rem;
+}
+
+.gs-marks span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.gs-marks i {
+  position: relative;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 4px;
+}
+
+.gs-marks i[data-state='g'] {
+  background: var(--safe-orange);
+  color: #12140e;
+}
+
+.gs-marks i[data-state='y'] {
+  background: var(--safe-blue);
+  color: #fff;
+}
+
+.gs-marks i:is([data-state='g'], [data-state='y'])::after {
+  inset: 0;
+  margin: auto;
+}
+
+/* ---------- Code Breaker: every peg has the number of its colour ---------- */
+
+[data-colours='safe'] .mm-peg[data-n] {
+  display: grid;
+  place-items: center;
+}
+
+[data-colours='safe'] .mm-peg[data-n]::after {
+  content: attr(data-n);
+  display: grid;
+  place-items: center;
+  width: 58%;
+  height: 58%;
+  border-radius: 50%;
+  background: rgba(10, 11, 8, 0.78);
+  color: #fff;
+  font: 800 clamp(0.62rem, 45cqi, 0.95rem) / 1 var(--font-ui);
+}
+
+/* A solid diamond for exact, an open ring for right colour, wrong hole. */
+[data-colours='safe'] .mm-keys i[data-k='x'] {
+  border-radius: 1px;
+  transform: rotate(45deg) scale(0.86);
+  animation: none;
+}
+
+[data-colours='safe'] .mm-keys i[data-k='c'] {
+  border: 2.5px solid #f4f1e4;
+  background: none;
+}
+
+/* ---------- Echo Pads ---------- */
+
+[data-colours='safe'] .echo-pad[data-pad='0'] {
+  --pad: var(--safe-green);
+  --pad-lit: #5ff0c4;
+}
+
+[data-colours='safe'] .echo-pad[data-pad='1'] {
+  --pad: #c04a00;
+  --pad-lit: #ff8a3c;
+}
+
+[data-colours='safe'] .echo-pad[data-pad='2'] {
+  --pad: #c9b92c;
+  --pad-lit: #fff27a;
+}
+
+[data-colours='safe'] .echo-pad[data-pad='3'] {
+  --pad: #2358b0;
+  --pad-lit: #78b8ff;
+}
+
+[data-colours='safe'] .echo-pad::after {
+  content: '\25CF\FE0E';
+  color: rgba(255, 255, 255, 0.9);
+  font: 700 clamp(1.5rem, 9vw, 2.4rem) / 1 var(--font-ui);
+}
+
+[data-colours='safe'] .echo-pad[data-pad='1']::after {
+  content: '\25B2\FE0E';
+}
+
+[data-colours='safe'] .echo-pad[data-pad='2']::after {
+  content: '\25A0\FE0E';
+}
+
+[data-colours='safe'] .echo-pad[data-pad='3']::after {
+  content: '\2715\FE0E';
+}
+
+[data-colours='safe'] .echo-pad[data-lit]::after {
+  color: #12140e;
+}
+
+/* ---------- Boards ---------- */
+
+[data-colours='safe'] .bx-board {
+  --p1: var(--safe-sky);
+  --p2: var(--safe-orange);
+}
+
+[data-colours='safe'] .bx-box[data-owner='2'] {
+  background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(18, 20, 14, 0.32) 6px 9px);
+}
+
+[data-colours='safe'] .bx-box[data-owner] i {
+  color: #12140e;
+}
+
+/* Four in a Row: a dot in the red discs, a ring in the yellow ones. */
+[data-colours='safe'] .c4-disc[data-p='1'] {
+  background:
+    radial-gradient(circle, #fff 0 15%, transparent 17%), radial-gradient(circle at 50% 50%, #c9471a 0 54%, #a83208 55%);
+}
+
+[data-colours='safe'] .c4-disc[data-p='2'] {
+  background:
+    radial-gradient(circle, transparent 0 24%, #3b3000 26% 34%, transparent 36%),
+    radial-gradient(circle at 50% 50%, #ffe66b 0 54%, #f0d63c 55%);
+}
+
+/* Checkers: a cross cut into the red men, so red and white differ on a dull screen too. */
+[data-colours='safe'] .dr-piece[data-side='1'] {
+  background:
+    linear-gradient(45deg, transparent 46%, rgba(255, 255, 255, 0.55) 47% 53%, transparent 54%),
+    linear-gradient(-45deg, transparent 46%, rgba(255, 255, 255, 0.55) 47% 53%, transparent 54%), #b4380f;
+}
+
+/* ---------- Sudoku ---------- */
+
+[data-colours='safe'] .sd-cell[data-conflict='true'] {
+  background: repeating-linear-gradient(135deg, #3d2a10 0 5px, #5b3d10 5px 8px);
+}
+
+[data-colours='safe'] .sd-cell[data-wrong='true'] {
+  color: #ffc04d;
+  text-decoration: underline wavy;
+  text-underline-offset: 3px;
+}
+
+/* ---------- Reaction tests: dark while waiting, bright on go ---------- */
+
+[data-colours='safe'] :is(.bench-react, .reflex-pad)[data-state='wait'] {
+  background: #5e160e;
+}
+
+[data-colours='safe'] :is(.bench-react, .reflex-pad)[data-state='go'] {
+  background: #7af0a0;
+  color: #0b1f12;
+}
+
+[data-colours='safe'] :is(.bench-react, .reflex-pad)[data-state='go'] .bench-big {
+  color: inherit;
+}

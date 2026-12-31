@@ -1,6 +1,7 @@
 import { Trash2, X } from 'lucide-react'
 import { DropZone } from '../../components/DropZone'
 import { SortableGrid } from '../../components/SortableGrid'
+import { useI18n } from '../../lib/i18n'
 import type { ImageList } from './useDecodedItems'
 
 export function ImageOrder({
@@ -12,19 +13,21 @@ export function ImageOrder({
   onFiles: (files: File[]) => void
   title: string
 }) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   return (
     <>
       <div className="toolbar">
         <h2 className="sht-sub">
           {title} ({list.items.length})
         </h2>
-        <button type="button" className="btn btn-sm btn-danger" onClick={list.clear}>
+        <button type="button" className="btn btn-sm btn-danger" onClick={() => list.clear()}>
           <Trash2 size={15} aria-hidden="true" />
-          Clear
+          {L('Clear', 'साफ़ करें')}
         </button>
       </div>
       <SortableGrid
-        ariaLabel={`${title} order`}
+        ariaLabel={L(`${title} order`, `${title}: क्रम`)}
         items={list.items}
         getKey={(item) => item.id}
         getLabel={(item) => item.name}
@@ -34,7 +37,7 @@ export function ImageOrder({
           <button
             type="button"
             className="icon-btn"
-            aria-label={`Remove ${item.name}`}
+            aria-label={L(`Remove ${item.name}`, `${item.name} हटाएँ`)}
             onClick={() => list.remove(item.id)}
           >
             <X size={15} aria-hidden="true" />
@@ -42,7 +45,14 @@ export function ImageOrder({
         )}
       />
       <div className="sht-more">
-        <DropZone compact multiple accept="image/*" label="Add more images" buttonLabel="Add" onFiles={onFiles} />
+        <DropZone
+          compact
+          multiple
+          accept="image/*"
+          label={L('Add more images', 'और तस्वीरें जोड़ें')}
+          buttonLabel={L('Add', 'जोड़ें')}
+          onFiles={onFiles}
+        />
       </div>
     </>
   )

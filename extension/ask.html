@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" data-title="name">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Send to BitKit</title>
+    <link rel="stylesheet" href="page.css" />
+  </head>
+  <body>
+    <main>
+      <h1 id="title"></h1>
+      <p id="text"></p>
+      <p id="host" class="host"></p>
+      <div id="allow-part" hidden>
+        <p class="soft" data-t="askOnlyThis">The extension reads this one file and nothing else on that site.</p>
+        <label class="check">
+          <input id="keep" type="checkbox" />
+          <span data-t="askKeep">Do not ask again for this site</span>
+        </label>
+      </div>
+      <div class="row">
+        <button id="allow" type="button" class="main" data-t="askAllow" hidden>Allow and continue</button>
+        <button id="open" type="button" data-t="openBitkit" hidden>Open BitKit</button>
+        <button id="close" type="button" data-t="askClose">Close</button>
+      </div>
+      <p id="status" role="status"></p>
+    </main>
+    <script src="shared.js"></script>
+    <script src="words.js"></script>
+    <script src="ask.js"></script>
+  </body>
+</html>

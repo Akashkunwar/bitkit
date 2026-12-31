@@ -1,9 +1,13 @@
 import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
+import { ErrorText } from '../../components/ErrorText'
 import { useHandoff } from '../../lib/useHandoff'
 import { useCopied } from '../../lib/useCopied'
 import { useI18n } from '../../lib/i18n'
+import { parseExactJson } from '../../lib/exactJson'
 import { formatQueryResult, queryJson } from '../../lib/jsonQuery'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink } from '../../lib/shareLink'
 
 const SAMPLE = `{
   "store": {
@@ -14,11 +18,18 @@ const SAMPLE = `{
   }
 }`
 
+const EXAMPLES = ['$.store.book[0]', '$.store.book[*].title', '$.store.book[?(@.price<10)].title']
+
 export default function JsonQueryTool() {
   const { language } = useI18n()
   const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [input, setInput] = useState(SAMPLE)
   const [path, setPath] = useState('$.store.book[?(@.price<10)].title')
+  useDraft('jsonquery', { input, path }, (saved) => {
+    setInput(saved.input)
+    setPath(saved.path)
+  })
+  useShareLink({ input: [input, setInput], path: [path, setPath] })
   const { copied: didCopy, copy: copyText } = useCopied()
 
   useHandoff((payload) => {
@@ -29,7 +40,7 @@ export default function JsonQueryTool() {
   const result = useMemo(() => {
     if (!input.trim() || !path.trim()) return { text: '', error: null as string | null, count: 0 }
     try {
-      const data = JSON.parse(input) as unknown
+      const data = parseExactJson(input)
       const matches = queryJson(data, path)
       return { text: formatQueryResult(matches), error: null, count: matches.length }
     } catch (err) {
@@ -43,8 +54,8 @@ export default function JsonQueryTool() {
   }, [input, path, language])
 
   return (
-    <ToolLayout title="JSON query" lede="Pull fields out of a JSON value with a short path. Parsing stays in this tab.">
-      <div className="split">
+    <ToolLayout title="JSON query" lede="Pull fields out of a JSON value with a short path, such as $.items[*].name.">
+      <div className="split dev-split">
         <section className="panel">
           <label className="field">
             <span>{L('JSON', 'JSON')}</span>
@@ -61,31 +72,42 @@ export default function JsonQueryTool() {
           <label className="field">
             <span>{L('Path', 'पथ')}</span>
             <input
+              className="jq-path"
               value={path}
               spellCheck={false}
+              autoComplete="off"
               onChange={(e) => setPath(e.target.value)}
               placeholder="$.store.book[*].title"
             />
           </label>
-          <p className="hint">
-            {L(
-              '$.a.b, $.items[0], $.items[*].name, or $.items[?(@.price<10)].name',
-              '$.a.b, $.items[0], $.items[*].name, या $.items[?(@.price<10)].name',
-            )}
-          </p>
+          <div className="jq-examples" aria-label={L('Example paths', 'उदाहरण पथ')}>
+            {EXAMPLES.map((example) => (
+              <button
+                key={example}
+                type="button"
+                className="chip jq-chip"
+                aria-pressed={path === example}
+                onClick={() => setPath(example)}
+              >
+                {example}
+              </button>
+            ))}
+          </div>
           {result.error ? (
-            <p className="status-bad">{result.error}</p>
+            <ErrorText>{result.error}</ErrorText>
+          ) : !path.trim() || !input.trim() ? (
+            <p className="hint">{L('Enter JSON and a path.', 'JSON और पथ डालें।')}</p>
           ) : (
-            <p className="status-ok">
+            <p className={result.count ? 'status-ok' : 'hint'}>
               {L(`${result.count} match${result.count === 1 ? '' : 'es'}`, `${result.count} नतीजे`)}
             </p>
           )}
           <label className="field">
             <span>{L('Result', 'नतीजा')}</span>
-            <textarea className="code-area editor" rows={10} readOnly spellCheck={false} value={result.text} />
+            <textarea className="code-area jq-result" rows={12} readOnly spellCheck={false} value={result.text} />
           </label>
           <button type="button" className="btn" disabled={!result.text} onClick={() => void copyText(result.text)}>
-            {didCopy ? L('Copied', 'कॉपी हो गया') : L('Copy result', 'नतीजा कॉपी करें')}
+            {didCopy ? L('Copied ✓', 'कॉपी हो गया ✓') : L('Copy result', 'नतीजा कॉपी करें')}
           </button>
         </aside>
       </div>

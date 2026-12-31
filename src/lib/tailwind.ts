@@ -70,7 +70,8 @@ export function hexToOklch(hex: string): Oklch {
   return { l: L, c, h }
 }
 
-export function oklchToHex({ l: L, c, h }: Oklch): string {
+/** The colour as sRGB channels from 0 to 1. Outside that range the screen's sRGB cannot show it. */
+export function oklchToSrgb({ l: L, c, h }: Oklch): [number, number, number] {
   const hr = (h * Math.PI) / 180
   const a = c * Math.cos(hr)
   const bb = c * Math.sin(hr)
@@ -79,21 +80,31 @@ export function oklchToHex({ l: L, c, h }: Oklch): string {
   const m = (L - 0.1055613458 * a - 0.0638541728 * bb) ** 3
   const s = (L - 0.0894841775 * a - 1.291485548 * bb) ** 3
 
-  const r = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
-  const g = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
-  const b = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
-
-  const to255 = (v: number) => {
-    const clamped = Math.min(1, Math.max(0, linearToSrgb(v)))
-    return Math.round(clamped * 255)
-      .toString(16)
-      .padStart(2, '0')
-  }
-  return `#${to255(r)}${to255(g)}${to255(b)}`
+  return [
+    linearToSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    linearToSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    linearToSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  ]
 }
 
-export function oklchString({ l, c, h }: Oklch): string {
-  return `oklch(${(l * 100).toFixed(1)}% ${c.toFixed(3)} ${h.toFixed(1)})`
+export function oklchToHex(color: Oklch): string {
+  const byte = (v: number) =>
+    Math.round(Math.min(1, Math.max(0, v)) * 255)
+      .toString(16)
+      .padStart(2, '0')
+  return `#${oklchToSrgb(color).map(byte).join('')}`
+}
+
+/** Rounded for reading, but never so far that a colour people gave changes on the way back to hex. */
+export function oklchString(colour: Oklch): string {
+  const { l, c, h } = colour
+  const hex = oklchToHex(colour)
+  for (const more of [0, 1, 2]) {
+    const [light, chroma, hue] = [(l * 100).toFixed(1 + more), c.toFixed(3 + more), h.toFixed(1 + more)]
+    if (more === 2 || oklchToHex({ l: Number(light) / 100, c: Number(chroma), h: Number(hue) }) === hex)
+      return `oklch(${light}% ${chroma} ${hue})`
+  }
+  return ''
 }
 
 export type ColorScale = { step: ScaleStep; value: Oklch }[]
@@ -105,7 +116,80 @@ export function buildScale(hue: number, chroma: number): ColorScale {
   }))
 }
 
-export type ThemeColor = { id: string; name: string; hue: number; chroma: number }
+/** `base` is an exact colour as #rrggbb. It takes the place of the step nearest to it. */
+export type ThemeColor = { id: string; name: string; hue: number; chroma: number; base?: string }
+
+const inSrgb = (colour: Oklch) => oklchToSrgb(colour).every((v) => v > -0.0005 && v < 1.0005)
+
+/** The nearest colour a normal screen can show: the same light and hue, less strong. */
+export function fitSrgb(colour: Oklch): Oklch {
+  if (inSrgb(colour)) return colour
+  let [low, high] = [0, colour.c]
+  for (let i = 0; i < 20; i += 1) {
+    const c = (low + high) / 2
+    if (inSrgb({ ...colour, c })) low = c
+    else high = c
+  }
+  return { ...colour, c: low }
+}
+
+export type ScaleItem = { step: ScaleStep; value: Oklch; hex: string; exact: boolean }
+
+/** The step whose usual lightness is closest to this colour. */
+export function nearestStep(base: string): ScaleStep {
+  const { l } = hexToOklch(base)
+  return SCALE_STEPS.reduce((best, step) =>
+    Math.abs(LIGHTNESS[step] - l) < Math.abs(LIGHTNESS[best] - l) ? step : best,
+  )
+}
+
+/**
+ * The eleven steps of a colour. With an exact colour, that one stands at its
+ * nearest step and the others are spread evenly between it and the two ends.
+ */
+export function scaleOf(color: Pick<ThemeColor, 'hue' | 'chroma' | 'base'>): ScaleItem[] {
+  if (!color.base)
+    return buildScale(color.hue, color.chroma).map(({ step, value }) => ({
+      step,
+      value,
+      hex: oklchToHex(fitSrgb(value)),
+      exact: false,
+    }))
+  const base = hexToOklch(color.base)
+  const pin = nearestStep(color.base)
+  return SCALE_STEPS.map((step) => {
+    if (step === pin) return { step, value: base, hex: color.base!.toLowerCase(), exact: true }
+    const end = step < pin ? 50 : 950
+    // The given colour can be beyond an end: whiter than 50 or darker than 950.
+    const edge = step < pin ? Math.max(LIGHTNESS[50], base.l + 0.004) : Math.min(LIGHTNESS[950], base.l * 0.9)
+    const share = (LIGHTNESS[step] - LIGHTNESS[pin]) / (LIGHTNESS[end] - LIGHTNESS[pin])
+    const value = fitSrgb({
+      l: Math.min(1, base.l + (edge - base.l) * share),
+      c: (base.c * CHROMA_MULT[step]) / CHROMA_MULT[pin],
+      h: base.h,
+    })
+    return { step, value, hex: oklchToHex(value), exact: false }
+  })
+}
+
+/** Names that can stand in a variable, each one once. */
+export function themeNames(colors: Pick<ThemeColor, 'name'>[]): string[] {
+  const used = new Set<string>()
+  return colors.map(({ name }, index) => {
+    const plain =
+      name
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || `color-${index + 1}`
+    // A Sass variable and an object key cannot start with a digit.
+    const word = /^\d/.test(plain) ? `c-${plain}` : plain
+    let next = word
+    for (let copy = 2; used.has(next); copy += 1) next = `${word}-${copy}`
+    used.add(next)
+    return next
+  })
+}
 
 export type ThemeExtras = {
   fontSans: string
@@ -114,23 +198,21 @@ export type ThemeExtras = {
   spacingUnit: string
 }
 
+/** A value typed by the visitor, without the semicolon people paste along. */
+export const cssValue = (text: string) => text.trim().replace(/[;\s]+$/, '')
+
 export function buildThemeBlock(colors: ThemeColor[], extras: ThemeExtras): string {
   const lines: string[] = ['@theme {']
-  for (const color of colors) {
-    const name =
-      color.name
-        .trim()
-        .toLowerCase()
-        .replaceAll(/[^a-z0-9-]+/g, '-') || 'color'
-    for (const { step, value } of buildScale(color.hue, color.chroma)) {
-      lines.push(`  --color-${name}-${step}: ${oklchString(value)};`)
-    }
+  const names = themeNames(colors)
+  for (const [index, color] of colors.entries()) {
+    for (const { step, value } of scaleOf(color))
+      lines.push(`  --color-${names[index]}-${step}: ${oklchString(value)};`)
     lines.push('')
   }
-  if (extras.fontSans) lines.push(`  --font-sans: ${extras.fontSans};`)
-  if (extras.fontMono) lines.push(`  --font-mono: ${extras.fontMono};`)
-  if (extras.radius) lines.push(`  --radius-lg: ${extras.radius};`)
-  if (extras.spacingUnit) lines.push(`  --spacing: ${extras.spacingUnit};`)
+  if (cssValue(extras.fontSans)) lines.push(`  --font-sans: ${cssValue(extras.fontSans)};`)
+  if (cssValue(extras.fontMono)) lines.push(`  --font-mono: ${cssValue(extras.fontMono)};`)
+  if (cssValue(extras.radius)) lines.push(`  --radius-lg: ${cssValue(extras.radius)};`)
+  if (cssValue(extras.spacingUnit)) lines.push(`  --spacing: ${cssValue(extras.spacingUnit)};`)
   lines.push('}')
   return lines.join('\n').replace(/\n\n\}/, '\n}')
 }

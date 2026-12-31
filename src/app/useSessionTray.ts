@@ -1,14 +1,15 @@
 import { createContext, useContext } from 'react'
+import type { ToolMeta } from '../registry'
 
 export type TrayItem = { id: string; file: File }
 
 export type SessionTrayValue = {
   items: TrayItem[]
-  note: string | null
+  full: boolean
   add: (files: File[]) => void
   remove: (id: string) => void
   clear: () => void
-  send: (path: string) => void
+  send: (tool: ToolMeta) => Promise<void>
 }
 
 export const SessionTrayContext = createContext<SessionTrayValue | null>(null)

@@ -1,0 +1,420 @@
+/* A long list of people scrolls inside its own box, not the page. The words
+   for screen readers are placed absolutely, so the box has to hold them too. */
+.meet-day {
+  min-width: 0;
+}
+
+.meet-day .table-wrap {
+  position: relative;
+}
+
+.meet-heading {
+  margin: 0 0 var(--space-2);
+  font-size: 1.05rem;
+}
+
+.split.meet-split {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  margin-bottom: var(--space-4);
+}
+
+@media (max-width: 900px) {
+  .split.meet-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.meet-guest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  margin-bottom: var(--space-3);
+}
+
+.meet-guest p {
+  margin: 0;
+}
+
+.meet-near {
+  margin: 0;
+  color: var(--ink);
+}
+
+.meet-time {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.75rem;
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.meet-time strong {
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.meet-local {
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.meet-local li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: baseline;
+  padding: 0.5rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.meet-who {
+  overflow-wrap: anywhere;
+}
+
+.meet-when {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.meet-when small {
+  margin-inline-start: 0.4rem;
+  font-weight: 400;
+}
+
+.meet-fit {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.meet-fit[data-out] {
+  color: var(--ink);
+}
+
+.meet-fit[data-out]::before {
+  content: '';
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-inline-end: 0.4rem;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+.meet-option {
+  flex-direction: column;
+  gap: 0;
+  height: auto;
+  padding-block: 0.4rem;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.meet-option small {
+  font-weight: 400;
+}
+
+.meet-option[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.meet-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 var(--space-3);
+}
+
+.meet-people {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.meet-people li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem 0.5rem;
+  align-items: center;
+}
+
+.meet-hours {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 0.35rem 0.5rem;
+}
+
+.meet-hours .hint {
+  flex: 1 1 9rem;
+  margin: 0;
+}
+
+.meet-hours select {
+  flex: 0 1 6.5rem;
+  width: auto;
+  min-width: 5.5rem;
+}
+
+@media (max-width: 420px), (min-width: 901px) and (max-width: 1280px) {
+  .meet-hours .hint {
+    flex-basis: 100%;
+  }
+
+  .meet-hours select {
+    flex: 1 1 0;
+  }
+}
+
+.place-list {
+  margin: 0 0 var(--space-2);
+  padding: 0.25rem;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+}
+
+.place-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 2.75rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: calc(var(--radius) - 2px);
+  cursor: pointer;
+}
+
+.place-list li strong {
+  margin-inline-end: 0.5rem;
+  font-weight: 600;
+}
+
+.place-list li[aria-selected='true'],
+.place-list li:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* The hours of the day. A cell can be partly inside working hours, because zones
+   differ by half and quarter hours. --from and --to mark which part.
+
+   These selectors name the table as well so the shading survives .data-table's
+   row hover, which would otherwise leave the best hours unreadable. */
+.zone-grid {
+  --way: to right;
+}
+
+.hour-list {
+  --way: to bottom;
+}
+
+.zone-hour .zone-minute {
+  font-size: max(0.75rem, 0.82em);
+}
+
+/* Below this width "11:30" is wider than its column, so the minutes go underneath. */
+@media (max-width: 1320px) {
+  .zone-hour .zone-minute {
+    display: block;
+    line-height: 1.1;
+  }
+}
+
+.data-table tbody td.zone-hour[data-ok='true'] {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.data-table tbody td.zone-hour[data-ok='part'] {
+  background: linear-gradient(
+    var(--way),
+    transparent var(--from),
+    var(--accent-soft) var(--from) var(--to),
+    transparent var(--to)
+  );
+  color: var(--ink);
+}
+
+.data-table tbody td.zone-hour[data-best='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* Solid accent needs light text, which would vanish on the other part of the
+   cell, so a part-covered hour gets a bar along the edge instead. */
+.data-table tbody td.zone-hour[data-best='part'] {
+  background-image:
+    linear-gradient(
+      var(--way),
+      transparent var(--best-from),
+      var(--accent) var(--best-from) var(--best-to),
+      transparent var(--best-to)
+    ),
+    linear-gradient(
+      var(--way),
+      transparent var(--from),
+      var(--accent-soft) var(--from) var(--to),
+      transparent var(--to)
+    );
+  background-position:
+    left bottom,
+    left top;
+  background-repeat: no-repeat;
+  background-size:
+    100% 4px,
+    100% 100%;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.data-table.hour-list tbody td.zone-hour[data-best='part'] {
+  background-size:
+    4px 100%,
+    100% 100%;
+}
+
+/* It sits above the scrolling hours, so it must stay solid while hovered. */
+.data-table.zone-grid tbody th.zone-grid-place,
+.data-table.zone-grid tbody tr:hover th.zone-grid-place {
+  background: var(--bg-elev);
+  font-weight: 400;
+}
+
+.data-table.zone-grid th.zone-hour-head {
+  width: auto;
+  padding: 0;
+}
+
+.hour-pick {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.hour-pick:hover {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.hour-pick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.hour-pick[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+/* One row for each hour. */
+.table-wrap.hour-list-wrap {
+  max-height: none;
+}
+
+.data-table.hour-list {
+  table-layout: fixed;
+  width: 100%;
+  min-width: calc(4rem + var(--people) * 3.4rem);
+}
+
+.data-table.hour-list th {
+  position: static;
+}
+
+.data-table.hour-list thead th {
+  padding: 0.4rem 0.25rem;
+  font-size: 0.8rem;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Four people fit on any phone, so nothing scrolls sideways and the names can
+   stay in view while the page moves through the hours. */
+.table-wrap.hour-list-wrap[data-fits] {
+  overflow: visible;
+  overflow: clip;
+}
+
+.hour-list-wrap[data-fits] .data-table.hour-list thead th {
+  position: sticky;
+  top: var(--header-h);
+  left: auto;
+  z-index: 2;
+}
+
+/* The top bar scrolls away on a phone held sideways. */
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .hour-list-wrap[data-fits] .data-table.hour-list thead th {
+    top: 0;
+  }
+}
+
+.data-table.hour-list th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 4rem;
+  background: var(--bg-elev);
+}
+
+.data-table.hour-list thead th:first-child {
+  background: var(--bg-mute);
+}
+
+.data-table.hour-list tbody th {
+  padding: 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.data-table.hour-list tbody td.zone-hour {
+  height: 2.75rem;
+  max-width: none;
+  font-size: 0.9rem;
+  border-inline-start: 1px solid var(--line);
+}
+
+.hour-list .hour-pick {
+  min-height: 2.75rem;
+  border-radius: 0;
+}
+
+.hour-list .zone-hour sup {
+  margin-inline-start: 0.15rem;
+  font-size: 0.7rem;
+  vertical-align: baseline;
+  position: relative;
+  top: -0.35em;
+}
+
+/* With more people a column is only as wide as the time, so the day mark goes below it. */
+.data-table.hour-list[data-narrow] tbody td.zone-hour {
+  padding-inline: 0.15rem;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.hour-list[data-narrow] .zone-hour sup {
+  position: static;
+  display: block;
+  margin: 0;
+}

@@ -47,19 +47,21 @@
   /* The second half of the wordmark. */
   --brand-kit: var(--accent);
 
-  --cat-daily: #b8741a;
-  --cat-diagnostics: #155e75;
+  --cat-calculators: #b8741a;
+  --cat-business: #4b57a8;
+  --cat-time: #155e75;
   --cat-games: #c2410c;
   --cat-image: #c23f6c;
   --cat-document: #c2452d;
   --cat-data: #2f7d55;
   --cat-media: #7b4fb0;
-  --cat-labs: #3f6212;
+  --cat-explore: #3f6212;
   --cat-social: #2f8f6b;
   --cat-developer: #2a65ad;
   --cat-design: #a8458c;
   --cat-writing: #19808a;
-  --cat-notes: #5d5b52;
+  --cat-files: #5d5b52;
+  --cat-site: #5d5b52;
 
   --shadow-sm: 0 1px 2px rgba(32, 30, 20, 0.06);
   --shadow: 0 1px 2px rgba(32, 30, 20, 0.05), 0 4px 16px -8px rgba(32, 30, 20, 0.12);
@@ -72,7 +74,9 @@
   --radius-sm: 9px;
   --radius-xs: 6px;
 
-  --font-ui: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ui:
+    'Inter Variable', 'Inter', 'Inter Fallback', 'Inter Fallback Roboto', system-ui, -apple-system, 'Segoe UI',
+    sans-serif;
   --font-display: var(--font-ui);
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace;
 
@@ -117,19 +121,21 @@
   --ok: #6ddc8b;
   --warn: #f2c14e;
   --hl-ink: #0e0f0c;
-  --cat-daily: #eab04a;
-  --cat-diagnostics: #67e8f9;
+  --cat-calculators: #eab04a;
+  --cat-business: #9aa6f2;
+  --cat-time: #67e8f9;
   --cat-games: #fb923c;
   --cat-image: #f07ca2;
   --cat-document: #f28b73;
   --cat-data: #71cf98;
   --cat-media: #b797ee;
-  --cat-labs: #bef264;
+  --cat-explore: #bef264;
   --cat-social: #7ddec0;
   --cat-developer: #74b0ee;
   --cat-design: #e28ccb;
   --cat-writing: #62c7cf;
-  --cat-notes: #a9a799;
+  --cat-files: #a9a799;
+  --cat-site: #a9a799;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 20px -10px rgba(0, 0, 0, 0.6);
   --shadow-pop: 0 24px 60px -18px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.04);
@@ -184,19 +190,21 @@
   --ok: #72e394;
   --warn: #f7cd5f;
   --hl-ink: #050604;
-  --cat-daily: #eab04a;
-  --cat-diagnostics: #67e8f9;
+  --cat-calculators: #eab04a;
+  --cat-business: #9aa6f2;
+  --cat-time: #67e8f9;
   --cat-games: #fb923c;
   --cat-image: #f07ca2;
   --cat-document: #f28b73;
   --cat-data: #71cf98;
   --cat-media: #b797ee;
-  --cat-labs: #bef264;
+  --cat-explore: #bef264;
   --cat-social: #7ddec0;
   --cat-developer: #74b0ee;
   --cat-design: #e28ccb;
   --cat-writing: #62c7cf;
-  --cat-notes: #a9a799;
+  --cat-files: #a9a799;
+  --cat-site: #a9a799;
   --shadow-sm: none;
   --shadow: 0 0 0 1px rgba(255, 255, 255, 0.02);
   --shadow-pop: 0 24px 60px -18px rgba(0, 0, 0, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.06);
@@ -246,6 +254,17 @@
   --control-h: 2.2rem;
 }
 
+/* Touch screens: controls grow to a thumb-sized 44px (40px when compact). */
+@media (pointer: coarse) {
+  :root {
+    --control-h: 2.75rem;
+  }
+
+  [data-density='compact'] {
+    --control-h: 2.5rem;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --motion: 0;
@@ -265,4 +284,13 @@
   animation-iteration-count: 1 !important;
   transition-duration: 0.001ms !important;
   scroll-behavior: auto !important;
+}
+
+/* "More contrast" on a device set to dark: Midnight, with every line and grey brought forward. */
+[data-contrast='more'][data-theme='midnight'] {
+  --muted: #d6d8ca;
+  --line: #7d8071;
+  --line-strong: #f2f3ec;
+  --focus: 3px solid var(--ink);
+  --ring: 0 0 0 3px var(--ink);
 }

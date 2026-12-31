@@ -1,0 +1,125 @@
+.exchange-pair {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.exchange-pair .icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+  margin-bottom: var(--space-4);
+}
+
+.currency-picker {
+  scroll-margin-top: 5rem;
+}
+
+.currency-picker > .field-label {
+  margin: 0;
+}
+
+.currency-picker input {
+  text-overflow: ellipsis;
+}
+
+/* Under both boxes and as wide as the two together, so names are not cut on a phone. */
+.currency-list {
+  position: absolute;
+  z-index: 20;
+  inset-block-start: calc(100% - var(--space-4) + 0.3rem);
+  inset-inline: 0;
+  max-height: min(20rem, 45vh);
+  margin: 0;
+  padding: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow);
+}
+
+.currency-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.25rem 0.6rem;
+  border-radius: calc(var(--radius) - 2px);
+  cursor: pointer;
+}
+
+.currency-list strong {
+  flex: 0 0 2.75rem;
+  font-weight: 600;
+}
+
+.currency-list li[data-active='true'],
+.currency-list li:hover {
+  background: var(--accent-soft);
+}
+
+.currency-list li[aria-selected='true'] {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.currency-none {
+  margin: 0;
+}
+
+.exchange-live {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+
+.exchange-live .hint {
+  margin: 0;
+}
+
+.exchange-answer .stat-value {
+  font-size: 1.8rem;
+  overflow-wrap: anywhere;
+}
+
+.exchange-none {
+  color: var(--muted);
+}
+
+.exchange-copy {
+  margin-top: var(--space-3);
+}
+
+/* Side by side, two boxes show only "USD US D…". */
+@media (max-width: 480px) {
+  .exchange-pair {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .exchange-pair > .currency-picker {
+    grid-column: 1;
+  }
+
+  .exchange-pair > .icon-btn {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+
+  .exchange-pair .icon-btn svg {
+    rotate: 90deg;
+  }
+
+  .currency-picker {
+    position: relative;
+  }
+
+  /* As wide as the card: the swap button leaves too little room for the longer names. */
+  .currency-list {
+    inset-block-start: calc(100% + 0.3rem);
+    inset-inline-end: calc(-44px - 0.5rem);
+  }
+}

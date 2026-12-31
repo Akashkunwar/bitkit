@@ -67,7 +67,7 @@ export function rmsLevel(audio: AudioData): number {
   return count ? Math.sqrt(sum / count) : 0
 }
 
-type Biquad = { b0: number; b1: number; b2: number; a1: number; a2: number }
+export type Biquad = { b0: number; b1: number; b2: number; a1: number; a2: number }
 
 /**
  * The two ITU-R BS.1770 K-weighting stages, derived for any sample rate
@@ -97,23 +97,19 @@ export function kWeightingFilters(sampleRate: number): [Biquad, Biquad] {
   return [shelf, highpass]
 }
 
-function runBiquad(input: Float32Array, f: Biquad): Float64Array {
-  const out = new Float64Array(input.length)
-  let x1 = 0
-  let x2 = 0
-  let y1 = 0
-  let y2 = 0
-  for (let i = 0; i < input.length; i += 1) {
-    const x = input[i]
-    const y = f.b0 * x + f.b1 * x1 + f.b2 * x2 - f.a1 * y1 - f.a2 * y2
-    out[i] = y
-    x2 = x1
-    x1 = x
-    y2 = y1
-    y1 = y
+/**
+ * Long work is written as a generator that stops now and then with how far along it is, 0 to 1. A worker can take
+ * other requests in between, and stop it. This runs one straight through.
+ */
+export function finish<T>(work: Generator<number, T, void>): T {
+  for (;;) {
+    const { done, value } = work.next()
+    if (done) return value
   }
-  return out
 }
+
+/** Samples handled between two of those stops: a few thousandths of a second of work. */
+export const STRIDE = 1 << 18
 
 /**
  * Approximate integrated loudness in LUFS: K-weighting, 400 ms blocks with
@@ -121,25 +117,38 @@ function runBiquad(input: Float32Array, f: Biquad): Float64Array {
  * BS.1770. Every channel is weighted 1, so 5.1 surround weighting is not
  * applied and a mono file is measured as a single channel.
  */
-export function integratedLoudness(audio: AudioData): number {
+export const integratedLoudness = (audio: AudioData): number => finish(loudnessSteps(audio))
+
+export function* loudnessSteps(audio: AudioData): Generator<number, number, void> {
   const n = frameCount(audio)
   if (!n) return SILENCE_DB
   const [shelf, highpass] = kWeightingFilters(audio.sampleRate)
-  const weighted = audio.channels.map((channel) => {
-    const stage = runBiquad(channel, shelf)
-    return runBiquad(Float32Array.from(stage), highpass)
-  })
-  const block = Math.min(n, Math.round(audio.sampleRate * 0.4))
   const step = Math.max(1, Math.round(audio.sampleRate * 0.1))
-  const powers: number[] = []
-  for (let start = 0; start + block <= n; start += step) {
-    let total = 0
-    for (const channel of weighted) {
-      let sum = 0
-      for (let i = start; i < start + block; i += 1) sum += channel[i] * channel[i]
-      total += sum / block
+  // Energy of each 100 ms, so a long recording is measured without a second copy of it.
+  const parts = Math.floor(n / step)
+  const energy = new Float64Array(Math.max(1, parts))
+  for (const [index, channel] of audio.channels.entries()) {
+    let [a1, a2, b1, b2, c1, c2] = [0, 0, 0, 0, 0, 0]
+    const end = parts ? parts * step : n
+    for (let i = 0; i < end; i += 1) {
+      if (i % STRIDE === STRIDE - 1) yield (index + i / end) / audio.channels.length
+      const x = channel[i]
+      const y = shelf.b0 * x + shelf.b1 * a1 + shelf.b2 * a2 - shelf.a1 * b1 - shelf.a2 * b2
+      const z = highpass.b0 * y + highpass.b1 * b1 + highpass.b2 * b2 - highpass.a1 * c1 - highpass.a2 * c2
+      a2 = a1
+      a1 = x
+      b2 = b1
+      b1 = y
+      c2 = c1
+      c1 = z
+      energy[parts ? (i / step) | 0 : 0] += z * z
     }
-    powers.push(total)
+  }
+  const powers: number[] = []
+  // Four parts make one 400 ms block. Something shorter than a block is measured whole.
+  if (parts < 4) powers.push(energy.reduce((sum, e) => sum + e, 0) / (parts ? parts * step : n))
+  for (let i = 0; i + 4 <= parts; i += 1) {
+    powers.push((energy[i] + energy[i + 1] + energy[i + 2] + energy[i + 3]) / (4 * step))
   }
   const loudness = (power: number) => -0.691 + 10 * Math.log10(power)
   const aboveAbsolute = powers.filter((p) => p > 0 && loudness(p) > -70)
@@ -158,12 +167,15 @@ export type AudioStats = {
   loudness: number
 }
 
-export function audioStats(audio: AudioData): AudioStats {
+export const audioStats = (audio: AudioData): AudioStats => finish(statsSteps(audio))
+
+export function* statsSteps(audio: AudioData): Generator<number, AudioStats, void> {
+  const loudness = yield* loudnessSteps(audio)
   return {
     duration: durationOf(audio),
     peakDb: gainToDb(peakLevel(audio)),
     rmsDb: gainToDb(rmsLevel(audio)),
-    loudness: integratedLoudness(audio),
+    loudness,
   }
 }
 
@@ -237,12 +249,8 @@ export type SilenceOptions = {
   padding: number
 }
 
-/**
- * Shortens every silent stretch longer than `minSilence`, keeping `padding`
- * on each side so words do not butt into each other. Silence is judged on
- * 10 ms windows across all channels.
- */
-export function removeSilence(audio: AudioData, options: SilenceOptions): AudioData {
+/** The stretches of frames `removeSilence` takes out. Silence is judged on 10 ms windows across all channels. */
+export function silentRanges(audio: AudioData, options: SilenceOptions): [number, number][] {
   const n = frameCount(audio)
   const rate = audio.sampleRate
   const win = Math.max(1, Math.round(rate * 0.01))
@@ -279,6 +287,19 @@ export function removeSilence(audio: AudioData, options: SilenceOptions): AudioD
       if (b > a) drop.push([a, b])
     }
   }
+  return drop
+}
+
+/**
+ * Shortens every silent stretch longer than `minSilence`, keeping `padding`
+ * on each side so words do not butt into each other.
+ */
+export function removeSilence(audio: AudioData, options: SilenceOptions): AudioData {
+  return dropRanges(audio, silentRanges(audio, options))
+}
+
+export function dropRanges(audio: AudioData, drop: [number, number][]): AudioData {
+  const n = frameCount(audio)
   if (!drop.length) return mapChannels(audio, (channel) => channel.slice())
   const removed = drop.reduce((sum, [a, b]) => sum + (b - a), 0)
   return mapChannels(audio, (channel) => {
@@ -305,6 +326,40 @@ export function mixToMono(channels: Float32Array[]): Float32Array {
   const scale = 1 / channels.length
   for (let i = 0; i < n; i += 1) out[i] *= scale
   return out
+}
+
+/**
+ * Which speakers a surround file has, by its number of channels, in the order files keep them. C is the centre, where
+ * films put the voices; W is the bass speaker, which only repeats what the others play.
+ */
+const SPEAKERS: Record<number, string> = {
+  3: 'L R C',
+  4: 'L R BL BR',
+  5: 'L R C BL BR',
+  6: 'L R C W BL BR',
+  7: 'L R C W B SL SR',
+  8: 'L R C W BL BR SL SR',
+}
+
+/** Front, centre, side and back speakers folded into two, turned down so the sum cannot clip. */
+export function surroundToStereo(planes: Float32Array[]): Float32Array[] {
+  if (planes.length < 3) return [planes[0], planes[1] ?? planes[0]]
+  // An unknown layout: every other channel to one side, so that nothing is lost.
+  const speakers = SPEAKERS[planes.length]?.split(' ') ?? planes.map((_, i) => (i % 2 ? 'R' : 'L'))
+  return ['L', 'R'].map((side) => {
+    const sources = speakers.flatMap((name, index) => {
+      if (name === side) return [{ index, weight: 1 }]
+      const shared = name === 'C' || name === 'B'
+      return shared || name.slice(1) === side ? [{ index, weight: Math.SQRT1_2 }] : []
+    })
+    const total = sources.reduce((sum, { weight }) => sum + weight, 0)
+    const out = new Float32Array(planes[0].length)
+    for (const { index, weight } of sources) {
+      const plane = planes[index]
+      for (let i = 0; i < out.length; i += 1) out[i] += (plane[i] * weight) / total
+    }
+    return out
+  })
 }
 
 export function remapChannels(audio: AudioData, mode: ChannelMode): AudioData {
@@ -437,6 +492,15 @@ function correlate(signal: Float32Array, a: number, b: number, length: number, s
  * channel so the stereo image holds.
  */
 export function wsolaStretch(channels: Float32Array[], tempo: number, sampleRate: number): Float32Array[] {
+  return finish(wsolaSteps(channels, tempo, sampleRate))
+}
+
+/** The same work in small steps, each giving how far along it is, so a worker can stop it or answer in between. */
+export function* wsolaSteps(
+  channels: Float32Array[],
+  tempo: number,
+  sampleRate: number,
+): Generator<number, Float32Array[], void> {
   if (!(tempo > 0)) throw new Error('Tempo must be above zero.')
   const n = channels[0]?.length ?? 0
   if (Math.abs(tempo - 1) < 1e-9 || n === 0) return channels.map((c) => c.slice())
@@ -457,6 +521,7 @@ export function wsolaStretch(channels: Float32Array[], tempo: number, sampleRate
   let previous = 0
   for (let k = 0; k * hop < outLength; k += 1) {
     const outPos = k * hop
+    if (k % 64 === 63) yield outPos / outLength
     const nominal = Math.round(k * hop * tempo)
     let pos = nominal
     if (k > 0) {
@@ -601,6 +666,10 @@ export type JoinOptions = {
   channelCount: 1 | 2
   /** Peak each clip to this dBFS first; null leaves levels alone. */
   normalizeDb: number | null
+  /** Makes all clips sound equally loud first. */
+  level?: boolean
+  /** Each clip's own volume, 1 for as it is. Applied last, so it still counts between levelled clips. */
+  volumes?: number[]
   fadeIn: number
   fadeOut: number
 }
@@ -609,6 +678,8 @@ export type JoinOptions = {
 export function conformAudio(audio: AudioData, sampleRate: number, channelCount: 1 | 2): AudioData {
   let next = resampleAudio(audio, sampleRate)
   if (channelCount === 1 && next.channels.length !== 1) next = remapChannels(next, 'mono')
+  else if (channelCount === 2 && next.channels.length > 2)
+    next = { sampleRate: next.sampleRate, channels: surroundToStereo(next.channels) }
   else if (channelCount === 2 && next.channels.length !== 2) next = remapChannels(next, 'stereo')
   return next
 }

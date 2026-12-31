@@ -19,7 +19,7 @@
 
 .aud-facts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
   gap: var(--space-3);
   margin: 0 0 var(--space-4);
 }
@@ -30,6 +30,10 @@
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--bg);
+}
+
+.aud-facts > div:first-child {
+  grid-column: 1 / -1;
 }
 
 .aud-facts dt {
@@ -164,6 +168,11 @@
 
 /* ---------- Audio joiner ---------- */
 
+/* Wave cards are wide by nature; the shared portrait tile wastes a phone screen. */
+.join-clips .thumb-media {
+  aspect-ratio: 16 / 10;
+}
+
 .join-media {
   display: grid;
   gap: 0.35rem;
@@ -282,7 +291,94 @@
 }
 
 .beat-key-hz {
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* ---------- Captions ---------- */
+
+.captions-preview {
+  display: grid;
+  gap: 0;
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.captions-preview li {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.captions-preview li + li {
+  border-top: 1px solid var(--line);
+}
+
+.captions-time {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.captions-text {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.code-area.captions-area {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Screen & camera recorder ---------- */
+
+.record-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0 var(--space-5);
+}
+
+.record-options > * {
+  margin-bottom: var(--space-4);
+}
+
+.record-quality {
+  width: min(100%, 14rem);
+}
+
+.record-mic {
+  margin: 0;
+}
+
+.record-actions {
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+
+.record-result {
+  margin-top: var(--space-4);
+}
+
+/* ---------- Video & audio trim ---------- */
+
+.hint.trim-meta {
+  margin-top: 0;
+  overflow-wrap: anywhere;
+}
+
+.media-preview.trim-preview {
+  margin-bottom: var(--space-4);
+}
+
+.trim-checks {
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  margin-bottom: var(--space-4);
 }

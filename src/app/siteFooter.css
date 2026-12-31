@@ -1,0 +1,65 @@
+.site-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 1.5rem;
+  width: 100%;
+  max-width: var(--content-max);
+  margin: 0 auto;
+  padding: 1rem max(clamp(1rem, 3.2vw, 2.75rem), env(safe-area-inset-right, 0px))
+    calc(1.25rem + env(safe-area-inset-bottom, 0px)) max(clamp(1rem, 3.2vw, 2.75rem), env(safe-area-inset-left, 0px));
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.site-foot ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.site-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  color: var(--muted);
+}
+
+.site-foot a:hover {
+  color: var(--accent-strong);
+}
+
+.site-foot p {
+  margin: 0;
+}
+
+/* The button back to the top rests over this corner. */
+@media (max-width: 640px) {
+  .site-foot p {
+    padding-inline-end: 3.25rem;
+  }
+}
+
+/* The page above always fills the screen, so the footer starts below the fold
+   and does not jump there when a tool finishes loading. */
+.main:has(+ .site-foot) {
+  flex: 1 0 auto;
+  min-height: calc(100dvh - var(--header-h));
+}
+
+/* The live clock takes the whole window. */
+.shell[data-immersive='true'] .site-foot {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .site-foot a {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

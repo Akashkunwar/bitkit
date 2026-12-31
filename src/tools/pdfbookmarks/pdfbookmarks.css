@@ -1,0 +1,71 @@
+.pbm-name {
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+}
+
+.pbm-tools {
+  position: sticky;
+  z-index: 2;
+  top: var(--header-h);
+  display: flex;
+  gap: 0.35rem;
+  padding-block: 0.4rem;
+  background: var(--bg-elev);
+}
+
+.pbm-tools .icon-btn {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.pbm-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pbm-list li {
+  display: flex;
+  gap: 0.35rem;
+  /* Lists of thousands stay quick: only the rows in view are laid out. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 44px;
+  padding-left: calc(min(var(--depth), 5) * clamp(0.6rem, 2vw, 1.25rem));
+}
+
+.pbm-list li > input:first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.pbm-list li[data-current] > input {
+  border-color: var(--accent);
+}
+
+.pbm-number {
+  flex: none;
+  width: 4.5rem;
+  text-align: right;
+}
+
+.pbm-page {
+  min-height: 8rem;
+}
+
+.pbm-page canvas {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  max-height: 60vh;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.pbm-turn {
+  align-items: center;
+  justify-content: center;
+  margin-top: 0.6rem;
+}

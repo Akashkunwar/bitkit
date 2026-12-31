@@ -1,16 +1,31 @@
 /**
  * Indian income-tax estimate for a resident or non-resident individual.
  *
- * Slabs, the section 87A rebate, and the standard deduction follow the
- * Income Tax Department's AY 2026-27 tables (new regime under section
- * 115BAC is the default). Health and education cess is 4%. Surcharge uses
- * the published brackets; the marginal relief that softens a surcharge
- * cliff is not computed, and the tool says so when a surcharge applies.
+ * Slabs, rebate, standard deduction and surcharge follow the Income Tax
+ * Department's tables. The Finance Act 2026 left them as they were, so both
+ * years share them; what differs is the list of cities for house rent. The new
+ * regime is the default one. Health and education cess is 4%.
  *
  * This is an estimate for comparing regimes. It is not a return.
  */
 
-export const TAX_YEAR = 'AY 2026-27'
+/** Newest first. The newest is the year whose income is being earned now. */
+export const TAX_YEARS = ['2026-27', '2025-26'] as const
+export type TaxYear = (typeof TAX_YEARS)[number]
+
+/** The day the rules here were last compared with the published ones. */
+export const TAX_CHECKED = '2026-12-31'
+
+/**
+ * Where the rented home is. The Income-tax Rules 2026 added the second group to
+ * the cities with the higher limit, from the tax year 2026-27.
+ */
+export const RENT_CITIES = ['first', 'added', 'other'] as const
+export type RentCity = (typeof RENT_CITIES)[number]
+
+/** Whether half of the salary counts for house rent there, instead of 40%. */
+export const isMetro = (city: RentCity, year: TaxYear): boolean =>
+  city === 'first' || (city === 'added' && year === '2026-27')
 
 export type AgeBand = 'below60' | 'senior' | 'super'
 
@@ -25,21 +40,61 @@ export type TaxInput = {
   hraReceived: number
   /** Rent paid during the year. */
   rentPaid: number
-  /** Mumbai, Delhi, Kolkata, or Chennai — 50% of salary. Elsewhere 40%. */
+  /** See `isMetro`: half of salary there, 40% elsewhere. */
   metro: boolean
-  /** Old-regime deductions other than standard deduction and HRA (80C, 80D, …). */
+  /** Old-regime deductions with no limit checked here: 80E, 80G, savings interest and so on. */
   oldDeductions: number
+  /** Deductions by section. Their limits are applied. */
+  claims?: Partial<TaxClaims>
 }
+
+/** What a person claims, before any limit. The comments give the section of the 1961 Act, then of the 2025 one. */
+export type TaxClaims = {
+  /** 80C, now 123: PF, PPF, ELSS, life insurance, home-loan principal, school fees. */
+  c80: number
+  /** 80CCD(1B), now 124(3): own payments into NPS on top of 80C. */
+  ownNps: number
+  /** 80D, now 126: health insurance for the person, partner and children. */
+  health: number
+  /** 80D for the parents. */
+  parentsHealth: number
+  parentsSenior: boolean
+  /** 24(b), now 22: interest on the loan for a home the person lives in. */
+  homeLoan: number
+  /** 16(iii), now 19: tax on having a job, which some states collect. */
+  professionalTax: number
+  /** 80CCD(2), now 124: what the employer pays into NPS. It counts in both regimes. */
+  employerNps: number
+  /** The central or a state government pays the salary. */
+  government: boolean
+}
+
+export type DeductionId =
+  'employerNps' | 'professionalTax' | 'homeLoan' | 'c80' | 'ownNps' | 'health' | 'parentsHealth' | 'other'
+
+/** One deduction: what was claimed, the most the section allows, and what counts in the end. */
+export type Deduction = { id: DeductionId; claimed: number; limit: number | null; counted: number }
+
+/** One slab: the part of the income that falls in it and the tax on that part. */
+export type SlabLine = { from: number; upto: number; rate: number; amount: number; tax: number }
 
 export type RegimeResult = {
   standardDeduction: number
   hraExemption: number
+  /** All of `deductions` together. */
   otherDeductions: number
+  deductions: Deduction[]
   taxable: number
+  slabs: SlabLine[]
   /** Slab tax, before rebate. */
   slabTax: number
   rebate: number
+  /** After marginal relief. */
   surcharge: number
+  /** 0.1 for 10%, before marginal relief. */
+  surchargeRate: number
+  /** What marginal relief took off the surcharge. */
+  relief: number
   cess: number
   total: number
 }
@@ -101,16 +156,60 @@ export function hraExemption(basic: number, hraReceived: number, rentPaid: numbe
   return Math.min(hra, salary * (metro ? 0.5 : 0.4), excessRent)
 }
 
-function slabTax(taxable: number, bands: Band[]): number {
-  let tax = 0
-  let prev = 0
-  for (const band of bands) {
-    const top = Math.min(taxable, band.upto)
-    if (top > prev) tax += (top - prev) * band.rate
-    prev = band.upto
-    if (taxable <= band.upto) break
+function slabLines(taxable: number, bands: Band[]): SlabLine[] {
+  return bands.map(({ upto, rate }, index) => {
+    const from = bands[index - 1]?.upto ?? 0
+    const amount = Math.max(0, Math.min(taxable, upto) - from)
+    return { from, upto, rate, amount, tax: amount * rate }
+  })
+}
+
+const slabTax = (taxable: number, bands: Band[]): number =>
+  slabLines(taxable, bands).reduce((sum, line) => sum + line.tax, 0)
+
+const SENIOR_HEALTH = 50_000
+const HEALTH = 25_000
+
+/** The most each section allows, or null where nothing is checked. */
+export function deductionLimit(id: DeductionId, input: TaxInput, regime: 'new' | 'old'): number | null {
+  const claims = input.claims ?? {}
+  if (id === 'c80') return 150_000
+  if (id === 'ownNps') return 50_000
+  if (id === 'homeLoan') return 200_000
+  // The Constitution lets no state take more than this.
+  if (id === 'professionalTax') return 2_500
+  if (id === 'health') return input.resident && input.age !== 'below60' ? SENIOR_HEALTH : HEALTH
+  if (id === 'parentsHealth') return claims.parentsSenior ? SENIOR_HEALTH : HEALTH
+  if (id === 'employerNps') {
+    const share = regime === 'new' || claims.government ? 0.14 : 0.1
+    return Math.round(nonNegative(input.basic) * share)
   }
-  return tax
+  return null
+}
+
+const OF_SALARY: DeductionId[] = ['employerNps', 'professionalTax']
+const DEDUCTION_ORDER: Exclude<DeductionId, 'other'>[] = [
+  ...(['employerNps', 'professionalTax', 'homeLoan'] as const),
+  ...(['c80', 'ownNps', 'health', 'parentsHealth'] as const),
+]
+
+/** The deductions one regime allows, never more than `room` together. */
+function deductionsOf(regime: 'new' | 'old', input: TaxInput, room: number): Deduction[] {
+  const claimed: [DeductionId, number][] = [
+    ...DEDUCTION_ORDER.filter((id) => input.salaried || !OF_SALARY.includes(id))
+      .filter((id) => regime === 'old' || id === 'employerNps')
+      .map((id): [DeductionId, number] => [id, nonNegative(input.claims?.[id] ?? 0)]),
+    ...(regime === 'old' ? [['other', nonNegative(input.oldDeductions)] as [DeductionId, number]] : []),
+  ]
+  let left = room
+  return claimed
+    .filter(([, amount]) => amount > 0)
+    .map(([id, amount]) => {
+      const limit = deductionLimit(id, input, regime)
+      const counted = Math.min(amount, limit ?? amount, left)
+      left -= counted
+      return { id, claimed: rupee(amount), limit, counted: rupee(counted) }
+    })
 }
 
 /**
@@ -142,14 +241,32 @@ function applyRebate(
   return { tax, rebate: 0 }
 }
 
-function surchargeOf(regime: 'new' | 'old', taxable: number, tax: number): number {
-  if (tax <= 0) return 0
-  let rate = 0
-  if (regime === 'old' && taxable > 50_000_000) rate = 0.37
-  else if (taxable > 20_000_000) rate = 0.25
-  else if (taxable > 10_000_000) rate = 0.15
-  else if (taxable > 5_000_000) rate = 0.1
-  return tax * rate
+const SURCHARGE = [
+  { over: 5_000_000, rate: 0.1 },
+  { over: 10_000_000, rate: 0.15 },
+  { over: 20_000_000, rate: 0.25 },
+  { over: 50_000_000, rate: 0.37 },
+]
+
+/**
+ * Surcharge with marginal relief: tax and surcharge together may not exceed
+ * what is due at the threshold by more than the income above it. `at` gives
+ * the slab tax for an income.
+ */
+function surchargeOf(
+  regime: 'new' | 'old',
+  taxable: number,
+  at: (income: number) => number,
+): { surcharge: number; relief: number; rate: number } {
+  // The new regime stops at 25%.
+  const steps = regime === 'new' ? SURCHARGE.slice(0, 3) : SURCHARGE
+  const step = steps.filter(({ over }) => taxable > over).length - 1
+  if (step < 0) return { surcharge: 0, relief: 0, rate: 0 }
+  const { over, rate } = steps[step]
+  const full = at(taxable) * rate
+  const most = at(over) * (1 + (steps[step - 1]?.rate ?? 0)) + (taxable - over) - at(taxable)
+  const surcharge = Math.min(full, Math.max(0, most))
+  return { surcharge, relief: full - surcharge, rate }
 }
 
 function settle(regime: 'new' | 'old', input: TaxInput): RegimeResult {
@@ -157,24 +274,30 @@ function settle(regime: 'new' | 'old', input: TaxInput): RegimeResult {
   const standardDeduction = input.salaried ? Math.min(gross, regime === 'new' ? 75_000 : 50_000) : 0
   const hra =
     regime === 'old' && input.salaried ? hraExemption(input.basic, input.hraReceived, input.rentPaid, input.metro) : 0
-  const other =
-    regime === 'old' ? Math.min(nonNegative(input.oldDeductions), Math.max(0, gross - standardDeduction - hra)) : 0
+  const deductions = deductionsOf(regime, input, Math.max(0, gross - standardDeduction - hra))
+  const other = deductions.reduce((sum, { counted }) => sum + counted, 0)
   const taxable = Math.max(0, gross - standardDeduction - hra - other)
-  const bands = regime === 'new' ? NEW_BANDS : OLD_BANDS[input.age]
+  // The Finance Act gives the higher limits to people of 60 and over who are resident in India.
+  const bands = regime === 'new' ? NEW_BANDS : OLD_BANDS[input.resident ? input.age : 'below60']
   const raw = slabTax(taxable, bands)
   const relieved = applyRebate(regime, taxable, raw, input.resident)
   const tax = rupee(relieved.tax)
   const rebate = rupee(relieved.rebate)
-  const surcharge = rupee(surchargeOf(regime, taxable, tax))
+  const extra = surchargeOf(regime, taxable, (income) => slabTax(income, bands))
+  const surcharge = rupee(extra.surcharge)
   const cess = rupee((tax + surcharge) * 0.04)
   return {
     standardDeduction,
     hraExemption: rupee(hra),
     otherDeductions: rupee(other),
+    deductions,
     taxable: rupee(taxable),
+    slabs: slabLines(taxable, bands),
     slabTax: rupee(raw),
     rebate,
     surcharge,
+    surchargeRate: extra.rate,
+    relief: rupee(extra.relief),
     cess,
     total: tax + surcharge + cess,
   }

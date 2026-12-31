@@ -1,0 +1,35 @@
+.cutout-preview {
+  margin: var(--space-3) 0;
+}
+
+/* The whole picture at once: a tall photo would otherwise be cut off at the bottom of its frame. */
+.cutout-preview img {
+  width: auto;
+  max-height: min(30rem, 70vh);
+}
+
+.cutout-notice {
+  margin: 0 0 var(--space-3);
+}
+
+.cutout-status {
+  min-height: 1.4em;
+  margin: var(--space-2) 0;
+}
+
+.cutout-invert {
+  margin-bottom: var(--space-3);
+}
+
+@media (pointer: coarse) {
+  .cutout-panel .segmented-option,
+  .cutout-panel .btn,
+  .cutout-panel input[type='range'] {
+    min-height: 2.75rem;
+  }
+
+  .cutout-invert {
+    min-height: 2.75rem;
+    align-items: center;
+  }
+}

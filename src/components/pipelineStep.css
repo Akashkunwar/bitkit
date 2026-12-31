@@ -1,0 +1,40 @@
+.pipeline-step {
+  margin-bottom: var(--space-4);
+  border-color: var(--accent);
+}
+
+.pipeline-step-at {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
+  margin: 0 0 var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.pipeline-step-note,
+.pipeline-step-ask {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.pipeline-step-note {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--accent);
+  white-space: pre-line;
+}
+
+.pipeline-step-ask:focus {
+  outline: none;
+}
+
+.pipeline-step .btn {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}
+
+@media (pointer: coarse) {
+  .pipeline-step .btn {
+    min-height: 44px;
+  }
+}

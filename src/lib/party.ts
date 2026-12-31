@@ -8,14 +8,32 @@ function mulberry32(seed: number): () => number {
   }
 }
 
-export function secretSanta(names: string[], seed: number): { from: string; to: string }[] {
+/**
+ * Pairs each person with someone else to give to. `apart` lists pairs who must
+ * not draw each other, such as partners; it throws when no draw can satisfy it.
+ */
+export function secretSanta(
+  names: string[],
+  seed: number,
+  apart: [string, string][] = [],
+): { from: string; to: string }[] {
   const people = names.map((name) => name.trim()).filter(Boolean)
   if (people.length < 2) throw new Error('Add at least two names.')
   if (new Set(people.map((name) => name.toLowerCase())).size !== people.length) {
     throw new Error('Use a different name for each person.')
   }
+  const blocked = new Set<string>()
+  for (const [a, b] of apart) {
+    const x = a.trim().toLowerCase()
+    const y = b.trim().toLowerCase()
+    if (!x || !y) continue
+    blocked.add(`${x}\n${y}`)
+    blocked.add(`${y}\n${x}`)
+  }
+  const allowed = (from: string, to: string) =>
+    from !== to && !blocked.has(`${from.toLowerCase()}\n${to.toLowerCase()}`)
   const rand = mulberry32(seed)
-  for (let attempt = 0; attempt < 24; attempt += 1) {
+  for (let attempt = 0; attempt < 2000; attempt += 1) {
     const targets = [...people]
     for (let i = targets.length - 1; i > 0; i -= 1) {
       const j = Math.floor(rand() * (i + 1))
@@ -23,11 +41,12 @@ export function secretSanta(names: string[], seed: number): { from: string; to: 
       targets[i] = targets[j]
       targets[j] = swap
     }
-    if (targets.every((name, index) => name !== people[index])) {
+    if (targets.every((name, index) => allowed(people[index], name))) {
       return people.map((from, index) => ({ from, to: targets[index] }))
     }
   }
-  return people.map((from, index) => ({ from, to: people[(index + 1) % people.length] }))
+  if (!blocked.size) return people.map((from, index) => ({ from, to: people[(index + 1) % people.length] }))
+  throw new Error('No draw keeps those pairs apart. Remove a rule or add more people.')
 }
 
 /** 5×5 card. Center is 0, which the sheet prints as FREE. */
@@ -55,28 +74,46 @@ export function bingoCard(seed: number): number[][] {
   return grid
 }
 
-export function wordSearch(words: string[], size: number, seed: number): { grid: string[][]; placed: string[] } {
+export type WordSearch = {
+  grid: string[][]
+  placed: string[]
+  /** Cells of each placed word, in reading order. */
+  spots: Record<string, [number, number][]>
+}
+
+/**
+ * Hides words in a square letter grid. `easy` only runs words left to right and
+ * top to bottom; otherwise words may also run backwards and diagonally.
+ */
+export function wordSearch(words: string[], size: number, seed: number, easy = false): WordSearch {
   const n = Math.min(18, Math.max(8, Math.floor(size)))
   const grid = Array.from({ length: n }, () => Array.from({ length: n }, () => ''))
   const rand = mulberry32(seed)
-  const dirs = [
-    [0, 1],
-    [1, 0],
-    [1, 1],
-    [0, -1],
-    [-1, 0],
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-  ]
+  const dirs = easy
+    ? [
+        [0, 1],
+        [1, 0],
+        [1, 1],
+      ]
+    : [
+        [0, 1],
+        [1, 0],
+        [1, 1],
+        [0, -1],
+        [-1, 0],
+        [-1, -1],
+        [1, -1],
+        [-1, 1],
+      ]
   const placed: string[] = []
+  const spots: Record<string, [number, number][]> = {}
   for (const raw of words) {
     const word = raw
       .trim()
       .toUpperCase()
       .replace(/[^A-Z]/g, '')
     if (word.length < 2 || word.length > n || placed.includes(word)) continue
-    for (let attempt = 0; attempt < 48; attempt += 1) {
+    for (let attempt = 0; attempt < 400; attempt += 1) {
       const [dr, dc] = dirs[Math.floor(rand() * dirs.length)]
       const row = Math.floor(rand() * n)
       const col = Math.floor(rand() * n)
@@ -96,6 +133,7 @@ export function wordSearch(words: string[], size: number, seed: number): { grid:
         grid[r][c] = word[index]
       })
       placed.push(word)
+      spots[word] = cells
       break
     }
   }
@@ -105,7 +143,40 @@ export function wordSearch(words: string[], size: number, seed: number): { grid:
       if (!grid[r][c]) grid[r][c] = letters[Math.floor(rand() * letters.length)]
     }
   }
-  return { grid, placed }
+  return { grid, placed, spots }
+}
+
+/** The open cells from the left entrance to the right exit, or [] if none. */
+export function solveMaze(wall: boolean[][]): [number, number][] {
+  const height = wall.length
+  const width = wall[0]?.length ?? 0
+  const start: [number, number] = [1, 0]
+  const goal: [number, number] = [height - 2, width - 1]
+  if (!height || wall[start[0]]?.[start[1]] !== false) return []
+  const prev = new Map<number, number>()
+  const key = (r: number, c: number) => r * width + c
+  const queue: [number, number][] = [start]
+  prev.set(key(...start), -1)
+  for (let head = 0; head < queue.length; head += 1) {
+    const [r, c] = queue[head]
+    if (r === goal[0] && c === goal[1]) break
+    for (const [dr, dc] of [
+      [0, 1],
+      [1, 0],
+      [0, -1],
+      [-1, 0],
+    ]) {
+      const nr = r + dr
+      const nc = c + dc
+      if (nr < 0 || nc < 0 || nr >= height || nc >= width || wall[nr][nc] || prev.has(key(nr, nc))) continue
+      prev.set(key(nr, nc), key(r, c))
+      queue.push([nr, nc])
+    }
+  }
+  if (!prev.has(key(...goal))) return []
+  const path: [number, number][] = []
+  for (let at = key(...goal); at !== -1; at = prev.get(at) ?? -1) path.push([Math.floor(at / width), at % width])
+  return path.reverse()
 }
 
 /** Odd-sized wall grid. `true` is a wall. */

@@ -3,8 +3,10 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { SendTo } from '../../components/SendTo'
 import { useCopied } from '../../lib/useCopied'
 import { EMOJI, EMOJI_GROUPS, searchEmoji, searchKaomoji, type EmojiGroup } from '../../lib/emoji'
+import { useRemoval } from '../../lib/useRemoval'
 
 export default function EmojiTool() {
+  const takeOut = useRemoval()
   const [query, setQuery] = useState('')
   const [group, setGroup] = useState<EmojiGroup | 'All'>('All')
   const [basket, setBasket] = useState<string[]>([])
@@ -19,7 +21,10 @@ export default function EmojiTool() {
   }
 
   return (
-    <ToolLayout title="Emoji search" lede="Find an emoji by what it means, not by its official name. Click to copy.">
+    <ToolLayout
+      title="Emoji search"
+      lede="Find an emoji by what it means, not by its official name. Press one to copy it."
+    >
       <div className="finder-input">
         <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden="true">
           <circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.4" />
@@ -60,7 +65,7 @@ export default function EmojiTool() {
               Picked
             </p>
             <div className="row">
-              <button type="button" className="btn-ghost" onClick={() => setBasket([])}>
+              <button type="button" className="btn-ghost" onClick={() => takeOut(basket, setBasket, [])}>
                 Clear
               </button>
               <button type="button" className="btn" onClick={() => void copy(basket.join(''), 'basket')}>

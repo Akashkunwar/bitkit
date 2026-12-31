@@ -3,7 +3,11 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
+import { ErrorText } from '../../components/ErrorText'
+import { SeeOnSite } from '../../components/SeeOnSite'
 import { useCopied } from '../../lib/useCopied'
+import { useRemoval } from '../../lib/useRemoval'
+import { useHandoff } from '../../lib/useHandoff'
 import {
   WEIGHT_NAMES,
   WIDTH_NAMES,
@@ -12,9 +16,12 @@ import {
   type FontFormat,
   type FontMeta,
 } from '../../lib/fontMeta'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { showNumber } from '../../lib/numberStyle'
 
 type LoadedFont = {
   id: string
+  file: File
   fileName: string
   size: number
   family: string
@@ -25,7 +32,8 @@ type LoadedFont = {
   previewError: string | null
 }
 
-type Tab = 'specimen' | 'details' | 'glyphs' | 'compare'
+const TABS = ['specimen', 'details', 'glyphs', 'compare'] as const
+type Tab = (typeof TABS)[number]
 
 const WATERFALL = [12, 14, 16, 20, 24, 32, 40, 56, 72, 96]
 const GLYPHS_PER_PAGE = 240
@@ -52,9 +60,10 @@ function printable(code: number): boolean {
 }
 
 export default function FontViewTool() {
+  const takeOut = useRemoval()
   const [fonts, setFonts] = useState<LoadedFont[]>([])
   const [selected, setSelected] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('specimen')
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'specimen')
   const [sample, setSample] = useState(SAMPLE)
   const [weight, setWeight] = useState(400)
   const [italic, setItalic] = useState(false)
@@ -107,6 +116,7 @@ export default function FontViewTool() {
       }
       const font: LoadedFont = {
         id: family,
+        file,
         fileName: file.name,
         size: file.size,
         family,
@@ -121,15 +131,29 @@ export default function FontViewTool() {
     }
   }
 
+  useHandoff((payload) => {
+    if (payload.files?.length) void open(payload.files)
+  })
+
   const remove = (id: string) => {
     const font = fonts.find((f) => f.id === id)
-    if (font?.face) {
+    if (!font) return
+    if (font.face) {
       document.fonts.delete(font.face)
       const at = faces.current.indexOf(font.face)
       if (at >= 0) faces.current.splice(at, 1)
     }
     const rest = fonts.filter((f) => f.id !== id)
-    setFonts(rest)
+    takeOut(fonts, setFonts, rest, {
+      name: font.fileName,
+      restore: () => {
+        if (font.face) {
+          document.fonts.add(font.face)
+          faces.current.push(font.face)
+        }
+        setSelected(selected)
+      },
+    })
     if (selected === id) setSelected(rest[0]?.id ?? null)
   }
 
@@ -160,9 +184,9 @@ export default function FontViewTool() {
   if (!supported) {
     return (
       <ToolLayout title="Font preview" lede="Open a font file to see its names, glyphs, and a type specimen.">
-        <p className="status-bad">
+        <ErrorText>
           This browser cannot load font files from a page. Try a current Chrome, Edge, Firefox, or Safari.
-        </p>
+        </ErrorText>
       </ToolLayout>
     )
   }
@@ -177,7 +201,7 @@ export default function FontViewTool() {
         hint="TTF, OTF, WOFF, and WOFF2. Fonts load into this tab only and are removed when you leave."
         onFiles={(files) => void open(files)}
       />
-      {error ? <p className="status-bad">{error}</p> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {fonts.length ? (
         <ul className="fv-list">
           {fonts.map((font) => (
@@ -223,7 +247,7 @@ export default function FontViewTool() {
               { value: 'compare', label: 'Compare' },
             ]}
           />
-          {current.previewError ? <p className="status-bad">{current.previewError}</p> : null}
+          {current.previewError ? <ErrorText>{current.previewError}</ErrorText> : null}
           {tab === 'specimen' ? (
             <div className="split">
               <section className="panel stack">
@@ -293,6 +317,7 @@ export default function FontViewTool() {
                     </button>
                   </>
                 ) : null}
+                {current.face ? <SeeOnSite from="fontview" files={[current.file]} /> : null}
               </aside>
             </div>
           ) : null}
@@ -314,8 +339,8 @@ export default function FontViewTool() {
                           ['Maker', meta.names.manufacturer],
                           ['Format', meta.format.toUpperCase()],
                           ['File size', formatBytes(current.size)],
-                          ['Glyphs', meta.glyphCount?.toLocaleString()],
-                          ['Characters mapped', meta.codePoints.length.toLocaleString()],
+                          ['Glyphs', meta.glyphCount === null ? undefined : showNumber(meta.glyphCount)],
+                          ['Characters mapped', showNumber(meta.codePoints.length)],
                           ['Units per em', meta.unitsPerEm?.toString()],
                           [
                             'Weight class',
@@ -370,7 +395,7 @@ export default function FontViewTool() {
                       Previous
                     </button>
                     <span className="hint">
-                      Page {safePage + 1} of {pages} · {glyphs.length.toLocaleString()} characters
+                      Page {safePage + 1} of {pages} · {showNumber(glyphs.length)} characters
                     </span>
                     <button
                       type="button"
@@ -467,7 +492,7 @@ export default function FontViewTool() {
           ) : null}
         </>
       ) : (
-        <p className="hint">Nothing is uploaded. Metadata is read for TTF, OTF, and WOFF; WOFF2 gets a preview only.</p>
+        <p className="hint">Metadata is read for TTF, OTF, and WOFF; WOFF2 gets a preview only.</p>
       )}
     </ToolLayout>
   )

@@ -1,0 +1,121 @@
+.tax-names {
+  margin: 0 0 var(--space-3);
+}
+
+.tax-group {
+  border-bottom: 1px solid var(--line);
+}
+
+.tax-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 48px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.tax-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tax-group > summary::before {
+  content: '';
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-inline-end: 2px solid var(--muted);
+  border-block-end: 2px solid var(--muted);
+  rotate: -45deg;
+}
+
+.tax-group[open] > summary::before {
+  rotate: 45deg;
+}
+
+.tax-group > summary > :nth-child(1) {
+  flex: 1;
+  min-width: 0;
+}
+
+.tax-counted {
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.tax-group-body {
+  padding-block: var(--space-2) var(--space-3);
+}
+
+.tax-group-body > label.row {
+  margin-block: 0.4rem 1rem;
+}
+
+.tax-group-body > :last-child {
+  margin-bottom: 0;
+}
+
+.tax-slabs {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.tax-slabs > :is(h2, p) {
+  margin: 0;
+}
+
+.tax-slabs table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.tax-slabs :is(th, td) {
+  padding: 0.5rem 0.3rem;
+  border-bottom: 1px solid var(--line);
+  text-align: end;
+  vertical-align: baseline;
+  font-variant-numeric: tabular-nums;
+}
+
+.tax-slabs :is(th:first-child) {
+  padding-inline-start: 0;
+  text-align: start;
+  font-weight: 500;
+}
+
+.tax-slabs td {
+  white-space: nowrap;
+}
+
+.tax-rate {
+  display: inline-block;
+  color: var(--muted);
+}
+
+.tax-slabs [data-empty] {
+  color: var(--muted);
+}
+
+.tax-slabs [data-top] .tax-rate {
+  padding-inline: 0.4rem;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+
+.tax-slabs [data-strong] :is(th, td) {
+  font-weight: 700;
+}
+
+@media (max-width: 480px) {
+  .tax-slabs table {
+    font-size: 0.85rem;
+  }
+}

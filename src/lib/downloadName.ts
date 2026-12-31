@@ -1,5 +1,7 @@
 export type DownloadNameRequest = {
   suggested: string
+  /** The finished file, so the prompt can offer the share sheet too. */
+  blob?: Blob
   resolve: (value: string | null) => void
 }
 
@@ -44,13 +46,14 @@ export function bindDownloadNamePrompt(fn: (request: DownloadNameRequest | null)
  * Asks for a download name. Resolves to the cleaned name, or null if cancelled.
  * Without a mounted prompt, the suggested name is used so downloads still work.
  */
-export function askDownloadName(suggested: string): Promise<string | null> {
+export function askDownloadName(suggested: string, blob?: Blob): Promise<string | null> {
   if (!listener) return Promise.resolve(resolveDownloadName(suggested, suggested))
   current?.resolve(null)
   return new Promise((resolve) => {
     let settled = false
     const request: DownloadNameRequest = {
       suggested,
+      blob,
       resolve: (raw) => {
         if (settled) return
         settled = true

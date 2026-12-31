@@ -1,0 +1,56 @@
+.offline-tools {
+  width: min(44rem, 100%);
+}
+
+.offline-tools h3 {
+  margin: 0 0 0.35rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.offline-tools ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  gap: 0.15rem 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.offline-tools li > a {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  padding: 0.2rem 0.4rem;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.offline-tools li > a:hover {
+  background: var(--bg-mute);
+}
+
+/* The room beside the words in other buttons would leave none for the cross. */
+.status-chip.offline-chip .icon-btn {
+  padding: 0;
+}
+
+/* The message may be long, so its two buttons go under it together, and it stays beside its dot. */
+@media (max-width: 560px) {
+  .status-chip.offline-chip > .status-text {
+    flex-basis: calc(100% - 2rem);
+  }
+
+  .offline-chip > .icon-btn:last-of-type {
+    margin-left: auto;
+  }
+}
+
+@media (pointer: coarse) {
+  .offline-chip .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

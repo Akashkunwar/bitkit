@@ -1,264 +1,372 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { ArrowLeft, Pencil, Play, Plus, Share2, Trash2 } from 'lucide-react'
+import { DropZone } from '../../components/DropZone'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { ToolLayout } from '../../components/ToolLayout'
-import { CATEGORIES, tools } from '../../registry'
-import { useUndo } from '../../lib/undo'
+import { sameContent } from '../../lib/backupMerge'
+import { useI18n } from '../../lib/i18n'
+import type { Copy } from '../../lib/outsideConnections'
+import { isPipelineLink, PipelineFileError, readPipelineFile, readPipelineLink } from '../../lib/pipelineShare'
+import { fromStarter, STARTERS } from '../../lib/pipelineStarters'
 import {
+  changePipelines,
   deletePipeline,
-  endRun,
-  listPipelines,
   missingSteps,
   newPipeline,
-  pathForStep,
-  readRun,
+  runsByItself,
   savePipelines,
-  startRun,
   titleForStep,
   upsertPipeline,
+  watchPipelines,
   type Pipeline,
 } from '../../lib/pipelines'
+import { useUndo } from '../../lib/undo'
+import { hasUnsavedWork } from '../../lib/unsaved'
+import { PipelineEditor } from './PipelineEditor'
+import { PipelineRunner } from './PipelineRunner'
+import { SharePipeline } from './SharePipeline'
+import { StepList } from './StepList'
+import './pipelines.css'
+
+const NOT_SAVED: Copy = {
+  en: 'This browser would not save it. Free some space, or leave private browsing, and try again.',
+  hi: 'यह ब्राउज़र इसे सेव नहीं कर सका। कुछ जगह खाली करें या प्राइवेट मोड से निकलें, फिर कोशिश करें।',
+}
 
 export default function PipelinesTool() {
-  const [list, setList] = useState<Pipeline[]>([])
-  const [editing, setEditing] = useState<Pipeline | null>(null)
-  const [status, setStatus] = useState<{ text: string; tone: 'ok' | 'bad' } | null>(null)
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const navigate = useNavigate()
+  const { hash } = useLocation()
+  const [params] = useSearchParams()
   const undo = useUndo()
+  /** Null until the list has been read. */
+  const [list, setList] = useState<Pipeline[] | null>(null)
+  const [editing, setEditing] = useState<Pipeline | null>(null)
+  const [sharing, setSharing] = useState<Pipeline | null>(null)
+  const [incoming, setIncoming] = useState<Pipeline | null>(null)
+  const [status, setStatus] = useState<Copy | null>(null)
+  const [error, setError] = useState<Copy | null>(null)
+  const incomingHead = useRef<HTMLHeadingElement>(null)
+
+  useEffect(
+    () =>
+      watchPipelines(setList, () => {
+        setList([])
+        setError({
+          en: 'Your saved pipelines could not be read. This browser may be blocking storage for this site.',
+          hi: 'आपकी सेव की हुई पाइपलाइन पढ़ी नहीं जा सकीं। हो सकता है ब्राउज़र इस साइट को स्टोरेज न दे रहा हो।',
+        })
+      }),
+    [],
+  )
+
+  const say = (copy: Copy | null, wrong = false) => {
+    setStatus(wrong ? null : copy)
+    setError(wrong ? copy : null)
+  }
+
+  const offer = (read: () => Pipeline | Promise<Pipeline>) =>
+    Promise.resolve()
+      .then(read)
+      .then(
+        (found) => {
+          say(null)
+          setIncoming(found)
+        },
+        (err: unknown) => {
+          setIncoming(null)
+          say(
+            err instanceof PipelineFileError
+              ? err.copy
+              : { en: 'That file could not be read.', hi: 'यह फ़ाइल पढ़ी नहीं जा सकी।' },
+            true,
+          )
+        },
+      )
+  const offerLatest = useRef(offer)
+  offerLatest.current = offer
 
   useEffect(() => {
-    void listPipelines().then(setList)
-  }, [])
+    if (!isPipelineLink(hash)) return
+    void offerLatest.current(() => readPipelineLink(hash))
+    // Taken out once read, so that it does not stay in the history or come back with a reload.
+    void navigate({ search: window.location.search, hash: '' }, { replace: true })
+  }, [hash, navigate])
 
-  const running = readRun()
-  const runningPipeline = running ? list.find((p) => p.id === running.pipelineId) : null
+  useEffect(() => {
+    if (incoming) incomingHead.current?.focus()
+  }, [incoming])
 
-  const save = async (pipeline: Pipeline) => {
-    setList(await upsertPipeline(pipeline))
-    setEditing(null)
-    setStatus({ text: `Saved “${pipeline.name}”.`, tone: 'ok' })
+  const open = (id: string) => navigate(`/pipelines?run=${encodeURIComponent(id)}`)
+
+  const keep = async (pipeline: Pipeline) => {
+    // Pressing it twice should not leave two of the same.
+    const twin = list?.find((item) => item.name === pipeline.name && sameContent(item.steps, pipeline.steps))
+    try {
+      if (!twin) await upsertPipeline(pipeline)
+    } catch {
+      say(NOT_SAVED, true)
+      return
+    }
+    setIncoming(null)
+    say({
+      en: `“${pipeline.name}” is in your pipelines.`,
+      hi: `“${pipeline.name}” आपकी पाइपलाइनों में है।`,
+    })
+    open((twin ?? pipeline).id)
   }
 
   const remove = async (pipeline: Pipeline) => {
-    setList(await deletePipeline(pipeline.id))
+    const at = list?.indexOf(pipeline) ?? 0
+    try {
+      await deletePipeline(pipeline.id)
+    } catch {
+      say(NOT_SAVED, true)
+      return
+    }
+    say(null)
     undo.push({
-      label: `Deleted “${pipeline.name}”`,
+      label: L(`Deleted “${pipeline.name}”`, `“${pipeline.name}” हटाई गई`),
       undo: async () => {
-        setList(await upsertPipeline(pipeline))
+        await upsertPipeline(pipeline, at)
       },
     })
   }
 
-  const run = async (pipeline: Pipeline) => {
-    const missing = missingSteps(pipeline)
-    if (missing.length) {
-      setStatus({ text: `This pipeline refers to tools that no longer exist: ${missing.join(', ')}.`, tone: 'bad' })
+  const removeAll = async () => {
+    const old = list ?? []
+    try {
+      await savePipelines([])
+    } catch {
+      say(NOT_SAVED, true)
       return
     }
-    if (!pipeline.steps.length) return
-    startRun(pipeline.id)
-    setList(await upsertPipeline({ ...pipeline, runs: pipeline.runs + 1 }))
-    const first = pathForStep(pipeline.steps[0])
-    if (first) navigate(first)
+    say(null)
+    undo.push({
+      label: L(`Deleted all ${old.length} pipelines`, `सभी ${old.length} पाइपलाइन हटाई गईं`),
+      // Anything added since stays.
+      undo: async () => {
+        await changePipelines((now) => [...old, ...now.filter((item) => !old.some(({ id }) => id === item.id))])
+      },
+    })
   }
+
+  /** The page stays the same, so the question asked on leaving a page does not come up here. */
+  const mayDropResult = () =>
+    !hasUnsavedWork() ||
+    window.confirm(
+      L('You have not saved the result of this run. Leave it?', 'आपने इस बार का नतीजा सेव नहीं किया है। इसे छोड़ दें?'),
+    )
+
+  const wanted = params.get('run')
+  const running = wanted ? list?.find((item) => item.id === wanted) : undefined
+  const goBack = () => {
+    if (!mayDropResult()) return
+    say(null)
+    void navigate('/pipelines')
+  }
+  const back = (
+    <button type="button" className="btn btn-sm pl-back" onClick={goBack}>
+      <ArrowLeft size={16} aria-hidden="true" />
+      {L('All pipelines', 'सभी पाइपलाइन')}
+    </button>
+  )
 
   return (
     <ToolLayout
       title="Pipelines"
-      lede="Save a sequence of tools you keep repeating, then walk a file through it one step at a time."
+      lede="Put the steps you repeat in a row, with their settings, and run them on your files in one go."
     >
-      {runningPipeline ? (
-        <div className="panel" style={{ borderColor: 'var(--accent)' }}>
-          <p className="field-label">Running “{runningPipeline.name}”</p>
-          <ol className="run-steps">
-            {runningPipeline.steps.map((step, i) => (
-              <li key={i} data-state={i < (running?.index ?? 0) ? 'done' : i === running?.index ? 'now' : 'next'}>
-                {titleForStep(step)}
-              </li>
-            ))}
-          </ol>
+      <StatusText>{status?.[language]}</StatusText>
+      <ErrorText>{error?.[language]}</ErrorText>
+
+      {incoming ? (
+        <section className="panel pl-panel pl-incoming">
+          <h2 ref={incomingHead} tabIndex={-1}>
+            {L(`Add “${incoming.name}”?`, `“${incoming.name}” जोड़ें?`)}
+          </h2>
+          <p>
+            {L(
+              'Someone made this pipeline. Look through its steps before you add it.',
+              'यह पाइपलाइन किसी और ने बनाई है। जोड़ने से पहले इसके चरण देख लें।',
+            )}
+          </p>
+          <StepList steps={incoming.steps} />
           <div className="row">
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                endRun()
-                setStatus({ text: 'Pipeline stopped.', tone: 'bad' })
-              }}
-            >
-              Stop
+            <button type="button" className="btn btn-primary" onClick={() => void keep(incoming)}>
+              {L('Add to my pipelines', 'मेरी पाइपलाइनों में जोड़ें')}
+            </button>
+            <button type="button" className="btn" onClick={() => setIncoming(null)}>
+              {L('No, thanks', 'नहीं')}
             </button>
           </div>
-        </div>
+        </section>
       ) : null}
 
-      <div className="row" style={{ marginTop: '1rem' }}>
-        <button type="button" className="btn btn-primary" onClick={() => setEditing(newPipeline())}>
-          New pipeline
-        </button>
-      </div>
-
       {editing ? (
-        <div className="panel" style={{ marginTop: '1rem' }}>
-          <label className="field">
-            <span>Name</span>
-            <input
-              className="text-input"
-              value={editing.name}
-              onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-            />
-          </label>
-
-          <p className="field-label">Steps</p>
-          {editing.steps.length ? (
-            <div className="result-list">
-              {editing.steps.map((step, i) => (
-                <div key={i} className="result-row">
-                  <span className="pill">{i + 1}</span>
-                  <span style={{ flex: 1 }}>{titleForStep(step)}</span>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    aria-label="Move up"
-                    disabled={i === 0}
-                    onClick={() => {
-                      const steps = [...editing.steps]
-                      ;[steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]
-                      setEditing({ ...editing, steps })
-                    }}
-                  >
-                    ↑
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-ghost"
-                    aria-label="Remove step"
-                    onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, j) => j !== i) })}
-                  >
-                    ✕
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">Add tools below, in the order you want to visit them.</p>
-          )}
-
-          <label className="field">
-            <span>Add a step</span>
-            <select
-              className="text-input"
-              value=""
-              onChange={(e) => {
-                if (!e.target.value) return
-                setEditing({ ...editing, steps: [...editing.steps, { toolId: e.target.value }] })
-                e.target.value = ''
-              }}
-            >
-              <option value="">Choose a tool…</option>
-              {CATEGORIES.map((category) => (
-                <optgroup key={category} label={category}>
-                  {tools
-                    .filter((t) => t.category === category)
-                    .map((tool) => (
-                      <option key={tool.id} value={tool.id}>
-                        {tool.title}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
-            </select>
-          </label>
-
-          <div className="row">
+        <PipelineEditor
+          key={editing.id}
+          pipeline={editing}
+          onCancel={() => setEditing(null)}
+          onSave={async (next) => {
+            await upsertPipeline(next)
+            setEditing(null)
+            say({ en: `Saved “${next.name}”.`, hi: `“${next.name}” सेव हुई।` })
+          }}
+        />
+      ) : running ? (
+        <>
+          {back}
+          <PipelineRunner key={running.id} pipeline={running} onEdit={() => mayDropResult() && setEditing(running)} />
+        </>
+      ) : wanted && list ? (
+        <section className="panel pl-panel">
+          <p>
+            {L(
+              'This pipeline is not in this browser. It may have been deleted, or made on another device.',
+              'यह पाइपलाइन इस ब्राउज़र में नहीं है। हो सकता है इसे हटा दिया गया हो, या यह किसी और डिवाइस पर बनी हो।',
+            )}
+          </p>
+          {back}
+        </section>
+      ) : list ? (
+        <>
+          <div className="pl-top">
+            <h2>{L('Your pipelines', 'आपकी पाइपलाइन')}</h2>
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!editing.steps.length || !editing.name.trim()}
-              onClick={() => void save(editing)}
+              onClick={() => {
+                say(null)
+                setEditing(newPipeline(''))
+              }}
             >
-              Save pipeline
-            </button>
-            <button type="button" className="btn" onClick={() => setEditing(null)}>
-              Cancel
+              <Plus size={17} aria-hidden="true" />
+              {L('New pipeline', 'नई पाइपलाइन')}
             </button>
           </div>
-        </div>
-      ) : null}
+          {list.length ? (
+            <ul className="pl-cards">
+              {list.map((pipeline) => {
+                const missing = missingSteps(pipeline).length > 0
+                return (
+                  <li key={pipeline.id} className="panel pl-card">
+                    <h3>{pipeline.name}</h3>
+                    <StepList steps={pipeline.steps} />
+                    <p className="hint">
+                      {runsByItself(pipeline)
+                        ? L('Runs by itself', 'अपने आप चलती है')
+                        : L('Done step by step', 'एक-एक चरण करके होती है')}
+                      {pipeline.runs
+                        ? ` · ${L(`used ${pipeline.runs} ${pipeline.runs === 1 ? 'time' : 'times'}`, `${pipeline.runs} बार चली`)}`
+                        : ''}
+                    </p>
+                    <div className="row">
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={missing || !pipeline.steps.length}
+                        aria-label={L(`Run ${pipeline.name}`, `${pipeline.name} चलाएँ`)}
+                        onClick={() => {
+                          say(null)
+                          open(pipeline.id)
+                        }}
+                      >
+                        <Play size={16} aria-hidden="true" />
+                        {L('Run', 'चलाएँ')}
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={L(`Edit ${pipeline.name}`, `${pipeline.name} बदलें`)}
+                        title={L('Edit', 'बदलें')}
+                        onClick={() => {
+                          say(null)
+                          setEditing(pipeline)
+                        }}
+                      >
+                        <Pencil size={17} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={L(`Share ${pipeline.name}`, `${pipeline.name} शेयर करें`)}
+                        title={L('Share', 'शेयर करें')}
+                        onClick={() => setSharing(pipeline)}
+                      >
+                        <Share2 size={17} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-btn"
+                        aria-label={L(`Delete ${pipeline.name}`, `${pipeline.name} हटाएँ`)}
+                        title={L('Delete', 'हटाएँ')}
+                        onClick={() => void remove(pipeline)}
+                      >
+                        <Trash2 size={17} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : (
+            <p className="muted">
+              {L(
+                'None yet. Take a ready-made one below, or make your own.',
+                'अभी कोई नहीं। नीचे से कोई तैयार पाइपलाइन लें, या अपनी बनाएँ।',
+              )}
+            </p>
+          )}
 
-      {list.length ? (
-        <div className="grid-tools" style={{ marginTop: '1.2rem' }}>
-          {list.map((pipeline) => {
-            const missing = missingSteps(pipeline)
-            return (
-              <div key={pipeline.id} className="panel">
-                <p className="field-label">{pipeline.name}</p>
-                <ol className="run-steps">
-                  {pipeline.steps.map((step, i) => (
-                    <li key={i}>{titleForStep(step)}</li>
-                  ))}
-                </ol>
-                {missing.length ? <p className="status-bad">Missing tools: {missing.join(', ')}</p> : null}
-                <div className="pill-row">
-                  <span className="pill">{pipeline.steps.length} steps</span>
-                  <span className="pill">{pipeline.runs} runs</span>
-                </div>
+          <h2 className="pl-section">{L('Ready-made', 'तैयार पाइपलाइन')}</h2>
+          <ul className="pl-cards">
+            {STARTERS.map((starter) => (
+              <li key={starter.id} className="panel pl-card">
+                <h3>{starter.name[language]}</h3>
+                <p>{starter.about[language]}</p>
+                <p className="hint">{starter.steps.map((step) => titleForStep(step, language)).join(' → ')}</p>
                 <div className="row">
                   <button
                     type="button"
-                    className="btn btn-primary"
-                    disabled={!pipeline.steps.length || missing.length > 0}
-                    onClick={() => void run(pipeline)}
+                    className="btn"
+                    aria-label={L(`Add ${starter.name.en}`, `${starter.name.hi} जोड़ें`)}
+                    onClick={() => void keep(fromStarter(starter, language))}
                   >
-                    Run
-                  </button>
-                  <button type="button" className="btn" onClick={() => setEditing(pipeline)}>
-                    Edit
-                  </button>
-                  <button type="button" className="btn-ghost" onClick={() => void remove(pipeline)}>
-                    Delete
+                    <Plus size={16} aria-hidden="true" />
+                    {L('Add', 'जोड़ें')}
                   </button>
                 </div>
-              </div>
-            )
-          })}
-        </div>
-      ) : (
-        <p className="muted" style={{ marginTop: '1rem' }}>
-          No pipelines yet. A common one: <strong>Image metadata → Resize &amp; compress → Clipboard download</strong>{' '}
-          for cleaning a photo before uploading it somewhere.
-        </p>
-      )}
+              </li>
+            ))}
+          </ul>
 
-      {status ? <p className={status.tone === 'bad' ? 'status-bad' : 'status-ok'}>{status.text}</p> : null}
-
-      <p className="hint" style={{ marginTop: '1.2rem' }}>
-        A pipeline stores the route, not your files. Running one takes you through each tool in turn with the previous
-        result handed forward, so nothing is processed out of sight.
-      </p>
-
-      {list.length ? (
-        <div className="row" style={{ marginTop: '0.8rem' }}>
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => {
-              void savePipelines([]).then(() => {
-                const old = list
-                setList([])
-                undo.push({
-                  label: `Deleted all ${old.length} pipelines`,
-                  undo: async () => {
-                    await savePipelines(old)
-                    setList(old)
-                  },
-                })
-              })
-            }}
-          >
-            Delete all
-          </button>
-        </div>
+          <h2 className="pl-section">{L('From someone else', 'किसी और से मिली')}</h2>
+          <DropZone
+            accept="application/json,.json"
+            sample={false}
+            compact
+            label={L('Open a pipeline file someone sent you.', 'किसी की भेजी पाइपलाइन फ़ाइल खोलें।')}
+            onFiles={([file]) => void offer(async () => readPipelineFile(await file.text()))}
+          />
+          <p className="hint">
+            {L(
+              'A pipeline keeps the steps and settings, not your files. Pipelines are saved in this browser and are part of a backup.',
+              'पाइपलाइन में चरण और सेटिंग रहती हैं, आपकी फ़ाइलें नहीं। ये इसी ब्राउज़र में सेव होती हैं और बैकअप में भी रहती हैं।',
+            )}
+          </p>
+          {list.length > 1 ? (
+            <button type="button" className="btn btn-ghost" onClick={() => void removeAll()}>
+              {L('Delete all my pipelines', 'मेरी सभी पाइपलाइन हटाएँ')}
+            </button>
+          ) : null}
+        </>
       ) : null}
+
+      {sharing ? <SharePipeline pipeline={sharing} onClose={() => setSharing(null)} /> : null}
     </ToolLayout>
   )
 }

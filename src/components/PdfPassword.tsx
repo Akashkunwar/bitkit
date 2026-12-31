@@ -1,3 +1,6 @@
+import { useI18n } from '../lib/i18n'
+import { ErrorText } from './ErrorText'
+
 type Props = {
   value: string
   onChange: (value: string) => void
@@ -7,10 +10,12 @@ type Props = {
 }
 
 export function PdfPassword({ value, onChange, onUnlock, busy, error }: Props) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   return (
     <div style={{ marginTop: '0.8rem' }}>
       <label className="field">
-        <span>Password</span>
+        <span>{L('Password', 'पासवर्ड')}</span>
         <input
           type="password"
           className="text-input"
@@ -23,10 +28,12 @@ export function PdfPassword({ value, onChange, onUnlock, busy, error }: Props) {
         />
       </label>
       <button type="button" className="btn btn-primary" disabled={!value || busy} onClick={onUnlock}>
-        {busy ? 'Opening…' : 'Unlock'}
+        {busy ? L('Opening…', 'खुल रही है…') : L('Unlock', 'खोलें')}
       </button>
-      {error ? <p className="status-bad">{error}</p> : null}
-      <p className="hint">Used only in this tab to open the file. It is not stored or sent anywhere.</p>
+      <ErrorText>{error}</ErrorText>
+      <p className="hint">
+        {L('Only opens the file here. It is not saved.', 'यह सिर्फ़ यहाँ फ़ाइल खोलने के लिए है। इसे सहेजा नहीं जाता।')}
+      </p>
     </div>
   )
 }

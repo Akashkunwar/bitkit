@@ -4,6 +4,8 @@ export type WorkerRequest = {
   id: number
   file: Blob
   options: CompressOptions
+  /** The picture itself, when only the page was able to open it. */
+  bitmap?: ImageBitmap
 }
 
 export type WorkerResponse = {
@@ -13,18 +15,13 @@ export type WorkerResponse = {
   error?: string
 }
 
+const answer = (response: WorkerResponse) => (self as unknown as Worker).postMessage(response)
+
 self.onmessage = async (event: MessageEvent<WorkerRequest>) => {
-  const { id, file, options } = event.data
+  const { id, file, options, bitmap } = event.data
   try {
-    const result = await compressImage(file, options)
-    const response: WorkerResponse = { id, ok: true, result }
-    ;(self as unknown as Worker).postMessage(response)
+    answer({ id, ok: true, result: await compressImage(file, options, bitmap) })
   } catch (err) {
-    const response: WorkerResponse = {
-      id,
-      ok: false,
-      error: err instanceof Error ? err.message : 'Image worker failed.',
-    }
-    ;(self as unknown as Worker).postMessage(response)
+    answer({ id, ok: false, error: err instanceof Error ? err.message : 'Image worker failed.' })
   }
 }

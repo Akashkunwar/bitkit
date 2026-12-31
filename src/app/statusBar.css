@@ -1,0 +1,56 @@
+/* Nothing to say, so no gap above the page either. */
+.status-stack:empty {
+  display: none;
+}
+
+/* A failure can follow a press far down the page, so its message comes into view there. */
+.status-stack:has(.is-failure) {
+  position: sticky;
+  top: calc(var(--header-h) + 0.5rem);
+  z-index: 18;
+}
+
+.is-failure {
+  box-shadow: var(--shadow-pop);
+}
+
+/* The top bar scrolls away here. */
+@media (orientation: landscape) and (max-height: 560px) and (pointer: coarse) {
+  .status-stack:has(.is-failure) {
+    top: 0.5rem;
+  }
+}
+
+/* Long messages wrap beside their dot. */
+.status-chip > .status-text {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* On a phone the message takes its own line, so its two buttons stay together. */
+@media (max-width: 560px) {
+  .status-chip:has(button) > .status-text {
+    flex-basis: 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .status-stack .status-chip .btn,
+  .status-stack .status-chip .btn-ghost {
+    min-height: 44px;
+  }
+}
+
+.ios-steps {
+  margin: 0.3rem 0;
+  padding-left: 1.2rem;
+}
+
+.ios-steps svg {
+  vertical-align: -0.2em;
+}
+
+/* The last word and its picture, which would look lost on a line of its own. */
+.ios-steps-end {
+  white-space: nowrap;
+}

@@ -1,15 +1,8 @@
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) | 0
-    let t = Math.imul(a ^ (a >>> 15), 1 | a)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
+import { parseHex, relativeLuminance } from './contrast'
+import { mulberry32 } from './paletteExtract'
 
 function hexColor(input: string): string {
-  if (!/^#[0-9a-f]{6}$/i.test(input)) throw new Error('Use a hex color like #c45b2d.')
+  if (!/^#[0-9a-f]{6}$/i.test(input)) throw new Error('Use a hex colour like #c45b2d.')
   return input
 }
 
@@ -34,23 +27,48 @@ export function blobSvg(seed: number, fill = '#c45b2d'): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><path d="${d} Z" fill="${color}"/></svg>`
 }
 
-export function patternSvg(kind: 'dots' | 'grid' | 'stripes', fill = '#c45b2d'): string {
+export type PatternKind = 'dots' | 'grid' | 'stripes'
+
+type PatternLook = {
+  /** Side of the square that repeats. */
+  step?: number
+  weight?: number
+  background?: string | null
+  width?: number
+  height?: number
+}
+
+/** A repeating pattern. As a CSS background, make it one `step` wide and high and it joins up with itself. */
+export function patternSvg(kind: PatternKind, fill = '#c45b2d', look: PatternLook = {}): string {
   const color = hexColor(fill)
+  const { step = 16, weight = kind === 'grid' ? 1 : 2, background, width = 160, height = 160 } = look
+  const half = step / 2
   const tile =
     kind === 'grid'
-      ? `<path d="M16 0 V16 M0 16 H16" fill="none" stroke="${color}" stroke-width="1"/>`
+      ? `<path d="M${half} 0V${step}M0 ${half}H${step}" fill="none" stroke="${color}" stroke-width="${weight}"/>`
       : kind === 'stripes'
-        ? `<path d="M0 16 L16 0" fill="none" stroke="${color}" stroke-width="2"/>`
-        : `<circle cx="4" cy="4" r="2" fill="${color}"/>`
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160"><defs><pattern id="p" width="16" height="16" patternUnits="userSpaceOnUse">${tile}</pattern></defs><rect width="160" height="160" fill="url(#p)"/></svg>`
+        ? // The corners need the ends of the next stripes, or the line looks notched where tiles meet.
+          `<path d="M${-half} ${half}L${half} ${-half}M0 ${step}L${step} 0M${half} ${step + half}L${step + half} ${half}" fill="none" stroke="${color}" stroke-width="${weight}"/>`
+        : `<circle cx="${half}" cy="${half}" r="${weight}" fill="${color}"/>`
+  const back = background ? `<rect width="${width}" height="${height}" fill="${hexColor(background)}"/>` : ''
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><pattern id="p" width="${step}" height="${step}" patternUnits="userSpaceOnUse">${tile}</pattern></defs>${back}<rect width="${width}" height="${height}" fill="url(#p)"/></svg>`
 }
+
+const escapeXml = (text: string) =>
+  // Control characters are not allowed in an SVG at all.
+  // eslint-disable-next-line no-control-regex
+  text.replace(/[\0-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[<>&"]/g, (sign) => `&#${sign.charCodeAt(0)};`)
+
+const dark = (hex: string) => relativeLuminance(parseHex(hex)!) < 0.25
 
 /** A sized box with a label, for layout placeholders. */
 export function placeholderSvg(width: number, height: number, label = '', fill = '#e7e5e4'): string {
   const color = hexColor(fill)
-  const w = Math.min(4000, Math.max(1, Math.round(width)))
-  const h = Math.min(4000, Math.max(1, Math.round(height)))
-  const text = (label || `${w}×${h}`).replace(/[<>&"]/g, '')
-  const size = Math.max(12, Math.round(Math.min(w, h) / 10))
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${color}"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#292524" font-family="sans-serif" font-size="${size}">${text}</text></svg>`
+  const w = Math.min(8000, Math.max(1, Math.round(width)))
+  const h = Math.min(8000, Math.max(1, Math.round(height)))
+  const words = label.trim() || `${w}×${h}`
+  const text = escapeXml(words)
+  // A long label gets smaller letters, so that it stays inside.
+  const size = Math.max(4, Math.min(Math.round(Math.min(w, h) / 6), Math.floor((w * 0.9) / ([...words].length * 0.62))))
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="100%" height="100%" fill="${color}"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="${dark(color) ? '#ffffff' : '#292524'}" font-family="sans-serif" font-size="${size}">${text}</text></svg>`
 }

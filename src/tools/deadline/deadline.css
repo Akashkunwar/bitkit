@@ -1,0 +1,116 @@
+/* The answer comes straight after the dates, and on a phone the calendar, which is set once, below it. */
+@media (min-width: 961px) {
+  .deadline-split {
+    grid-template-rows: auto 1fr;
+  }
+
+  .deadline-result {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: start;
+  }
+
+  .deadline-calendar {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+
+.deadline-block {
+  margin-bottom: var(--space-4);
+}
+
+.deadline-block > .field {
+  margin-bottom: var(--space-2);
+}
+
+.deadline-block > [role='alert'] {
+  margin-bottom: var(--space-3);
+}
+
+.deadline-saturdays {
+  margin-top: var(--space-3);
+}
+
+.deadline-saturdays .deadline-week {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-top: var(--space-2);
+}
+
+.deadline-warning {
+  margin: var(--space-2) 0;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--warn, var(--accent));
+  background: var(--bg-mute);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+
+.deadline-days > summary {
+  padding-block: 0.6rem;
+  color: var(--accent-strong);
+  cursor: pointer;
+}
+
+.deadline-days ul,
+.deadline-hits,
+.deadline-unread {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.deadline-days ul {
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.deadline-days label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding-block: 0.3rem;
+  cursor: pointer;
+}
+
+.deadline-days input[type='checkbox'] {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.deadline-days small {
+  display: block;
+  color: var(--muted);
+}
+
+.deadline-read li,
+.deadline-hits li {
+  padding-block: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.deadline-unread {
+  margin-block: var(--space-1);
+  overflow-wrap: anywhere;
+}
+
+.deadline-skipped {
+  margin: var(--space-3) 0 var(--space-1);
+}
+
+.deadline-copy {
+  margin-top: var(--space-4);
+}
+
+@media (pointer: coarse) {
+  .deadline-days label,
+  .deadline-days > summary {
+    min-height: 44px;
+  }
+
+  .deadline-days > summary {
+    display: list-item;
+    padding-block: 0.75rem;
+  }
+}

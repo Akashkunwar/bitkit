@@ -1,0 +1,132 @@
+.arc-title {
+  margin: 0;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.arc-list {
+  display: grid;
+  gap: 0.4rem;
+  margin-block: 0.6rem;
+}
+
+.arc-list code {
+  min-width: 0;
+}
+
+.arc-icon {
+  flex: none;
+  color: var(--muted);
+}
+
+.arc-list .arc-folder {
+  margin: 0.7rem 0 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.arc-list .arc-entry:first-child .arc-folder {
+  margin-top: 0;
+}
+
+.arc-list .result-row .hint {
+  flex: none;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.arc-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.arc-buttons {
+  display: flex;
+  flex: none;
+  gap: 0.35rem;
+}
+
+.arc-all {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.arc-password {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.arc-password .text-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.arc-skipped {
+  margin: 0.3rem 0;
+  padding-left: 1.1rem;
+  overflow-wrap: anywhere;
+}
+
+.arc-preview {
+  width: min(56rem, 100%);
+}
+
+.arc-preview h2 {
+  overflow-wrap: anywhere;
+}
+
+.arc-preview img,
+.arc-preview video {
+  display: block;
+  max-width: 100%;
+  max-height: 60dvh;
+  margin-inline: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  /* A see-through picture stays visible in the dark theme. */
+  background: #fff;
+}
+
+.arc-preview audio {
+  width: 100%;
+}
+
+.arc-text {
+  max-height: 55dvh;
+  margin: 0;
+  padding: 0.75rem;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 480px) {
+  .arc-name {
+    flex-direction: column;
+    align-items: start;
+    gap: 0.1rem;
+  }
+
+  .arc-list .result-row {
+    gap: 0.45rem;
+    padding-inline: 0.6rem 0.4rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .arc-buttons .icon-btn,
+  .arc-password .icon-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}

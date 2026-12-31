@@ -1,45 +1,67 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDown, ArrowUp, CornerDownLeft, Search, Zap } from 'lucide-react'
-import { searchTools, tools, type ToolMeta } from '../registry'
-import { searchActions, type Action, type ActionContext } from '../lib/actions'
+import { ArrowDown, ArrowRight, ArrowUp, Copy, CornerDownLeft, Equal, Search, X, Zap } from 'lucide-react'
+import { getTool, popularTools, type ToolMeta } from '../registry'
+import { actionText, setPreset } from '../lib/actions'
+import { askedPreset } from '../lib/askedSize'
 import { getPref } from '../lib/db'
+import { OfflineMark } from '../components/OfflineMark'
 import { ToolIcon } from '../components/ToolIcon'
-import { useTheme } from './useTheme'
+import { useViewportFit } from '../components/useViewportFit'
+import { answerForm, answerLine } from './answerText'
+import { asTyped, countRows, searchEverything, searchNote, type Everything, type Row } from './searchEverything'
+import { useRunAction } from './useRunAction'
+import { useSearchHelp } from './useSearchHelp'
+import './palette.css'
 import { useI18n } from '../lib/i18n'
+import { useHiddenCategories } from '../lib/hiddenCategories'
 import { toolText } from '../lib/hiTools'
+import { arrange, useFolders, useNicknames } from '../lib/myTools'
+import { usePins } from '../lib/usePins'
 
 type Props = {
   open: boolean
   onClose: () => void
-  onOpenCheatsheet: () => void
 }
 
-type Row = { kind: 'tool'; tool: ToolMeta } | { kind: 'action'; action: Action }
+/** More than this is quicker to look through on Home, where the last row leads. */
+const MOST = 10
+/** Of the pinned tools, before anything is typed. */
+const MOST_PINS = 9
+/** Of the recent and popular tools under them. */
+const MOST_OTHERS = 6
+/** Long enough that a screen reader is not interrupted on every letter. */
+const SETTLED_MS = 700
 
-const rowId = (row: Row) => (row.kind === 'tool' ? `t-${row.tool.id}` : `a-${row.action.id}`)
+const rowId = (row: Row) =>
+  row.kind === 'tool' ? `t-${row.tool.id}` : row.kind === 'action' ? `a-${row.action.id}` : 'answer'
+
+const known = (ids: string[]) => ids.map(getTool).filter((tool): tool is ToolMeta => !!tool)
 
 /**
  * ⌘K / Ctrl K palette: find a tool, or run an action ("compress an image to
  * 300 KB"). A modal dialog with a combobox inside, so screen readers announce
  * the active option while focus stays in the input.
  */
-export function CommandPalette({ open, onClose, onOpenCheatsheet }: Props) {
+export function CommandPalette({ open, onClose }: Props) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const [message, setMessage] = useState<string | null>(null)
+  const { run: runAction, copyAnswer, message, hush } = useRunAction()
   const [recents, setRecents] = useState<string[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const restoreRef = useRef<Element | null>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
+  useViewportFit(backdropRef, open)
   const navigate = useNavigate()
-  const { theme, setMode } = useTheme()
   const { t, language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
 
   useEffect(() => {
     if (!open) return
     restoreRef.current = document.activeElement
     setQuery('')
+    hush()
     setActive(0)
     void getPref<string[]>('recents', []).then(setRecents)
     // Focus after paint so the dialog exists.
@@ -49,29 +71,49 @@ export function CommandPalette({ open, onClose, onOpenCheatsheet }: Props) {
       const previous = restoreRef.current
       if (previous instanceof HTMLElement) previous.focus()
     }
-  }, [open])
+  }, [open, hush])
 
-  const rows = useMemo<Row[]>(() => {
+  const { pins } = usePins()
+  const folders = useFolders()
+  const nicknames = useNicknames()
+  const hidden = useHiddenCategories()
+  const help = useSearchHelp(open && !!query.trim())
+
+  /** `heads` names the group that begins at a row. */
+  const { rows, found, heads } = useMemo<{ rows: Row[]; found?: Everything; heads: Map<number, string> }>(() => {
+    const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+    const heads = new Map<number, string>()
     if (!query.trim()) {
-      const recent = recents
-        .map((id) => tools.find((tool) => tool.id === id))
-        .filter((tool): tool is ToolMeta => !!tool)
-        .slice(0, 5)
-      const base = recent.length ? recent : tools.slice(0, 6)
-      return base.map((tool) => ({ kind: 'tool', tool }))
+      const pinned = known(arrange(pins, folders).order).slice(0, MOST_PINS)
+      const recent = known(recents)
+        .filter((tool) => !pinned.includes(tool) && !hidden.has(tool.category))
+        .slice(0, MOST_OTHERS)
+      const seen = [...pinned, ...recent]
+      // Fills the list up for somebody who has only opened a tool or two.
+      const popular = popularTools()
+        .filter((tool) => !seen.includes(tool) && !hidden.has(tool.category))
+        .slice(0, MOST_OTHERS - recent.length)
+      const list = [...seen, ...popular]
+      if (pinned.length) heads.set(0, t('nav.pinned'))
+      if (recent.length) heads.set(pinned.length, t('palette.recent'))
+      if (popular.length) heads.set(seen.length, L('Popular', 'लोकप्रिय'))
+      return { rows: list.map((tool): Row => ({ kind: 'tool', tool })), heads }
     }
-    // Actions first: a typed verb means you meant to do something, not browse.
-    const actions = searchActions(query)
-      .slice(0, 4)
-      .map((action) => ({ kind: 'action' as const, action }))
-    const found = searchTools(query)
-      .slice(0, actions.length ? 7 : 10)
-      .map((tool) => ({ kind: 'tool' as const, tool }))
-    return [...actions, ...found]
-  }, [query, recents])
+    const everything = searchEverything(query, { help, nicknames, hidden })
+    const rows = everything.rows.slice(0, MOST)
+    const title = {
+      answer: L('Answer', 'जवाब'),
+      action: t('palette.actions'),
+      tool: everything.close || everything.cannot ? L('Closest tools', 'मिलते-जुलते उपकरण') : t('palette.tools'),
+    }
+    rows.forEach((row, index) => {
+      if (row.kind !== rows[index - 1]?.kind) heads.set(index, title[row.kind])
+    })
+    return { rows, found: everything, heads }
+  }, [query, recents, pins, folders, nicknames, hidden, help, language, t])
 
   useEffect(() => {
-    setActive((n) => Math.min(n, Math.max(0, rows.length - 1)))
+    setActive((n) => Math.min(n, Math.max(0, rows.length)))
   }, [rows.length])
 
   useEffect(() => {
@@ -79,53 +121,94 @@ export function CommandPalette({ open, onClose, onOpenCheatsheet }: Props) {
     el?.scrollIntoView({ block: 'nearest' })
   }, [active])
 
+  const asked = query.trim()
+  const total = found?.rows.length ?? 0
+  const note = found ? searchNote(found, asked, language) : null
+  const heard =
+    !open || !found
+      ? ''
+      : found.answer
+        ? `${answerLine(found.answer)}. ${L('Press Enter to copy it.', 'कॉपी करने के लिए Enter दबाएँ।')}`
+        : found.cannot
+          ? `${found.cannot.title[language]}. ${found.cannot.why[language]}`
+          : total
+            ? [
+                L(
+                  `${countRows(found.tools.length, found.actions.length, language)} found.`,
+                  `${countRows(found.tools.length, found.actions.length, language)} मिले।`,
+                ),
+                note,
+              ]
+                .filter(Boolean)
+                .join(' ')
+            : t('palette.empty', { query: asTyped(asked) })
+  // Kept inside the dialog: a screen reader may ignore everything outside an open one.
+  const [said, setSaid] = useState('')
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSaid(heard), SETTLED_MS)
+    return () => window.clearTimeout(timer)
+  }, [heard])
+
   if (!open) return null
 
-  const ctx: ActionContext = {
-    navigate: (path) => navigate(path, { state: { handoff: Date.now() } }),
-    setTheme: setMode,
-    currentTheme: theme,
-    openCheatsheet: () => {
-      onClose()
-      onOpenCheatsheet()
-    },
-    notify: (text) => {
-      setMessage(text)
-      window.setTimeout(() => setMessage(null), 4000)
-    },
-  }
-
   const run = (row: Row) => {
+    if (row.kind === 'answer') {
+      // Stays open, so "Copied" can be read and the next sum typed.
+      void copyAnswer(row.answer)
+      return
+    }
     if (row.kind === 'tool') {
+      const preset = askedPreset(row.tool.id, query)
+      if (preset) setPreset(row.tool.id, preset)
       onClose()
       navigate(row.tool.path)
       return
     }
-    // Actions that navigate close the palette; ones that only report back keep
-    // it open long enough for the message to be read.
-    let notified = false
-    const local: ActionContext = {
-      ...ctx,
-      notify: (text) => {
-        notified = true
-        ctx.notify(text)
-      },
-    }
-    void Promise.resolve(row.action.run(local)).then(() => {
-      if (!notified) onClose()
+    // An action that only has something to say keeps the box open, so it can be read.
+    void runAction(row.action).then((stay) => {
+      if (!stay) onClose()
     })
   }
+
+  /**
+   * The row after the last one leads to the full list on Home. When nothing was
+   * found it leads to the games, which people look for under names they do not have here.
+   */
+  const lead =
+    total > rows.length
+      ? { to: `/?q=${encodeURIComponent(asked)}`, label: L(`See all ${total} results`, `सभी ${total} नतीजे देखें`) }
+      : found?.outOfSight && !total
+        ? {
+            to: '/settings#categories',
+            label: L(
+              `${found.outOfSight} in categories you have hidden. Choose what to show`,
+              `${found.outOfSight} उन श्रेणियों में हैं जो आपने छिपाई हैं। चुनें कि क्या दिखे`,
+            ),
+          }
+        : found && !total && !hidden.has('Games')
+          ? { to: '/games', label: L('Looking for a game? See all games', 'कोई गेम खोज रहे हैं? सभी गेम देखें') }
+          : null
+  const more = !!lead
+  const follow = () => {
+    if (!lead) return
+    onClose()
+    navigate(lead.to)
+  }
+  const stops = rows.length + (more ? 1 : 0)
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'ArrowDown') {
       event.preventDefault()
-      setActive((n) => (rows.length ? (n + 1) % rows.length : 0))
+      setActive((n) => (stops ? (n + 1) % stops : 0))
     } else if (event.key === 'ArrowUp') {
       event.preventDefault()
-      setActive((n) => (rows.length ? (n - 1 + rows.length) % rows.length : 0))
-    } else if (event.key === 'Enter' && rows[active]) {
+      setActive((n) => (stops ? (n - 1 + stops) % stops : 0))
+    } else if (event.key === 'Enter' && active < stops) {
+      // Enter also accepts a word in a Hindi or Japanese keyboard's own list.
+      if (event.nativeEvent.isComposing) return
       event.preventDefault()
-      run(rows[active])
+      if (rows[active]) run(rows[active])
+      else follow()
     } else if (event.key === 'Escape') {
       event.preventDefault()
       onClose()
@@ -135,17 +218,21 @@ export function CommandPalette({ open, onClose, onOpenCheatsheet }: Props) {
     }
   }
 
-  const firstTool = rows.findIndex((row) => row.kind === 'tool')
-  const hasActions = rows.some((row) => row.kind === 'action')
-
   return (
     <div
+      ref={backdropRef}
       className="palette-backdrop no-print"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Command palette" onKeyDown={onKeyDown}>
+      <div
+        className="palette"
+        role="dialog"
+        aria-modal="true"
+        aria-label={L('Command palette', 'खोज और काम')}
+        onKeyDown={onKeyDown}
+      >
         <div className="palette-input-row">
           <Search size={19} aria-hidden="true" />
           <input
@@ -154,19 +241,25 @@ export function CommandPalette({ open, onClose, onOpenCheatsheet }: Props) {
             placeholder={t('palette.placeholder')}
             value={query}
             role="combobox"
-            aria-label="Search tools and actions"
-            aria-expanded={rows.length > 0}
+            aria-label={t('nav.search')}
+            aria-expanded={stops > 0}
             aria-controls="palette-results"
             aria-autocomplete="list"
-            aria-activedescendant={rows[active] ? `palette-opt-${rowId(rows[active])}` : undefined}
+            aria-activedescendant={
+              rows[active] ? `palette-opt-${rowId(rows[active])}` : more ? 'palette-opt-all' : undefined
+            }
             autoComplete="off"
             spellCheck={false}
             onChange={(event) => {
               setQuery(event.target.value)
+              hush()
               setActive(0)
             }}
           />
-          <kbd>Esc</kbd>
+          <button type="button" className="palette-esc" tabIndex={-1} aria-label={t('palette.close')} onClick={onClose}>
+            <kbd>Esc</kbd>
+            <X size={18} aria-hidden="true" />
+          </button>
         </div>
 
         {message ? (
@@ -175,18 +268,31 @@ export function CommandPalette({ open, onClose, onOpenCheatsheet }: Props) {
           </p>
         ) : null}
 
-        <div className="palette-list" id="palette-results" role="listbox" ref={listRef} aria-label="Results">
-          {rows.length === 0 ? <p className="palette-empty">{t('palette.empty', { query })}</p> : null}
+        <p className="visually-hidden" role="status">
+          {said}
+        </p>
+        {note ? <p className="palette-note">{note}</p> : null}
+        {found?.cannot ? (
+          <div className="palette-cannot">
+            <strong>{found.cannot.title[language]}</strong>
+            <p>{found.cannot.why[language]}</p>
+          </div>
+        ) : null}
+        {found && !total ? <p className="palette-empty">{t('palette.empty', { query: asTyped(asked) })}</p> : null}
+
+        <div
+          className="palette-list"
+          hidden={!stops}
+          id="palette-results"
+          role="listbox"
+          ref={listRef}
+          aria-label={L('Results', 'नतीजे')}
+        >
           {rows.map((row, index) => (
             <div key={rowId(row)} role="presentation">
-              {index === 0 && hasActions ? (
+              {heads.has(index) ? (
                 <p className="palette-group" role="presentation">
-                  {t('palette.actions')}
-                </p>
-              ) : null}
-              {index === firstTool ? (
-                <p className="palette-group" role="presentation">
-                  {query.trim() ? t('palette.tools') : recents.length ? t('palette.recent') : t('palette.tools')}
+                  {heads.get(index)}
                 </p>
               ) : null}
               <button
@@ -204,24 +310,71 @@ export function CommandPalette({ open, onClose, onOpenCheatsheet }: Props) {
               >
                 {row.kind === 'tool' ? (
                   <ToolIcon icon={row.tool.icon} category={row.tool.category} size="sm" />
+                ) : row.kind === 'answer' && row.answer.hex ? (
+                  <span
+                    className="tool-icon palette-swatch"
+                    style={{ '--swatch': row.answer.hex } as CSSProperties}
+                    aria-hidden="true"
+                  />
                 ) : (
                   <span className="tool-icon" aria-hidden="true">
-                    <Zap size={16} />
+                    {row.kind === 'answer' ? <Equal size={16} /> : <Zap size={16} />}
                   </span>
                 )}
-                <span className="palette-item-text">
-                  <strong>{row.kind === 'tool' ? toolText(language, row.tool).title : row.action.label}</strong>
-                  <span>
-                    {row.kind === 'tool' ? toolText(language, row.tool).blurb : (row.action.hint ?? row.action.group)}
+                {row.kind === 'answer' ? (
+                  <span className="palette-item-text">
+                    <strong>{answerLine(row.answer)}</strong>
+                    <span>
+                      {[row.answer.note?.[language], ...row.answer.also.map((line) => answerForm(line, language))]
+                        .filter(Boolean)
+                        .join(', ') || L('Press Enter to copy it', 'कॉपी करने के लिए Enter दबाएँ')}
+                    </span>
                   </span>
-                </span>
-                <span className="palette-item-meta">
-                  {row.kind === 'tool' ? t(`category.${row.tool.category}`) : null}
-                </span>
+                ) : (
+                  <span className="palette-item-text">
+                    <strong>
+                      {row.kind === 'tool'
+                        ? toolText(language, row.tool).title
+                        : actionText(language, row.action).label}
+                    </strong>
+                    <span>
+                      {row.kind === 'tool' ? toolText(language, row.tool).blurb : actionText(language, row.action).hint}
+                    </span>
+                  </span>
+                )}
+                {row.kind === 'answer' ? (
+                  <span className="palette-copy">
+                    <Copy size={15} aria-hidden="true" />
+                    {L('Copy', 'कॉपी करें')}
+                  </span>
+                ) : (
+                  <span className="palette-item-meta">
+                    {row.kind === 'tool' ? <OfflineMark toolId={row.tool.id} small /> : null}
+                    {row.kind === 'tool' ? t(`category.${row.tool.category}`) : null}
+                  </span>
+                )}
                 <CornerDownLeft size={15} className="palette-enter" aria-hidden="true" />
               </button>
             </div>
           ))}
+          {more ? (
+            <button
+              id="palette-opt-all"
+              type="button"
+              tabIndex={-1}
+              className="palette-item palette-all"
+              role="option"
+              data-index={rows.length}
+              aria-selected={active === rows.length}
+              data-active={active === rows.length}
+              onMouseMove={() => setActive(rows.length)}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={follow}
+            >
+              {lead?.label}
+              <ArrowRight size={15} aria-hidden="true" />
+            </button>
+          ) : null}
         </div>
 
         <div className="palette-foot" aria-hidden="true">

@@ -1,0 +1,195 @@
+.privacy-connections {
+  display: grid;
+  gap: var(--space-5);
+}
+
+.privacy-date {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.privacy-section {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.privacy-section > p,
+.privacy-steps,
+.privacy-count p {
+  margin: 0;
+}
+
+.privacy-steps {
+  display: grid;
+  gap: 0.6rem;
+  padding-left: 1.35rem;
+}
+
+.privacy-steps li::marker {
+  color: var(--muted);
+  font-weight: 650;
+}
+
+.privacy-count {
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-sm);
+}
+
+.privacy-count-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.7rem;
+}
+
+.privacy-count-line svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.privacy-count[data-quiet] svg {
+  color: var(--accent-strong);
+}
+
+.privacy-count-line strong {
+  font-size: 1.9rem;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.privacy-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.privacy-facts dd p {
+  margin: 0.2rem 0 0;
+}
+
+.privacy-section h2,
+.privacy-connections h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  letter-spacing: -0.02em;
+}
+
+.privacy-connections h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.privacy-section-head {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.privacy-section-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+.privacy-group {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.privacy-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-sm);
+}
+
+.privacy-list > li {
+  display: grid;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 1rem 1.15rem;
+}
+
+.privacy-list > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.privacy-list h3,
+.privacy-list h4 {
+  margin: 0;
+  font-size: 0.97rem;
+}
+
+.privacy-list h4 a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+
+.privacy-facts {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  gap: 0.4rem 1rem;
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+.privacy-facts dt {
+  color: var(--muted);
+}
+
+.privacy-facts dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.privacy-hosts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.privacy-hosts code {
+  overflow-wrap: anywhere;
+}
+
+.privacy-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+@media (max-width: 560px) {
+  .privacy-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.1rem;
+  }
+
+  .privacy-facts dd + dt {
+    margin-top: 0.45rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .privacy-tools a,
+  .privacy-list h4 a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

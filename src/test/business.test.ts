@@ -160,7 +160,7 @@ describe('business documents: totals', () => {
     expect(amountWords(1180.5, inr)).toBe('One thousand one hundred and eighty rupees and fifty paise only')
   })
 
-  it('lays out a receipt with the balance due and a PDF builds', () => {
+  it('lays out a receipt with the balance due and a PDF builds', async () => {
     const doc = emptyDoc('receipt', 'RCPT-001')
     doc.party = 'Asha Traders\nPune'
     doc.refNumber = 'INV-042'
@@ -169,7 +169,7 @@ describe('business documents: totals', () => {
     expect(layout.intro).toContain('Asha Traders')
     expect(layout.intro).toContain('INV-042')
     expect(layout.totals.find((r) => r.label === 'Balance due')?.value).toBe('₹5,000.00')
-    const pdf = bizDocPdf(docLayout(doc, emptyProfile(), true), emptyProfile())
+    const pdf = await bizDocPdf(docLayout(doc, emptyProfile(), true), emptyProfile())
     expect(pdf.size).toBeGreaterThan(500)
   })
 

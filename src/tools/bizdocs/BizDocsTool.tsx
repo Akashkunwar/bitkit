@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { DateField } from '../../components/DateField'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
+import { SendTo } from '../../components/SendTo'
 import { downloadNamed } from '../../lib/download'
 import { getPref, setPref } from '../../lib/db'
+import { useCurrency } from '../../lib/currency'
 import {
   BIZ_CURRENCIES,
   EXPENSE_CATEGORIES,
@@ -35,6 +39,8 @@ import {
   type TimeEntry,
 } from '../../lib/bizDocs'
 import { bizDocPdf } from '../../lib/bizDocsPdf'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useRemoval } from '../../lib/useRemoval'
 import { BizPaper } from './BizPaper'
 import { RowEditor } from './RowEditor'
 
@@ -72,6 +78,8 @@ function Text({
       <span>{label}</span>
       {rows ? (
         <textarea className="text-input" rows={rows} value={value} onChange={(e) => onChange(e.target.value)} />
+      ) : type === 'date' ? (
+        <DateField value={value} onChange={onChange} />
       ) : (
         <input className="text-input" type={type} value={value} onChange={(e) => onChange(e.target.value)} />
       )}
@@ -119,14 +127,21 @@ async function logoDataUrl(file: File): Promise<string> {
   }
 }
 
+/** Says which tools can open the document before it is made. */
+const AS_PDF = [new File([], 'document.pdf', { type: 'application/pdf' })]
+
+const CURRENCY_CODES = BIZ_CURRENCIES.map((entry) => entry.code)
+
 export default function BizDocsTool() {
-  const [kind, setKind] = useState<DocKind>('receipt')
+  const takeOut = useRemoval()
+  const [kind, setKind] = useQueryMode<DocKind>(KIND_ORDER, 'receipt')
   const [profile, setProfile] = useState<BizProfile>(() => emptyProfile())
   const [counters, setCounters] = useState<Record<DocKind, Counter>>(() => defaultCounters())
   const [drafts, setDrafts] = useState<Drafts>({})
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [status, setStatus] = useState<string | null>(null)
+  const currency = useCurrency(CURRENCY_CODES)
   const [groupByTask, setGroupByTask] = useState(true)
 
   useEffect(() => {
@@ -149,7 +164,8 @@ export default function BizDocsTool() {
           }
           setDrafts(clean)
         }
-        if (k && k in KINDS) setKind(k)
+        // A link that names a document wins over the one that was open last.
+        if (k && k in KINDS && !new URLSearchParams(window.location.search).has('mode')) setKind(k)
       })
       .finally(() => {
         if (alive) setLoaded(true)
@@ -157,7 +173,7 @@ export default function BizDocsTool() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [setKind])
 
   // Autosave, debounced, once the stored state has been read.
   useEffect(() => {
@@ -171,7 +187,7 @@ export default function BizDocsTool() {
     return () => window.clearTimeout(id)
   }, [loaded, profile, counters, drafts, kind])
 
-  const doc = drafts[kind] ?? emptyDoc(kind, formatDocNumber(counters[kind]))
+  const doc = drafts[kind] ?? emptyDoc(kind, formatDocNumber(counters[kind]), currency.code)
   const cur = currencyOf(doc.currency)
   const fmt = (n: number) => formatAmount(n, cur)
   const update = (patch: Partial<BizDoc>) => setDrafts((all) => ({ ...all, [kind]: { ...doc, ...patch } }))
@@ -186,15 +202,26 @@ export default function BizDocsTool() {
 
   const issue = () => setCounters((all) => ({ ...all, [kind]: counterAfter(all[kind], doc.number) }))
 
-  const download = () => {
+  const makePdf = async (): Promise<File | null> => {
     try {
-      const blob = bizDocPdf(docLayout(doc, profile, true), profile)
-      void downloadNamed(blob, `${(doc.number || kind).replace(/[\\/:*?"<>|]+/g, '-')}.pdf`)
+      const blob = await bizDocPdf(docLayout(doc, profile, true), profile)
       issue()
       setError(null)
+      return new File([blob], `${(doc.number || kind).replace(/[\\/:*?"<>|]+/g, '-')}.pdf`, { type: 'application/pdf' })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not build the PDF.')
+      return null
     }
+  }
+
+  const download = async () => {
+    const file = await makePdf()
+    if (file) void downloadNamed(file, file.name)
+  }
+
+  const prepareToSend = async () => {
+    const file = await makePdf()
+    return file && [file]
   }
 
   const fresh = () => {
@@ -212,7 +239,7 @@ export default function BizDocsTool() {
       setError('Add some hours first.')
       return
     }
-    const base = drafts.proforma ?? emptyDoc('proforma', formatDocNumber(counters.proforma))
+    const base = drafts.proforma ?? emptyDoc('proforma', formatDocNumber(counters.proforma), currency.code)
     setDrafts((all) => ({
       ...all,
       proforma: { ...base, items, party: doc.party, currency: doc.currency, tax: doc.tax },
@@ -265,8 +292,9 @@ export default function BizDocsTool() {
             <input
               ref={fileInput}
               id="bzd-logo"
-              className="visually-hidden"
+              hidden
               type="file"
+              aria-label="Logo"
               accept="image/png,image/jpeg,image/webp,image/svg+xml"
               onChange={(e) => {
                 const file = e.target.files?.[0]
@@ -283,7 +311,13 @@ export default function BizDocsTool() {
             {profile.logo ? (
               <>
                 <img className="bzd-logo-thumb" src={profile.logo} alt="Current logo" />
-                <button type="button" className="btn" onClick={() => setP({ logo: '' })}>
+                <button
+                  type="button"
+                  className="btn"
+                  onClick={() =>
+                    takeOut(profile.logo, (change) => setProfile((p) => ({ ...p, logo: change(p.logo) })), '')
+                  }
+                >
                   Remove logo
                 </button>
               </>
@@ -298,7 +332,14 @@ export default function BizDocsTool() {
           <Text label="Date" type="date" value={doc.date} onChange={(v) => update({ date: v })} />
           <label className="field">
             <span>Currency</span>
-            <select className="text-input" value={doc.currency} onChange={(e) => update({ currency: e.target.value })}>
+            <select
+              className="text-input"
+              value={doc.currency}
+              onChange={(e) => {
+                currency.set(e.target.value)
+                update({ currency: e.target.value })
+              }}
+            >
               {BIZ_CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.symbol.trim()} {c.code}
@@ -641,11 +682,7 @@ export default function BizDocsTool() {
           </label>
         ) : null}
 
-        {error ? (
-          <p className="status-bad" role="alert">
-            {error}
-          </p>
-        ) : null}
+        {error ? <ErrorText>{error}</ErrorText> : null}
         {status ? (
           <p className="status-ok" role="status">
             {status}
@@ -659,7 +696,7 @@ export default function BizDocsTool() {
         ) : null}
 
         <div className="row bzd-actions">
-          <button type="button" className="btn btn-primary" onClick={download}>
+          <button type="button" className="btn btn-primary" onClick={() => void download()}>
             Download PDF
           </button>
           <button
@@ -676,6 +713,7 @@ export default function BizDocsTool() {
             New {KINDS[kind].label.split(' / ')[0].toLowerCase()}
           </button>
         </div>
+        <SendTo from="bizdocs" files={AS_PDF} prepare={prepareToSend} />
         <p className="hint">Drafts, numbering and your profile are saved in this browser only.</p>
         <h2 className="bzd-h">Preview</h2>
       </div>

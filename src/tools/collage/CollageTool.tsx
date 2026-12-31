@@ -5,14 +5,19 @@ import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
 import { SortableGrid } from '../../components/SortableGrid'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
+import { CopyImageButton } from '../../components/CopyImageButton'
 import { triggerDownload } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
 import { useHandoff } from '../../lib/useHandoff'
 import { usePasteFiles } from '../../lib/usePasteFiles'
-import { useToolSettings } from '../../lib/prefs'
+import { isColour, oneOf, useToolSettings, type SettingRules } from '../../lib/prefs'
 import { decodeImage } from '../../lib/image/compress'
 import { useImageList } from '../../lib/image/useImageList'
 import { layoutCollage, type CellAspect, type CellFit, type CollageLayout } from '../../lib/collage'
+import { useUnsavedWork } from '../../lib/unsaved'
+import { useI18n } from '../../lib/i18n'
 
 const DEFAULTS = {
   layout: 'grid' as CollageLayout,
@@ -25,6 +30,19 @@ const DEFAULTS = {
   radius: 12,
   background: '#ffffff',
   format: 'jpeg' as 'jpeg' | 'png',
+}
+
+const RULES: SettingRules<typeof DEFAULTS> = {
+  layout: oneOf<CollageLayout>({ grid: 1, row: 1, column: 1 }),
+  columns: { min: 0, max: 6 },
+  aspect: oneOf<CellAspect>({ square: 1, '4:3': 1, '3:4': 1, '16:9': 1, '9:16': 1, auto: 1 }),
+  fit: oneOf<CellFit>({ cover: 1, contain: 1 }),
+  width: { min: 200, max: 4000 },
+  gap: { min: 0, max: 80 },
+  padding: { min: 0, max: 80 },
+  radius: { min: 0, max: 500 },
+  background: (value) => value === 'transparent' || isColour(value),
+  format: ['jpeg', 'png'],
 }
 
 type Settings = typeof DEFAULTS
@@ -62,8 +80,11 @@ function paint(canvas: HTMLCanvasElement, sources: Source[], settings: Settings,
 }
 
 export default function CollageTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const { items, add, remove, clear, move } = useImageList()
-  const { settings, update } = useToolSettings('collage', DEFAULTS)
+  useUnsavedWork(items.length > 1 ? items : null)
+  const { settings, update } = useToolSettings('collage', DEFAULTS, RULES)
   const [busy, setBusy] = useState(false)
   const [output, setOutput] = useState<File | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -132,17 +153,20 @@ export default function CollageTool() {
   })
   usePasteFiles(addFiles)
 
+  const draw = (mime: string) =>
+    new Promise<Blob>((resolve, reject) => {
+      const canvas = document.createElement('canvas')
+      paint(canvas, ordered, settings, 1)
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Encode failed.'))), mime, 0.92)
+    })
+
   const exportCollage = async () => {
     if (!ordered.length) return
     setBusy(true)
     setError(null)
     try {
-      const canvas = document.createElement('canvas')
-      paint(canvas, ordered, settings, 1)
       const mime = settings.format === 'png' ? 'image/png' : 'image/jpeg'
-      const blob = await new Promise<Blob>((resolve, reject) =>
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Encode failed.'))), mime, 0.92),
-      )
+      const blob = await draw(mime)
       const file = new File([blob], `collage.${settings.format === 'png' ? 'png' : 'jpg'}`, { type: mime })
       setOutput(file)
       triggerDownload(file, file.name)
@@ -187,7 +211,7 @@ export default function CollageTool() {
                   </span>
                 ) : null}
               </div>
-              <button type="button" className="btn btn-sm btn-danger" onClick={clear}>
+              <button type="button" className="btn btn-sm btn-danger" onClick={() => clear()}>
                 <Trash2 size={15} aria-hidden="true" />
                 Clear
               </button>
@@ -359,13 +383,22 @@ export default function CollageTool() {
               onClick={() => void exportCollage()}
             >
               {busy ? <span className="spinner" aria-hidden="true" /> : <Download size={18} aria-hidden="true" />}
-              {busy ? 'Rendering…' : 'Download collage'}
+              {busy ? 'Rendering…' : 'Download collage'}{' '}
             </button>
-            {shownError ? (
-              <p className="status-bad" role="alert">
-                {shownError}
-              </p>
-            ) : null}
+            <CopyImageButton
+              className="btn btn-block"
+              disabled={busy}
+              image={ordered.length ? () => draw('image/png') : null}
+            />
+            <StatusText busy={busy && L('Drawing the collage…', 'कोलाज बन रहा है…')}>
+              {output
+                ? L(
+                    `Made ${output.name}, ${formatBytes(output.size)}.`,
+                    `${output.name} तैयार है, ${formatBytes(output.size)}।`,
+                  )
+                : null}
+            </StatusText>
+            {shownError ? <ErrorText>{shownError}</ErrorText> : null}
             {output ? (
               <p className="hint">
                 {output.name} · {formatBytes(output.size)}

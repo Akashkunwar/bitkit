@@ -2,7 +2,11 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
-import { formatMoney, type MoneyFormat } from '../../lib/finance'
+import { ErrorText } from '../../components/ErrorText'
+import { MONEY, MONEY_CODES, moneyFormat, useCurrency } from '../../lib/currency'
+import { formatMoney } from '../../lib/finance'
+import { useI18n } from '../../lib/i18n'
+import { showNumber } from '../../lib/numberStyle'
 import {
   RATIOS,
   flatCommission,
@@ -14,17 +18,12 @@ import {
   type RatioSpec,
   type Slab,
 } from '../../lib/marketing'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useShareLink, type ShareField } from '../../lib/shareLink'
+import { useRemoval } from '../../lib/useRemoval'
 
-type Tab = 'ads' | 'funnel' | 'commission' | 'growth' | 'ltv'
-
-const CURRENCIES: Record<string, MoneyFormat & { label: string }> = {
-  INR: { locale: 'en-IN', currency: 'INR', label: '₹ Rupee' },
-  USD: { locale: 'en-US', currency: 'USD', label: '$ Dollar' },
-  EUR: { locale: 'en-IE', currency: 'EUR', label: '€ Euro' },
-  GBP: { locale: 'en-GB', currency: 'GBP', label: '£ Pound' },
-  AED: { locale: 'en-AE', currency: 'AED', label: 'AED Dirham' },
-  NONE: { locale: 'en-US', currency: null, label: 'No symbol' },
-}
+const TABS = ['ads', 'funnel', 'commission', 'growth', 'ltv'] as const
+type Tab = (typeof TABS)[number]
 
 const num = (text: string): number | null => {
   const t = text.replace(/,/g, '').trim()
@@ -33,7 +32,7 @@ const num = (text: string): number | null => {
   return Number.isFinite(n) ? n : null
 }
 
-const plain = (n: number, digits = 2) => n.toLocaleString('en-US', { maximumFractionDigits: digits })
+const plain = (n: number, digits = 2) => showNumber(n, { maximumFractionDigits: digits })
 
 function Field({
   label,
@@ -70,7 +69,9 @@ function Stat({ label, value, accent }: { label: string; value: string; accent?:
 }
 
 function RatioCard({ spec, money }: { spec: RatioSpec; money: (n: number) => string }) {
+  const takeOut = useRemoval()
   const [raw, setRaw] = useState<{ top: string; bottom: string; result: string }>({ top: '', bottom: '', result: '' })
+  useShareLink({ [`ratio-${spec.id}`]: [raw, setRaw] as ShareField<typeof raw> })
   const solved = useMemo(() => {
     const filled = [raw.top, raw.bottom, raw.result].filter((t) => t.trim()).length
     if (filled < 2) return { value: null, error: null as string | null }
@@ -93,7 +94,7 @@ function RatioCard({ spec, money }: { spec: RatioSpec; money: (n: number) => str
   return (
     <section className="panel mkt-card" aria-labelledby={`mkt-${spec.id}`}>
       <h3 id={`mkt-${spec.id}`}>{spec.label}</h3>
-      <p className="hint">{spec.hint}</p>
+      <p className="hint mkt-desc">{spec.hint}</p>
       <Field
         label={spec.top.label}
         value={raw.top}
@@ -113,9 +114,7 @@ function RatioCard({ spec, money }: { spec: RatioSpec; money: (n: number) => str
         onChange={(v) => setRaw((r) => ({ ...r, result: v }))}
       />
       {solved.error ? (
-        <p className="status-bad" role="alert">
-          {solved.error}
-        </p>
+        <ErrorText>{solved.error}</ErrorText>
       ) : solved.value ? (
         <p className="mkt-answer" role="status">
           {spec[solved.value.solved].label}:{' '}
@@ -126,7 +125,11 @@ function RatioCard({ spec, money }: { spec: RatioSpec; money: (n: number) => str
         <p className="hint">Enter any two; leave the one you want blank.</p>
       )}
       {raw.top || raw.bottom || raw.result ? (
-        <button type="button" className="btn-ghost" onClick={() => setRaw({ top: '', bottom: '', result: '' })}>
+        <button
+          type="button"
+          className="btn-ghost"
+          onClick={() => takeOut(raw, setRaw, { top: '', bottom: '', result: '' })}
+        >
           Clear
         </button>
       ) : null}
@@ -145,9 +148,11 @@ function attempt<T>(fn: () => T): { value: T | null; error: string | null } {
 const n0 = (text: string) => num(text) ?? 0
 
 export default function MarketingTool() {
-  const [tab, setTab] = useState<Tab>('ads')
-  const [currency, setCurrency] = useState('INR')
-  const fmt = CURRENCIES[currency] ?? CURRENCIES.INR
+  const takeOut = useRemoval()
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'ads')
+  const { code: currency, set: setCurrency, show: showCurrency } = useCurrency(MONEY_CODES)
+  const { language } = useI18n()
+  const fmt = moneyFormat(currency)
   const money = (n: number, digits = 2) => formatMoney(n, fmt, digits)
 
   // Funnel
@@ -171,6 +176,19 @@ export default function MarketingTool() {
   const [g, setG] = useState({ start: '100000', pct: '8', months: '12' })
   // LTV
   const [l, setL] = useState({ arpu: '999', margin: '70', churn: '4', cac: '3000' })
+  useShareLink({
+    currency: [currency, showCurrency, MONEY_CODES],
+    slabs: [
+      slabs.map((slab) => [slab.upTo, slab.pct]),
+      (rows) => setSlabs(rows.map(([upTo = '', pct = '0']) => ({ upTo, pct }))),
+      (rows) => rows.length > 0 && rows.length <= 50,
+    ],
+    funnel: [f, setF],
+    commission: [c, setC],
+    growth: [g, setG],
+    lifetime: [l, setL],
+    slabMode: [slabMode, setSlabMode, ['flat', 'marginal', 'whole']],
+  })
 
   const funnelResult = attempt(() =>
     funnel({
@@ -195,12 +213,7 @@ export default function MarketingTool() {
   const growth = attempt(() => growthProjection(n0(g.start), n0(g.pct), n0(g.months)))
   const life = attempt(() => ltv(n0(l.arpu), n0(l.margin), n0(l.churn), n0(l.cac)))
 
-  const err = (message: string | null) =>
-    message ? (
-      <p className="status-bad" role="alert">
-        {message}
-      </p>
-    ) : null
+  const err = (message: string | null) => (message ? <ErrorText>{message}</ErrorText> : null)
 
   return (
     <ToolLayout title="Marketing maths" lede="ROAS, CTR, CPM, CPC, conversion, commission, margin, and growth.">
@@ -218,11 +231,11 @@ export default function MarketingTool() {
           ]}
         />
         <label className="field mkt-currency">
-          <span>Currency</span>
+          <span>{language === 'hi' ? 'मुद्रा' : 'Currency'}</span>
           <select className="text-input" value={currency} onChange={(e) => setCurrency(e.target.value)}>
-            {Object.entries(CURRENCIES).map(([code, cur]) => (
+            {MONEY_CODES.map((code) => (
               <option key={code} value={code}>
-                {cur.label}
+                {MONEY[code].label[language]}
               </option>
             ))}
           </select>
@@ -351,7 +364,13 @@ export default function MarketingTool() {
                     className="btn-ghost"
                     aria-label={`Remove slab ${i + 1}`}
                     disabled={slabs.length < 2}
-                    onClick={() => setSlabs(slabs.filter((_, j) => j !== i))}
+                    onClick={() =>
+                      takeOut(
+                        slabs,
+                        setSlabs,
+                        slabs.filter((_, j) => j !== i),
+                      )
+                    }
                   >
                     ✕
                   </button>

@@ -7,7 +7,8 @@ import { tools, type ToolMeta } from '../registry'
  * With 70-odd tools most would have no shortcut at all, so chords may be two letters
  * deep: "G J" still opens JSON, while "G T A" opens the data table. A one-letter
  * chord is only allowed when no longer chord starts with the same letter, so
- * there is never an ambiguous wait.
+ * there is never an ambiguous wait. The number in the middle of some of them
+ * stands for nothing; it only makes room for more.
  */
 
 export type Chord = {

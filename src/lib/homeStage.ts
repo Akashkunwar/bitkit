@@ -1,21 +1,34 @@
+import { fileFromPaste, recognise, type Pasted } from './pasteKind'
+
 /**
- * A paste or drop on Home, held until the home page paints the tool list.
+ * A paste or drop on Home, held until the home page paints the tool list. It
+ * stays here while the visitor looks at a tool, so Back shows the list again.
  * File bytes stay in memory for this tab only.
  */
 
 export type HomeStage = {
   id: number
   files: File[]
-  text: string
+  /** What was pasted, when it was text and not a file. */
+  pasted: Pasted | null
 }
 
 let staged: HomeStage | null = null
 let seq = 0
 const listeners = new Set<() => void>()
 
-export function stageHomeInput(files: File[], text = ''): void {
-  staged = { id: (seq += 1), files, text }
+function publish(next: HomeStage | null): void {
+  staged = next
   for (const listener of listeners) listener()
+}
+
+/** Returns the files worth keeping for the next tool: a pasted table is one, a login token is not. */
+export function stageHomeInput(files: File[], text = ''): File[] {
+  const pasted = files.length ? null : recognise(text)
+  const file = pasted && fileFromPaste(pasted)
+  const all = file ? [file] : files
+  if (all.length || pasted) publish({ id: (seq += 1), files: all, pasted })
+  return all
 }
 
 export function peekHomeInput(): HomeStage | null {
@@ -23,7 +36,7 @@ export function peekHomeInput(): HomeStage | null {
 }
 
 export function clearHomeInput(): void {
-  staged = null
+  if (staged) publish(null)
 }
 
 export function subscribeHomeInput(listener: () => void): () => void {
@@ -33,16 +46,6 @@ export function subscribeHomeInput(listener: () => void): () => void {
 
 /** Turns a pasted block into a file the existing drop router already understands. */
 export function fileFromPastedText(text: string): File {
-  const trimmed = text.trim()
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    return new File([text], 'pasted.json', { type: 'application/json' })
-  }
-  const lines = trimmed.split(/\r?\n/)
-  if (lines.length > 1 && lines[0].includes(',') && lines.filter((line) => line.includes(',')).length > 1) {
-    return new File([text], 'pasted.csv', { type: 'text/csv' })
-  }
-  if (/^<!doctype html/i.test(trimmed) || /<\/?[a-z][\s\S]*>/i.test(trimmed)) {
-    return new File([text], 'pasted.html', { type: 'text/html' })
-  }
-  return new File([text], 'pasted.md', { type: 'text/markdown' })
+  const pasted = recognise(text)
+  return (pasted && fileFromPaste(pasted)) ?? new File([text], 'pasted.txt', { type: 'text/plain' })
 }

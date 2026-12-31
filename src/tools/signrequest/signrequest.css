@@ -1,0 +1,277 @@
+/* Asking for a signature: the steps on one side, the page with its boxes on the other. */
+
+.sr-ask {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@container tool (max-width: 56rem) {
+  .sr-ask {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* In one column the page comes right after the part that talks about it. */
+  .sr-ask > .stack {
+    display: contents;
+  }
+
+  .sr-stage {
+    order: 1;
+  }
+
+  .sr-after {
+    order: 2;
+  }
+}
+
+.sr-ask h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.sr-ask .status-line:not(:empty) {
+  margin-block: 0.6rem;
+}
+
+.sr-people,
+.sr-record {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 0.9rem;
+  padding: 0;
+  list-style: none;
+}
+
+.sr-people li {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.4rem;
+}
+
+.sr-people .field {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.sr-dot {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-inline-end: 0.4rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--person);
+}
+
+.sr-remove {
+  min-width: 44px;
+  min-height: 44px;
+  justify-content: center;
+}
+
+.sr-record li {
+  display: flex;
+  gap: 0.6rem;
+}
+
+.sr-record svg {
+  flex: none;
+  margin-top: 0.15rem;
+}
+
+.sr-record span {
+  display: grid;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.sr-record small {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.sr-message {
+  margin: 0 0 1rem;
+  padding: 0.1rem 0 0.1rem 0.9rem;
+  border-inline-start: 3px solid var(--line-strong);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sr-who {
+  display: grid;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.sr-who label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+.sr-who input {
+  flex: none;
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--accent);
+}
+
+.sr-saved {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.sr-saved button {
+  width: 7rem;
+  height: 3.25rem;
+  padding: 0.3rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  /* Ink is dark, so the paper stays white in a dark theme too. */
+  background: #fff;
+  cursor: pointer;
+}
+
+.sr-saved button[aria-pressed='true'] {
+  outline: 3px solid var(--accent);
+}
+
+.sr-saved img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.sr-stage {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.sr-turn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sr-page {
+  position: relative;
+  border: 1px solid var(--line-strong);
+  background: #fff;
+}
+
+.sr-page[data-ready='false'] {
+  aspect-ratio: 1 / 1.414;
+}
+
+.sr-page > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.sr-box,
+.sr-mine {
+  position: absolute;
+}
+
+.sr-grab {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.3rem;
+  overflow: hidden;
+  border: 1.5px solid var(--person);
+  background: rgb(255 250 219 / 0.88);
+  color: var(--person);
+  font-size: clamp(0.75rem, 1.6cqi, 0.85rem);
+  font-weight: 600;
+  text-align: start;
+  white-space: nowrap;
+  cursor: move;
+  touch-action: none;
+}
+
+/* A box for a date is thin. This gives a finger more to hold than the eye sees. */
+.sr-grab::after {
+  position: absolute;
+  inset: 50% 0 auto;
+  height: max(100%, 44px);
+  content: '';
+  transform: translateY(-50%);
+}
+
+.sr-box[data-on='true'] {
+  z-index: 1;
+  outline: 2px solid var(--person);
+  outline-offset: 2px;
+}
+
+.sr-corner {
+  position: absolute;
+  right: -22px;
+  bottom: -22px;
+  width: 44px;
+  height: 44px;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.sr-corner::after {
+  position: absolute;
+  inset: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: var(--person);
+  content: '';
+}
+
+.sr-mine {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  outline: 2px solid var(--person);
+  background: rgb(255 250 219 / 0.96);
+  color: var(--person);
+  font-weight: 600;
+  /* The words in it take their size from the box, as they will in the file. */
+  container-type: size;
+}
+
+.sr-mine[data-filled='true'] {
+  background: #fff;
+  color: #10201f;
+  font-weight: 400;
+}
+
+.sr-mine span {
+  padding: 0 0.2rem;
+  font-size: min(62cqh, 8cqw, 0.9rem);
+  white-space: nowrap;
+}
+
+.sr-mine img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: left bottom;
+}
+
+@media (pointer: coarse) {
+  .sr-ask :is(.btn, .btn-ghost, .text-input) {
+    min-height: 44px;
+  }
+}

@@ -1,6 +1,22 @@
 import { mulberry32 } from './random'
 
-export type Picture = 'sun' | 'house' | 'boat' | 'tree' | 'moon' | 'key' | 'star' | 'cloud' | 'cup' | 'fish'
+export type Picture =
+  | 'sun'
+  | 'house'
+  | 'boat'
+  | 'tree'
+  | 'moon'
+  | 'key'
+  | 'star'
+  | 'cloud'
+  | 'cup'
+  | 'fish'
+  | 'apple'
+  | 'umbrella'
+  | 'rocket'
+  | 'anchor'
+  | 'mushroom'
+  | 'bell'
 
 export type Prompt = { prompt: string; answers: string[]; picture?: Picture }
 
@@ -16,6 +32,12 @@ export const CLUES: Prompt[] = [
   { prompt: 'What is this?', answers: ['cloud'], picture: 'cloud' },
   { prompt: 'What is this?', answers: ['cup', 'mug'], picture: 'cup' },
   { prompt: 'What is this?', answers: ['fish'], picture: 'fish' },
+  { prompt: 'What is this?', answers: ['apple'], picture: 'apple' },
+  { prompt: 'What is this?', answers: ['umbrella', 'brolly'], picture: 'umbrella' },
+  { prompt: 'What is this?', answers: ['rocket', 'spaceship', 'rocket ship'], picture: 'rocket' },
+  { prompt: 'What is this?', answers: ['anchor'], picture: 'anchor' },
+  { prompt: 'What is this?', answers: ['mushroom', 'toadstool'], picture: 'mushroom' },
+  { prompt: 'What is this?', answers: ['bell'], picture: 'bell' },
   { prompt: 'Striped African horse.', answers: ['zebra'] },
   { prompt: 'Flightless bird of Antarctica.', answers: ['penguin'] },
   { prompt: 'Keyboard instrument with 88 keys.', answers: ['piano'] },
@@ -30,6 +52,22 @@ export const CLUES: Prompt[] = [
   { prompt: 'Sport played at Wimbledon.', answers: ['tennis'] },
   { prompt: 'A young dog.', answers: ['puppy'] },
   { prompt: 'Animal that says moo.', answers: ['cow'] },
+  { prompt: 'Largest ocean on Earth.', answers: ['pacific', 'pacific ocean'] },
+  { prompt: 'A baby cat.', answers: ['kitten'] },
+  { prompt: 'Opposite of north.', answers: ['south'] },
+  { prompt: 'Instrument with six strings, often strummed.', answers: ['guitar'] },
+  { prompt: 'Yellow fruit that monkeys are said to love.', answers: ['banana'] },
+  { prompt: 'Number of days in a week.', answers: ['7', 'seven'] },
+  { prompt: 'The day after Friday.', answers: ['saturday'] },
+  { prompt: 'Gas we breathe in to live.', answers: ['oxygen'] },
+  { prompt: 'Black and white bear from China.', answers: ['panda', 'giant panda'] },
+  { prompt: 'Frozen dessert served in a cone.', answers: ['ice cream', 'icecream', 'gelato'] },
+  { prompt: 'Chess piece shaped like a horse.', answers: ['knight'] },
+  { prompt: 'Planet closest to the Sun.', answers: ['mercury'] },
+  { prompt: 'Device that shows the time on a wrist.', answers: ['watch', 'wristwatch'] },
+  { prompt: 'Sport with a shuttlecock.', answers: ['badminton'] },
+  { prompt: 'Colour made by mixing blue and yellow.', answers: ['green'] },
+  { prompt: 'The longest bone in the human body.', answers: ['femur', 'thigh bone', 'thighbone'] },
 ]
 
 /** Original questions for a three-life quiz. The last player with a life wins. */
@@ -58,6 +96,22 @@ export const QUESTIONS: Prompt[] = [
   { prompt: 'Gas that plants take in for photosynthesis?', answers: ['carbon dioxide', 'CO2'] },
   { prompt: 'Capital of Japan?', answers: ['Tokyo'] },
   { prompt: 'Number of strings on a standard violin?', answers: ['4', 'four'] },
+  { prompt: 'Capital of Australia?', answers: ['Canberra'] },
+  { prompt: 'Smallest prime number?', answers: ['2', 'two'] },
+  { prompt: 'Who painted the Mona Lisa?', answers: ['Leonardo da Vinci', 'da Vinci', 'Leonardo'] },
+  { prompt: 'Longest river in Africa?', answers: ['Nile', 'the Nile'] },
+  { prompt: 'Chemical symbol for sodium?', answers: ['Na'] },
+  { prompt: 'Largest desert in the world, counting cold ones?', answers: ['Antarctica', 'Antarctic'] },
+  { prompt: 'How many players a side in football (soccer)?', answers: ['11', 'eleven'] },
+  { prompt: 'Square root of 81?', answers: ['9', 'nine'] },
+  { prompt: 'Language with the most native speakers?', answers: ['Mandarin', 'Mandarin Chinese', 'Chinese'] },
+  { prompt: 'Planet known for its rings?', answers: ['Saturn'] },
+  { prompt: 'Capital of the United States?', answers: ['Washington', 'Washington DC', 'Washington D.C.'] },
+  { prompt: 'What do bees collect from flowers?', answers: ['nectar', 'pollen'] },
+  { prompt: 'How many minutes in two hours?', answers: ['120'] },
+  { prompt: 'Author of the Harry Potter books?', answers: ['J. K. Rowling', 'Rowling', 'JK Rowling'] },
+  { prompt: 'Hottest planet in the solar system?', answers: ['Venus'] },
+  { prompt: 'Biggest planet’s largest moon?', answers: ['Ganymede'] },
 ]
 
 export const CLUE_LIMIT_MS = 15_000
@@ -73,10 +127,46 @@ export function normAnswer(value: string): string {
   return trimmed.join('')
 }
 
+/** Edit distance, capped: returns `cap + 1` as soon as the strings differ by more. */
+export function editDistance(a: string, b: string, cap = 3): number {
+  if (Math.abs(a.length - b.length) > cap) return cap + 1
+  let prev = Array.from({ length: b.length + 1 }, (_, index) => index)
+  for (let i = 1; i <= a.length; i += 1) {
+    const row = [i]
+    let low = i
+    for (let j = 1; j <= b.length; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1
+      row[j] = Math.min(prev[j] + 1, row[j - 1] + 1, prev[j - 1] + cost)
+      low = Math.min(low, row[j])
+    }
+    if (low > cap) return cap + 1
+    prev = row
+  }
+  return prev[b.length]
+}
+
+/** Exact after normalising, or one slip in a word of 5+ letters (two in 9+). Numbers must be exact. */
 export function answerMatches(value: string, answers: readonly string[]): boolean {
   const got = normAnswer(value)
   if (!got) return false
-  return answers.some((answer) => normAnswer(answer) === got)
+  return answers.some((answer) => {
+    const want = normAnswer(answer)
+    if (want === got) return true
+    if (/\d/.test(want) || want.length < 5) return false
+    return editDistance(got, want, 2) <= (want.length >= 9 ? 2 : 1)
+  })
+}
+
+/** Letters revealed as time runs: none at first, the first letter at 40%, more at 70%. */
+export function clueHint(answer: string, ratio: number): string {
+  const letters = answer.split('')
+  const open = (index: number, ch: string) => {
+    if (!/[a-z0-9]/i.test(ch)) return true
+    if (ratio >= 0.4 && index === 0) return true
+    if (ratio >= 0.7 && index % 3 === 0) return true
+    return false
+  }
+  return letters.map((ch, index) => (ch === ' ' ? ' ' : open(index, ch) ? ch.toUpperCase() : '_')).join(' ')
 }
 
 /** 10 for an instant answer, 1 just before the limit, 0 once time is up. */

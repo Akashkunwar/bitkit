@@ -1,0 +1,221 @@
+.habit-add {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13rem auto;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.habit-add .field,
+.habit-edit .field {
+  min-width: 0;
+  margin: 0;
+}
+
+.habit-today {
+  margin: var(--space-4) 0;
+  font-weight: 600;
+}
+
+.habit-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+
+.habit {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.habit-head {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.habit-check {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 3.25rem;
+  height: 3.25rem;
+  padding: 0;
+  border: 2px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--bg-elev);
+  color: transparent;
+  cursor: pointer;
+}
+
+.habit-check:hover {
+  border-color: var(--accent);
+  color: var(--muted);
+}
+
+.habit-check[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.habit-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.habit-name h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.habit-name p {
+  margin: 0;
+}
+
+.habit-numbers {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+  margin: 0;
+}
+
+.habit-numbers dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.habit-numbers dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.habit-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.habit-toggle:hover {
+  color: var(--ink);
+}
+
+.habit-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+.habit-month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.habit-month-head p {
+  margin: 0;
+  text-align: center;
+}
+
+.habit-month-head button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.habit-month-head button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.habit-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.habit-days > span {
+  color: var(--muted);
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+.habit-days > button {
+  height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.habit-days > button:hover:enabled {
+  border-color: var(--accent);
+}
+
+.habit-days > button[data-today] {
+  border-color: var(--ink);
+  font-weight: 700;
+}
+
+.habit-days > button[aria-pressed='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.habit-days > button:disabled {
+  background: none;
+  color: var(--muted);
+  opacity: 0.55;
+  cursor: default;
+}
+
+.habit-edit {
+  display: grid;
+  gap: 0.75rem;
+}
+
+@media (max-width: 640px) {
+  .habit-add {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .habit-add > .field:first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 380px) {
+  /* Seven days of a finger's width need all the room there is. */
+  .habit-month {
+    margin-inline: -0.75rem;
+  }
+
+  .habit-days {
+    gap: 1px;
+  }
+}

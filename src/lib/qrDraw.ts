@@ -44,13 +44,13 @@ export const EYE_FRAMES = [
 ] as const
 
 export const EYE_BALLS = [
-  { id: 'ball0', label: 'Square center' },
-  { id: 'ball1', label: 'Circle center' },
-  { id: 'ball2', label: 'Rounded center' },
-  { id: 'ball3', label: 'Diamond center' },
-  { id: 'ball5', label: 'Star center' },
+  { id: 'ball0', label: 'Square centre' },
+  { id: 'ball1', label: 'Circle centre' },
+  { id: 'ball2', label: 'Rounded centre' },
+  { id: 'ball3', label: 'Diamond centre' },
+  { id: 'ball5', label: 'Star centre' },
   { id: 'ball6', label: 'Small circle' },
-  { id: 'ball7', label: 'Leaf center' },
+  { id: 'ball7', label: 'Leaf centre' },
   { id: 'ball8', label: 'Soft square' },
   { id: 'ball10', label: 'Up triangle' },
   { id: 'ball11', label: 'Down triangle' },

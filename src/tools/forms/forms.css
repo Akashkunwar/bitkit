@@ -1,0 +1,460 @@
+.frm-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+  margin: 1rem 0 0.75rem;
+}
+
+.frm-top > .field {
+  margin: 0;
+}
+
+.frm-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.frm-pager {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.frm-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 1rem 0 0.75rem;
+}
+
+.frm-tools + .frm-scroll,
+.frm-tools + .error-line + .frm-scroll {
+  margin-top: 0.6rem;
+}
+
+.frm-blank {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.frm-blank > .field {
+  margin: 0;
+}
+
+/* The page and what stands on it. Paper stays white in a dark theme. */
+
+.frm-scroll {
+  overflow: auto;
+  border: 1px solid var(--line-strong);
+  background: var(--bg-sunken);
+}
+
+.frm-scroll[data-direct='false'] {
+  max-height: 70dvh;
+}
+
+.frm-page {
+  position: relative;
+  container-type: inline-size;
+  background: #fff;
+  color: #14161c;
+}
+
+.frm-page > canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.frm-spot {
+  position: absolute;
+  display: block;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0 0.25em;
+  border: 1px solid rgb(28 94 65 / 0.55);
+  border-radius: 1px;
+  background: #e8f4ed;
+  color: #14161c;
+  font-family: Helvetica, Arial, var(--font-sans);
+  line-height: 1.2;
+  text-align: start;
+  appearance: none;
+  resize: none;
+}
+
+button.frm-spot {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+button.frm-spot:has([data-lines='true']) {
+  align-items: flex-start;
+}
+
+button.frm-spot > span {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+button.frm-spot > [data-lines='true'] {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.frm-spot[data-needed='true'] {
+  border-color: #b4560b;
+}
+
+.frm-spot[data-bad='true'] {
+  border-color: #b3261e;
+  background: #fde8e6;
+}
+
+.frm-spot[data-on='true'],
+.frm-spot:focus,
+.frm-mark:focus-within {
+  z-index: 1;
+  outline: 2px solid #1c5e41;
+  outline-offset: 1px;
+}
+
+.frm-mark {
+  padding: 0;
+  cursor: pointer;
+}
+
+.frm-mark[data-kind='radio'] {
+  border-radius: 50%;
+}
+
+.frm-mark > input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.frm-mark > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* The field that is being filled, above the page so that a keyboard on the screen does not cover it. */
+
+.frm-dock > .hint {
+  margin: 0 0 0.6rem;
+}
+
+.frm-dock[data-open='true'] {
+  position: sticky;
+  z-index: 5;
+  top: calc(env(safe-area-inset-top, 0px) + 4rem);
+  margin: 0 -0.5rem 0.6rem;
+  padding: 0.6rem 0.5rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg-elev);
+}
+
+.frm-dock .field {
+  margin-bottom: 0.5rem;
+}
+
+.frm-dock textarea {
+  max-height: 6rem;
+}
+
+.frm-dock .frm-several {
+  max-height: 11rem;
+  overflow: auto;
+}
+
+.frm-steps {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.frm-steps > .hint {
+  margin: 0;
+}
+
+.frm-dock[data-open='false'] .frm-steps {
+  margin-bottom: 0.6rem;
+}
+
+/* A phone on its side has little height to give away. */
+@media (max-height: 500px) {
+  .frm-dock[data-open='true'] {
+    position: static;
+  }
+}
+
+/* Fields in a list */
+
+.frm-needed {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.frm-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin: 0.4rem 0 0.8rem;
+  cursor: pointer;
+}
+
+.frm-tick > input {
+  flex: none;
+  margin-top: 0.2rem;
+}
+
+.frm-tick .hint {
+  display: block;
+  margin: 0.1rem 0 0;
+}
+
+.frm-several {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.frm-several > legend {
+  padding: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.frm-split .banner > p:first-child {
+  margin-top: 0;
+}
+
+.frm-several .frm-tick {
+  margin: 0.15rem 0;
+}
+
+.frm-problems {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0.4rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.frm-problems > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.5rem;
+  overflow-wrap: anywhere;
+}
+
+.frm-problems .btn {
+  padding-inline: 0;
+  text-decoration: underline;
+}
+
+.frm-offer,
+.frm-split > .panel:first-child > .banner {
+  margin-top: 0.9rem;
+}
+
+.frm-offer p {
+  margin: 0 0 0.6rem;
+}
+
+.frm-answers {
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.frm-answers > summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.frm-answers > .row {
+  margin-bottom: 0.75rem;
+}
+
+.frm-copies {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.frm-copies > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Making a form */
+
+.frm-made {
+  position: absolute;
+}
+
+.frm-grab {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 0.3em;
+  overflow: hidden;
+  border: 1px solid #1c5e41;
+  border-radius: 1px;
+  background: rgb(232 244 237 / 0.8);
+  color: #1c5e41;
+  text-align: start;
+  white-space: nowrap;
+  cursor: move;
+  touch-action: none;
+}
+
+/* What a finger can hold. The chosen field gets more of it, and the others leave room for each other. */
+.frm-grab::after {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  content: '';
+  transform: translate(-50%, -50%);
+}
+
+.frm-made[data-kind='words'] > .frm-grab {
+  align-items: flex-start;
+  padding: 0;
+  /* Lines past the box are printed too. */
+  overflow: visible;
+  border-style: dashed;
+  background: none;
+  color: #14161c;
+  line-height: 1.35;
+  white-space: pre-wrap;
+}
+
+.frm-made[data-on='true'] {
+  z-index: 1;
+  outline: 2px solid #1c5e41;
+  outline-offset: 2px;
+}
+
+.frm-made-label {
+  position: absolute;
+  color: #14161c;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.frm-circle {
+  position: absolute;
+  border: 1px solid #1c5e41;
+  border-radius: 50%;
+  background: #fff;
+  pointer-events: none;
+}
+
+.frm-circle > span {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 0.45em);
+  color: #14161c;
+  line-height: 1;
+  white-space: nowrap;
+  transform: translateY(-50%);
+}
+
+.frm-corner {
+  position: absolute;
+  right: -8px;
+  bottom: -8px;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #1c5e41;
+  cursor: nwse-resize;
+  touch-action: none;
+}
+
+.frm-corner::after {
+  position: absolute;
+  inset: -6px -22px -22px -6px;
+  content: '';
+}
+
+.frm-editor h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+}
+
+.frm-save {
+  display: grid;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+@media (pointer: coarse) {
+  .frm-page .frm-spot,
+  .frm-page .frm-mark > input,
+  .frm-page .frm-grab {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .frm-grab::after {
+    width: max(100%, 24px);
+    height: max(100%, 24px);
+  }
+
+  .frm-made[data-on='true'] > .frm-grab::after {
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+  }
+
+  .frm-corner {
+    right: -20px;
+    bottom: -20px;
+  }
+
+  .frm-corner::after {
+    inset: -8px -20px -20px -8px;
+  }
+
+  .frm-tick {
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .frm-tick > input {
+    margin-top: 0;
+  }
+
+  .frm-answers > summary {
+    padding-block: 0.7rem;
+  }
+}

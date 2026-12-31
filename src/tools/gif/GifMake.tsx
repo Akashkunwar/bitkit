@@ -1,30 +1,47 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Trash2, X } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Download, Film, Trash2, X } from 'lucide-react'
 import { DropZone } from '../../components/DropZone'
+import { ErrorText } from '../../components/ErrorText'
+import { HexInput } from '../../components/HexInput'
+import { JobProgress } from '../../components/JobProgress'
+import { SaveBar } from '../../components/SaveBar'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
 import { SortableGrid } from '../../components/SortableGrid'
+import { StatusText } from '../../components/StatusText'
+import { WholeInput } from '../../components/WholeInput'
+import { ANIM_KINDS, sizeFromSample, type AnimJob, type AnimKind } from '../../lib/animEncode'
+import { mayMove, openAnimation } from '../../lib/animFrames'
+import { canMakeWebp, makeAnimation } from '../../lib/animJobs'
 import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
-import { useToolSettings } from '../../lib/prefs'
-import { decodeImage } from '../../lib/image/compress'
-import { useImageList } from '../../lib/image/useImageList'
-import { createGifPaletteBuilder, GifWriter, indexGifFrame, type GifEncodeOptions } from '../../lib/gif'
 import {
-  estimateGifBytes,
+  animationBeats,
+  GIF_MAX_EDGE,
   gifOutputSize,
-  msToCs,
-  placeImage,
+  PLAY_ORDERS,
   playsLabel,
+  sampleBeats,
+  type Beat,
+  type Caption,
   type GifFit,
   type GifShape,
   type Size,
 } from '../../lib/gifMaker'
+import { useI18n } from '../../lib/i18n'
+import { useImageList } from '../../lib/image/useImageList'
+import { isColour, oneOf, useToolSettings, type SettingRules } from '../../lib/prefs'
+import { useUnsavedWork } from '../../lib/unsaved'
+import { Captions } from './Captions'
+import { GifPreview } from './GifPreview'
+import { painter, type Picture } from './paint'
 
 const DEFAULTS = {
   delayMs: 500,
   timing: 'same' as 'same' | 'each',
   plays: 0,
+  order: 'forward' as (typeof PLAY_ORDERS)[number],
+  fadeMs: 0,
   width: 480,
   shape: 'first' as GifShape,
   fit: 'fit' as GifFit,
@@ -32,61 +49,155 @@ const DEFAULTS = {
   transparent: false,
   colors: 256,
   dither: true,
+  format: 'gif' as AnimKind,
+  lossy: 0,
+  quality: 80,
+  captionSize: 10,
+  captionColor: '#ffffff',
+  captionEdge: true,
 }
 
-type Settings = typeof DEFAULTS
-type Source = { width: number; height: number; image: CanvasImageSource }
-type Result = { file: File; url: string; frames: number; size: Size }
+const SHORTEST_MS = 20
+const LONGEST_MS = 60_000
+const RULES: SettingRules<typeof DEFAULTS> = {
+  delayMs: { min: SHORTEST_MS, max: LONGEST_MS },
+  timing: ['same', 'each'],
+  plays: { min: 0, max: 65_535 },
+  order: PLAY_ORDERS,
+  fadeMs: { min: 0, max: 2000 },
+  width: { min: 16, max: GIF_MAX_EDGE },
+  shape: oneOf<GifShape>({ first: 1, '1:1': 1, '4:3': 1, '3:4': 1, '16:9': 1, '9:16': 1 }),
+  fit: oneOf<GifFit>({ fit: 1, fill: 1 }),
+  background: isColour,
+  colors: { min: 2, max: 256 },
+  format: ANIM_KINDS,
+  lossy: { min: 0, max: 100 },
+  quality: { min: 10, max: 100 },
+  captionSize: { min: 3, max: 30 },
+  captionColor: isColour,
+}
+
+const FILES: Record<AnimKind, { name: string; ending: string; type: string }> = {
+  gif: { name: 'GIF', ending: 'gif', type: 'image/gif' },
+  webp: { name: 'WebP', ending: 'webp', type: 'image/webp' },
+  apng: { name: 'PNG', ending: 'png', type: 'image/png' },
+}
+
+type Result = { file: File; url: string; frames: number; size: Size; kind: AnimKind }
 
 const MAX_FRAMES = 300
-const PREVIEW_EDGE = 360
-
-const tick = () => new Promise<void>((resolve) => window.setTimeout(resolve, 0))
-
-/** Draws one picture into the frame: background (unless transparent), then the picture placed by fit. */
-function drawFrame(ctx: CanvasRenderingContext2D, source: Source, size: Size, settings: Settings): void {
-  ctx.setTransform(1, 0, 0, 1, 0, 0)
-  ctx.clearRect(0, 0, size.width, size.height)
-  if (!settings.transparent) {
-    ctx.fillStyle = settings.background
-    ctx.fillRect(0, 0, size.width, size.height)
-  }
-  const rect = placeImage(source, size, settings.fit)
-  ctx.imageSmoothingQuality = 'high'
-  ctx.drawImage(source.image, rect.x, rect.y, rect.width, rect.height)
-}
-
-function encodeOptions(settings: Settings): GifEncodeOptions {
-  return {
-    plays: settings.plays,
-    colors: settings.colors,
-    dither: settings.dither,
-    transparent: settings.transparent,
-  }
-}
+/** Frames shown before "Show all": on a phone the page cannot be scrolled by a finger that lands on one. */
+const SHOWN_FRAMES = 12
 
 type Props = { incoming: { files: File[]; id: number } | null; onTaken: () => void }
 
 export function GifMake({ incoming, onTaken }: Props) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const { items, add, remove, clear, move } = useImageList()
-  const { settings, update } = useToolSettings('gif', DEFAULTS)
+  useUnsavedWork(items.length > 1 ? items : null)
+  const { settings, update } = useToolSettings('gif', DEFAULTS, RULES)
+  /** Delays that were typed, by item. */
   const [delays, setDelays] = useState<Record<string, number>>({})
-  const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState(0)
-  const [stage, setStage] = useState('')
+  /** Delays that came with an animation, by its frame. */
+  const own = useRef(new WeakMap<File, number>())
+  const [captions, setCaptions] = useState<Caption[]>([])
+  const [opening, setOpening] = useState<{ name: string; done: number } | null>(null)
+  const openRun = useRef<AbortController | null>(null)
+  const [making, setMaking] = useState<number | null>(null)
+  const makeRun = useRef<AbortController | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
   const [result, setResult] = useState<Result | null>(null)
   const [estimate, setEstimate] = useState<number | null>(null)
-  const sources = useRef(new Map<string, Source>())
-  const pending = useRef(new Set<string>())
-  const [decoded, setDecoded] = useState(0)
-  const [decodeErrors, setDecodeErrors] = useState<Record<string, string>>({})
-  const previewRef = useRef<HTMLCanvasElement>(null)
-  const cancelRef = useRef(false)
+  const [showAll, setShowAll] = useState(false)
+  const small = useRef(new Map<string, Picture>())
+  const [ready, setReady] = useState(0)
+  const [webp] = useState(canMakeWebp)
 
+  /** Pictures in the list, also those added since the last time the page was drawn. */
+  const held = useRef(0)
+  held.current = items.length
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+      openRun.current?.abort()
+      makeRun.current?.abort()
+    }
+  }, [])
+
+  // Files dropped while others are still opening wait for their turn.
+  const line = useRef<Promise<void>>(Promise.resolve())
   const addFiles = (files: File[]) => {
-    const count = add(files)
-    setError(count ? null : 'Those files are not images.')
+    line.current = line.current.then(() => (alive.current ? openFiles(files) : undefined))
+  }
+  const openFiles = async (files: File[]) => {
+    const run = (openRun.current = new AbortController())
+    setError(null)
+    setNote(null)
+    const found: File[] = []
+    let room = MAX_FRAMES - held.current
+    let cutOff = false
+    try {
+      for (const file of files) {
+        if (room <= 0) {
+          cutOff = true
+          break
+        }
+        if (!mayMove(file)) {
+          found.push(file)
+          room -= 1
+          continue
+        }
+        setOpening({ name: file.name, done: 0 })
+        const opened = await openAnimation(file, room, run.signal, (done) =>
+          setOpening({ name: file.name, done }),
+        ).catch((problem: unknown) => {
+          if (run.signal.aborted) throw problem
+          // A still picture is read again as one. A GIF that cannot be read says so there.
+          return null
+        })
+        if (run.signal.aborted) return
+        if (!opened) {
+          found.push(file)
+          room -= 1
+          continue
+        }
+        opened.files.forEach((frame, at) =>
+          own.current.set(frame, Math.max(SHORTEST_MS, Math.min(LONGEST_MS, Math.round(opened.delays[at])))),
+        )
+        if (!held.current && !found.length)
+          update({
+            timing: 'each',
+            plays: opened.plays,
+            shape: 'first',
+            width: Math.max(16, Math.min(GIF_MAX_EDGE, opened.width)),
+            transparent: opened.seeThrough,
+          })
+        else update({ timing: 'each' })
+        found.push(...opened.files)
+        room -= opened.files.length
+        cutOff ||= opened.total > opened.files.length
+      }
+    } catch {
+      return
+    } finally {
+      if (openRun.current === run) setOpening(null)
+    }
+    const count = add(found)
+    held.current += count
+    if (!count && found.length) setError(L('Those files are not pictures.', 'ये फ़ाइलें तस्वीरें नहीं हैं।'))
+    if (cutOff)
+      setNote(
+        count
+          ? L(`Only the first ${MAX_FRAMES} frames were taken.`, `सिर्फ़ पहले ${MAX_FRAMES} फ़्रेम लिए गए।`)
+          : L(
+              `There are ${MAX_FRAMES} frames already, which is the most. Remove some to add others.`,
+              `पहले से ${MAX_FRAMES} फ़्रेम हैं, इससे ज़्यादा नहीं आते। और जोड़ने के लिए कुछ हटाएँ।`,
+            ),
+      )
   }
 
   useEffect(() => {
@@ -97,199 +208,169 @@ export function GifMake({ incoming, onTaken }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incoming])
 
-  // Full-size decodes, one per item, released when the item goes.
+  // The preview plays the small pictures of the list. The files are opened again to make the animation.
   useEffect(() => {
-    const cache = sources.current
-    return () => {
-      for (const source of cache.values()) {
-        if ('close' in source.image && typeof source.image.close === 'function') source.image.close()
-      }
-      cache.clear()
-    }
-  }, [])
-
-  useEffect(() => {
+    const kept = small.current
     const ids = new Set(items.map((item) => item.id))
-    for (const [id, source] of sources.current) {
-      if (ids.has(id)) continue
-      if ('close' in source.image && typeof source.image.close === 'function') source.image.close()
-      sources.current.delete(id)
+    for (const id of kept.keys()) if (!ids.has(id)) kept.delete(id)
+    for (const { id, thumbUrl, width, height } of items) {
+      if (!thumbUrl || !width || kept.has(id)) continue
+      const image = new Image()
+      kept.set(id, { image, width, height })
+      image.onload = () => setReady((n) => n + 1)
+      image.src = thumbUrl
     }
-    for (const item of items) {
-      if (item.error || decodeErrors[item.id] || sources.current.has(item.id) || pending.current.has(item.id)) continue
-      pending.current.add(item.id)
-      void decodeImage(item.file)
-        .then((image) => {
-          const width = 'naturalWidth' in image && image.naturalWidth ? image.naturalWidth : image.width
-          const height = 'naturalHeight' in image && image.naturalHeight ? image.naturalHeight : image.height
-          sources.current.set(item.id, { width, height, image: image as CanvasImageSource })
-          setDecoded((n) => n + 1)
-        })
-        .catch((err: unknown) => {
-          const message = err instanceof Error ? err.message : 'Could not read this image.'
-          setDecodeErrors((current) => ({ ...current, [item.id]: message }))
-        })
-        .finally(() => pending.current.delete(item.id))
-    }
-  }, [items, decodeErrors])
+  }, [items])
 
+  const delayOf = useCallback(
+    (item: { id: string; file: File }) =>
+      settings.timing === 'each'
+        ? (delays[item.id] ?? own.current.get(item.file) ?? settings.delayMs)
+        : settings.delayMs,
+    [delays, settings.timing, settings.delayMs],
+  )
   const frames = useMemo(
     () =>
-      items
-        .map((item) => {
-          const source = sources.current.get(item.id)
-          if (!source) return null
-          const ms = settings.timing === 'each' ? (delays[item.id] ?? settings.delayMs) : settings.delayMs
-          return { id: item.id, source, delayCs: msToCs(ms) }
-        })
-        .filter((f): f is { id: string; source: Source; delayCs: number } => f !== null)
-        .slice(0, MAX_FRAMES),
-    // `decoded` changes whenever a new source lands in the ref.
+      items.flatMap((item) => {
+        const picture = small.current.get(item.id)
+        const loaded = picture && (picture.image as HTMLImageElement).complete
+        return loaded && !item.error ? [{ id: item.id, file: item.file, picture, ms: delayOf(item) }] : []
+      }),
+    // `ready` changes whenever a small picture has loaded into the ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [items, decoded, delays, settings.timing, settings.delayMs],
+    [items, ready, delayOf],
+  )
+  const waiting = items.some((item) => !item.error) && frames.length < items.filter((item) => !item.error).length
+  const pictures = useMemo(() => frames.map((frame) => frame.picture), [frames])
+  const beats = useMemo(
+    () =>
+      animationBeats(
+        frames.map((frame) => frame.ms),
+        { order: settings.order, fadeMs: settings.fadeMs, repeats: settings.plays !== 1 },
+      ),
+    [frames, settings.order, settings.fadeMs, settings.plays],
+  )
+  const first = frames[0]?.picture
+  const size = useMemo(
+    () => (first ? gifOutputSize(first, settings.width, settings.shape) : null),
+    [first, settings.width, settings.shape],
+  )
+  const totalMs = beats.reduce((sum, beat) => sum + beat.ms, 0)
+  const kind = settings.format
+  const canMake = kind !== 'webp' || webp
+
+  const jobFor = useCallback(
+    (moments: Beat[], at: Size): AnimJob => ({
+      kind: settings.format,
+      ...at,
+      delays: moments.map((beat) => beat.ms),
+      plays: settings.plays,
+      colors: settings.colors,
+      dither: settings.dither,
+      transparent: settings.transparent,
+      lossy: settings.lossy,
+      quality: settings.quality / 100,
+    }),
+    [settings],
   )
 
-  const size = frames.length ? gifOutputSize(frames[0].source, settings.width, settings.shape) : null
-  const totalMs = frames.reduce((sum, f) => sum + f.delayCs * 10, 0)
-
-  // Animated preview at a small scale. Settings changes restart it.
+  // Any change makes the last file and the last guess old, and so what is being made right now.
   useEffect(() => {
-    const canvas = previewRef.current
-    if (!canvas || !size || !frames.length) return
-    const scale = Math.min(1, PREVIEW_EDGE / Math.max(size.width, size.height))
-    const view = {
-      width: Math.max(1, Math.round(size.width * scale)),
-      height: Math.max(1, Math.round(size.height * scale)),
-    }
-    canvas.width = view.width
-    canvas.height = view.height
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-    let index = 0
-    let timer = 0
-    const show = () => {
-      const frame = frames[index]
-      drawFrame(ctx, frame.source, view, settings)
-      index = (index + 1) % frames.length
-      if (frames.length > 1) timer = window.setTimeout(show, Math.max(20, frame.delayCs * 10))
-    }
-    show()
-    return () => window.clearTimeout(timer)
-    // size is derived from frames and settings.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frames, settings])
-
-  // Size estimate: encode up to three frames for real and scale up.
+    makeRun.current?.abort()
+    setResult(null)
+    setEstimate(null)
+  }, [beats, settings, captions])
   useEffect(() => {
-    if (!size || !frames.length) {
-      setEstimate(null)
-      return
-    }
-    let live = true
-    const timer = window.setTimeout(() => {
-      try {
-        const canvas = document.createElement('canvas')
-        canvas.width = size.width
-        canvas.height = size.height
-        const ctx = canvas.getContext('2d', { willReadFrequently: true })
-        if (!ctx) return
-        const pick = [...new Set([0, Math.floor(frames.length / 2), frames.length - 1])]
-        const options = encodeOptions(settings)
-        const builder = createGifPaletteBuilder(options, size.width * size.height * pick.length)
-        const pixels = pick.map((i) => {
-          drawFrame(ctx, frames[i].source, size, settings)
-          const data = ctx.getImageData(0, 0, size.width, size.height).data
-          builder.add(data)
-          return data
-        })
-        const palette = builder.finish()
-        const sizes = pixels.map((rgba) => {
-          const writer = new GifWriter(size.width, size.height, palette, { plays: 1 })
-          const before = writer.size
-          writer.addFrame(indexGifFrame({ ...size, rgba, delayCs: 10 }, palette, options), 10)
-          return writer.size - before
-        })
-        if (live) setEstimate(estimateGifBytes(sizes, frames.length))
-      } catch {
-        if (live) setEstimate(null)
-      }
-    }, 450)
-    return () => {
-      live = false
-      window.clearTimeout(timer)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [frames, settings])
-
-  // A new result replaces the old one; the last one is released on unmount.
-  useEffect(() => {
-    return () => {
-      if (result) URL.revokeObjectURL(result.url)
-    }
+    if (result) return () => URL.revokeObjectURL(result.url)
   }, [result])
 
-  // Any change makes the last GIF stale.
+  // A guess at the size: a few frames are made for real.
+  const idle = making === null && !result && !waiting
   useEffect(() => {
-    setResult(null)
-  }, [frames, settings])
+    if (!size || !beats.length || !idle || !canMake) return
+    const run = new AbortController()
+    const timer = window.setTimeout(async () => {
+      const picks = sampleBeats(beats.length).map((at) => beats[at])
+      const draw = painter(
+        frames.map((frame) => frame.file),
+        size,
+        settings,
+        captions,
+      )
+      try {
+        const made = await makeAnimation(jobFor(picks, size), (at) => draw.draw(picks[at]), run.signal)
+        if (!run.signal.aborted) setEstimate(sizeFromSample(made.sizes, beats.length))
+      } catch {
+        /* No guess, then. Making it says what is wrong. */
+      } finally {
+        draw.close()
+      }
+    }, 700)
+    return () => {
+      window.clearTimeout(timer)
+      run.abort()
+    }
+  }, [beats, frames, size, settings, captions, idle, canMake, jobFor])
 
   const make = async () => {
-    if (!size || !frames.length) return
-    setBusy(true)
+    if (!size || !beats.length) return
+    const run = (makeRun.current = new AbortController())
+    setMaking(0)
     setError(null)
     setResult(null)
-    setProgress(0)
-    cancelRef.current = false
+    const draw = painter(
+      frames.map((frame) => frame.file),
+      size,
+      settings,
+      captions,
+    )
     try {
-      const canvas = document.createElement('canvas')
-      canvas.width = size.width
-      canvas.height = size.height
-      const ctx = canvas.getContext('2d', { willReadFrequently: true })
-      if (!ctx) throw new Error('Canvas is unavailable in this browser.')
-      const options = encodeOptions(settings)
-      const render = (i: number) => {
-        drawFrame(ctx, frames[i].source, size, settings)
-        return ctx.getImageData(0, 0, size.width, size.height).data
-      }
-      // Pass 1: gather colours from every frame without keeping the pixels.
-      setStage('Choosing colours')
-      const builder = createGifPaletteBuilder(options, size.width * size.height * frames.length)
-      for (let i = 0; i < frames.length; i += 1) {
-        builder.add(render(i))
-        setProgress((0.3 * (i + 1)) / frames.length)
-        await tick()
-        if (cancelRef.current) throw new Error('Cancelled.')
-      }
-      const palette = builder.finish()
-      // Pass 2: index and compress one frame at a time.
-      setStage('Encoding frames')
-      const writer = new GifWriter(size.width, size.height, palette, options)
-      for (let i = 0; i < frames.length; i += 1) {
-        const rgba = render(i)
-        writer.addFrame(
-          indexGifFrame({ ...size, rgba, delayCs: frames[i].delayCs }, palette, options),
-          frames[i].delayCs,
-        )
-        setProgress(0.3 + (0.7 * (i + 1)) / frames.length)
-        await tick()
-        if (cancelRef.current) throw new Error('Cancelled.')
-      }
-      const bytes = writer.finish()
-      const file = new File([bytes.slice().buffer as ArrayBuffer], 'animation.gif', { type: 'image/gif' })
-      setResult({ file, url: URL.createObjectURL(file), frames: frames.length, size })
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not make the GIF.'
-      setError(message === 'Cancelled.' ? null : message)
+      const made = await makeAnimation(jobFor(beats, size), (at) => draw.draw(beats[at]), run.signal, setMaking)
+      const { ending, type } = FILES[kind]
+      const file = new File([made.bytes as BlobPart], `animation.${ending}`, { type })
+      setResult({ file, url: URL.createObjectURL(file), frames: made.frames, size, kind })
+    } catch (problem) {
+      if (run.signal.aborted) return
+      setError(
+        problem instanceof Error && problem.message
+          ? problem.message
+          : L(
+              'The animation did not fit in memory. Make it smaller, or use fewer frames.',
+              'एनिमेशन मेमोरी में नहीं समाया। इसे छोटा करें या कम फ़्रेम रखें।',
+            ),
+      )
     } finally {
-      setBusy(false)
-      setStage('')
+      draw.close()
+      setMaking(null)
     }
   }
 
-  const fileError = items
-    .map((item) => item.error ?? decodeErrors[item.id])
-    .find((message): message is string => Boolean(message))
-  const shownError = error ?? fileError ?? null
+  const unread = items.filter((item) => item.error)
+  const messages = (
+    <>
+      {opening ? (
+        <JobProgress
+          label={L(`Opening ${opening.name}`, `${opening.name} खुल रही है`)}
+          value={opening.done}
+          onStop={() => openRun.current?.abort()}
+        />
+      ) : null}
+      <ErrorText>{error}</ErrorText>
+      {unread.length ? (
+        <ErrorText>
+          {L(
+            `Could not open ${unread.map((item) => item.name).join(', ')}. It is left out.`,
+            `${unread.map((item) => item.name).join(', ')} नहीं खुली। इसे छोड़ दिया गया है।`,
+          )}
+        </ErrorText>
+      ) : null}
+      {note ? (
+        <p className="hint" role="status">
+          {note}
+        </p>
+      ) : null}
+    </>
+  )
 
   if (!items.length) {
     return (
@@ -297,260 +378,400 @@ export function GifMake({ incoming, onTaken }: Props) {
         <DropZone
           multiple
           accept="image/*"
-          label="Drop the pictures for each frame."
-          hint="PNG, JPG, WebP or GIF (first frame). Up to 300 frames; drag to reorder."
-          buttonLabel="Choose images"
-          onFiles={addFiles}
+          label={L(
+            'Drop the pictures, or a moving GIF, WebP or PNG.',
+            'तस्वीरें, या चलती GIF, WebP या PNG यहाँ छोड़ें।',
+          )}
+          hint={L(
+            'A moving picture opens with all its frames and their timing. Up to 300 frames.',
+            'चलती तस्वीर अपने सारे फ़्रेम और उनके समय के साथ खुलती है। 300 फ़्रेम तक।',
+          )}
+          buttonLabel={L('Choose pictures', 'तस्वीरें चुनें')}
+          onFiles={(files) => addFiles(files)}
         />
-        {shownError ? (
-          <p className="status-bad" role="alert">
-            {shownError}
-          </p>
-        ) : null}
+        {messages}
       </>
     )
   }
 
-  return (
-    <div className="split">
-      <section className="panel">
-        <div className="toolbar">
-          <div className="toolbar-group">
-            <strong>
-              {items.length} {items.length === 1 ? 'frame' : 'frames'}
-            </strong>
-            {size ? (
-              <span className="muted">
-                · {size.width} × {size.height}px · {(totalMs / 1000).toFixed(2)} s
-              </span>
-            ) : null}
-          </div>
-          <button type="button" className="btn btn-sm btn-danger" onClick={clear} disabled={busy}>
-            <Trash2 size={15} aria-hidden="true" />
-            Clear
-          </button>
-        </div>
-        <h2 className="gifm-title">Preview</h2>
-        <div className="preview-frame gifm-stage">
-          {frames.length ? (
-            <canvas ref={previewRef} role="img" aria-label="Animated preview of the GIF" />
-          ) : (
-            <span className="spinner" aria-label="Loading images" />
-          )}
-        </div>
-        {items.length > MAX_FRAMES ? <p className="hint">Only the first {MAX_FRAMES} frames are used.</p> : null}
+  const { name } = FILES[kind]
+  const actions = result ? (
+    <button type="button" className="btn btn-primary" onClick={() => void downloadNamed(result.file, result.file.name)}>
+      <Download size={16} aria-hidden="true" />
+      {L(
+        `Download ${FILES[result.kind].name} · ${formatBytes(result.file.size)}`,
+        `${FILES[result.kind].name} डाउनलोड करें · ${formatBytes(result.file.size)}`,
+      )}
+    </button>
+  ) : making !== null ? (
+    <JobProgress
+      label={L(`Making the ${name}`, `${name} बन रही है`)}
+      value={making}
+      onStop={() => makeRun.current?.abort()}
+    />
+  ) : (
+    <button
+      type="button"
+      className="btn btn-primary"
+      disabled={!frames.length || waiting || !!opening || !canMake}
+      onClick={() => void make()}
+    >
+      <Film size={16} aria-hidden="true" />
+      {L(`Make ${name}`, `${name} बनाएँ`)}
+    </button>
+  )
+  const shown = showAll ? items : items.slice(0, SHOWN_FRAMES)
+  const playChoices = [...new Set([0, 1, 2, 3, 5, 10, settings.plays])].sort((a, b) => a - b)
 
-        <h2 className="gifm-title">Frames</h2>
-        <SortableGrid
-          ariaLabel="Frame order"
-          items={items}
-          getKey={(item) => item.id}
-          getLabel={(item) => item.name}
-          onMove={move}
-          renderMedia={(item) => (item.thumbUrl ? <img src={item.thumbUrl} alt="" draggable={false} /> : null)}
-          renderActions={(item, index) => (
-            <>
-              {settings.timing === 'each' ? (
-                <label className="gifm-delay">
-                  <span className="visually-hidden">Delay for frame {index + 1}, milliseconds</span>
-                  <input
-                    type="number"
-                    min={20}
-                    max={60000}
-                    step={10}
-                    value={delays[item.id] ?? settings.delayMs}
-                    onChange={(e) => {
-                      const value = Number(e.target.value)
-                      setDelays((current) => ({ ...current, [item.id]: Number.isFinite(value) ? value : 0 }))
-                    }}
-                    onPointerDown={(e) => e.stopPropagation()}
-                  />
-                </label>
+  return (
+    <>
+      <div className="split">
+        <section className="panel gifm-make" data-each={settings.timing === 'each' || undefined}>
+          <div className="toolbar">
+            <div className="toolbar-group">
+              <strong>
+                {L(`${items.length} ${items.length === 1 ? 'frame' : 'frames'}`, `${items.length} फ़्रेम`)}
+              </strong>
+              {size ? (
+                <span className="muted">
+                  · {size.width}×{size.height} px · {(totalMs / 1000).toFixed(2)} {L('s', 'से.')}
+                </span>
               ) : null}
-              <button
-                type="button"
-                className="icon-btn"
-                aria-label={`Remove ${item.name}`}
-                onClick={() => remove(item.id)}
-              >
-                <X size={15} aria-hidden="true" />
-              </button>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              onClick={() => {
+                const before = captions
+                setCaptions([])
+                clear(() => setCaptions(before))
+              }}
+              disabled={making !== null}
+            >
+              <Trash2 size={15} aria-hidden="true" />
+              {L('Clear', 'साफ़ करें')}
+            </button>
+          </div>
+          {result ? (
+            <div className="gifm-result">
+              <h2 className="gifm-title">{L('Ready', 'तैयार')}</h2>
+              <div className="preview-frame">
+                <img src={result.url} alt={L('The finished animation', 'तैयार एनिमेशन')} />
+              </div>
+              <p className="hint">
+                {result.size.width}×{result.size.height} px ·{' '}
+                {L(`${result.frames} ${result.frames === 1 ? 'frame' : 'frames'}`, `${result.frames} फ़्रेम`)} ·{' '}
+                {formatBytes(result.file.size)} · {playsLabel(settings.plays, language)}
+              </p>
+              <SendTo from="gif" files={[result.file]} />
+            </div>
+          ) : (
+            <>
+              <h2 className="gifm-title">{L('Preview', 'झलक')}</h2>
+              {size && frames.length ? (
+                <GifPreview beats={beats} pictures={pictures} size={size} look={settings} captions={captions} />
+              ) : (
+                <div className="preview-frame gifm-stage">
+                  {unread.length < items.length ? (
+                    <span
+                      className="spinner"
+                      role="img"
+                      aria-label={L('Opening the pictures', 'तस्वीरें खुल रही हैं')}
+                    />
+                  ) : null}
+                </div>
+              )}
             </>
           )}
-        />
-        <div style={{ marginTop: '1rem' }}>
-          <DropZone compact multiple accept="image/*" label="Add more frames" buttonLabel="Add" onFiles={addFiles} />
-        </div>
-      </section>
+          <StatusText>
+            {result
+              ? L(
+                  `The ${FILES[result.kind].name} is ready, ${formatBytes(result.file.size)}.`,
+                  `${FILES[result.kind].name} तैयार है, ${formatBytes(result.file.size)}।`,
+                )
+              : null}
+          </StatusText>
+          {messages}
 
-      <aside className="panel">
-        <h2>Timing</h2>
-        <Segmented
-          label="Delay"
-          value={settings.timing}
-          onChange={(timing) => update({ timing })}
-          block
-          options={[
-            { value: 'same', label: 'Same for all' },
-            { value: 'each', label: 'Per frame' },
-          ]}
-        />
-        <label className="field">
-          <span>{settings.timing === 'each' ? 'Default delay' : 'Delay per frame'} (ms)</span>
-          <input
-            className="text-input"
-            type="number"
-            min={20}
-            max={60000}
-            step={10}
-            value={settings.delayMs}
-            onChange={(e) => update({ delayMs: Math.max(0, Number(e.target.value) || 0) })}
+          <h2 className="gifm-title">{L('Frames', 'फ़्रेम')}</h2>
+          <SortableGrid
+            ariaLabel={L('Frame order', 'फ़्रेम का क्रम')}
+            items={shown}
+            getKey={(item) => item.id}
+            getLabel={(item) => item.name}
+            onMove={move}
+            renderMedia={(item) => (item.thumbUrl ? <img src={item.thumbUrl} alt="" draggable={false} /> : null)}
+            renderActions={(item, index) => (
+              <>
+                {settings.timing === 'each' ? (
+                  <WholeInput
+                    className="gifm-delay"
+                    label={
+                      <span className="visually-hidden">
+                        {L(`Time for frame ${index + 1}, in milliseconds`, `फ़्रेम ${index + 1} का समय, मिलीसेकंड में`)}
+                      </span>
+                    }
+                    value={delayOf(item)}
+                    min={SHORTEST_MS}
+                    max={LONGEST_MS}
+                    onChange={(ms) => setDelays((now) => ({ ...now, [item.id]: ms }))}
+                  />
+                ) : (
+                  <span className="muted">{index + 1}</span>
+                )}
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={L(`Remove ${item.name}`, `${item.name} हटाएँ`)}
+                  disabled={making !== null}
+                  onClick={() => remove(item.id)}
+                >
+                  <X size={15} aria-hidden="true" />
+                </button>
+              </>
+            )}
           />
-        </label>
-        {settings.timing === 'each' ? <p className="hint">Set each frame's delay under its picture.</p> : null}
-        <label className="field">
-          <span>Playback</span>
-          <select value={settings.plays} onChange={(e) => update({ plays: Number(e.target.value) })}>
-            {[0, 1, 2, 3, 5, 10].map((n) => (
-              <option key={n} value={n}>
-                {playsLabel(n)}
-              </option>
-            ))}
-          </select>
-        </label>
+          {items.length > SHOWN_FRAMES ? (
+            <button type="button" className="btn gifm-all" onClick={() => setShowAll(!showAll)}>
+              {showAll ? L('Show fewer', 'कम दिखाएँ') : L(`Show all ${items.length}`, `सभी ${items.length} दिखाएँ`)}
+            </button>
+          ) : null}
+          <div className="gifm-more">
+            <DropZone
+              compact
+              multiple
+              accept="image/*"
+              label={L('Add more frames', 'और फ़्रेम जोड़ें')}
+              buttonLabel={L('Add', 'जोड़ें')}
+              onFiles={(files) => addFiles(files)}
+            />
+          </div>
+        </section>
 
-        <h2>Size</h2>
-        <div className="grid-2">
+        <aside className="panel stack pf-stack">
+          <h2>{L('File', 'फ़ाइल')}</h2>
+          <Segmented
+            label={L('File type', 'फ़ाइल का प्रकार')}
+            value={kind}
+            onChange={(format) => update({ format })}
+            block
+            options={ANIM_KINDS.map((value) => ({ value, label: FILES[value].name }))}
+          />
+          {canMake ? (
+            <p className="hint">
+              {kind === 'gif'
+                ? L(
+                    'GIF plays everywhere, with up to 256 colours a frame.',
+                    'GIF हर जगह चलती है, हर फ़्रेम में 256 रंग तक।',
+                  )
+                : kind === 'webp'
+                  ? L(
+                      'WebP is much smaller, with full colour. Newer apps and browsers play it.',
+                      'WebP काफ़ी छोटी और पूरे रंगों वाली होती है। नए ऐप और ब्राउज़र इसे चलाते हैं।',
+                    )
+                  : L(
+                      'A moving PNG keeps every colour exactly, and is often the largest file.',
+                      'चलती PNG हर रंग हूबहू रखती है, पर फ़ाइल अक्सर सबसे बड़ी होती है।',
+                    )}
+            </p>
+          ) : (
+            <ErrorText report={false}>
+              {L(
+                'This browser cannot make WebP pictures. Choose GIF or PNG, or open this page in Chrome, Edge or Firefox.',
+                'यह ब्राउज़र WebP तस्वीरें नहीं बना सकता। GIF या PNG चुनें, या यह पेज Chrome, Edge या Firefox में खोलें।',
+              )}
+            </ErrorText>
+          )}
+          {kind === 'webp' ? (
+            <label className="field">
+              <span>
+                {L('Quality', 'गुणवत्ता')} · {settings.quality}%
+              </span>
+              <input
+                type="range"
+                min={10}
+                max={100}
+                step={5}
+                value={settings.quality}
+                onChange={(event) => update({ quality: Number(event.target.value) })}
+              />
+            </label>
+          ) : null}
+          {kind === 'gif' ? (
+            <>
+              <label className="field">
+                <span>
+                  {L('Smaller file, less detail', 'छोटी फ़ाइल, कम बारीकी')} · {settings.lossy}%
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  step={5}
+                  value={settings.lossy}
+                  onChange={(event) => update({ lossy: Number(event.target.value) })}
+                />
+              </label>
+              <label className="field">
+                <span>{L('Colours', 'रंग')}</span>
+                <select value={settings.colors} onChange={(event) => update({ colors: Number(event.target.value) })}>
+                  {[256, 128, 64, 32, 16].map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="row gifm-tick">
+                <input
+                  type="checkbox"
+                  checked={settings.dither}
+                  onChange={(event) => update({ dither: event.target.checked })}
+                />
+                <span>{L('Smoother shades (larger file)', 'रंगों का नरम मेल (बड़ी फ़ाइल)')}</span>
+              </label>
+            </>
+          ) : null}
+
+          <h2>{L('Movement', 'चाल')}</h2>
+          <Segmented
+            label={L('Direction', 'दिशा')}
+            value={settings.order}
+            onChange={(order) => update({ order })}
+            block
+            options={[
+              { value: 'forward', label: L('Forwards', 'सीधा') },
+              { value: 'backward', label: L('Backwards', 'उल्टा') },
+              { value: 'both', label: L('There and back', 'आना-जाना') },
+            ]}
+          />
+          <Segmented
+            label={L('Time for each frame', 'हर फ़्रेम का समय')}
+            value={settings.timing}
+            onChange={(timing) => update({ timing })}
+            block
+            options={[
+              { value: 'same', label: L('Same for all', 'सबका एक सा') },
+              { value: 'each', label: L('Its own', 'अपना-अपना') },
+            ]}
+          />
+          {settings.timing === 'each' ? (
+            <p className="hint">{L('Type the time under each picture.', 'हर तस्वीर के नीचे उसका समय लिखें।')}</p>
+          ) : (
+            <WholeInput
+              label={L('Milliseconds (1000 is one second)', 'मिलीसेकंड (1000 यानी एक सेकंड)')}
+              value={settings.delayMs}
+              min={SHORTEST_MS}
+              max={LONGEST_MS}
+              onChange={(delayMs) => update({ delayMs })}
+            />
+          )}
           <label className="field">
-            <span>Width (px)</span>
+            <span>
+              {L('Fade into the next picture', 'अगली तस्वीर में धीरे-धीरे बदले')} ·{' '}
+              {settings.fadeMs ? `${(settings.fadeMs / 1000).toFixed(1)} ${L('s', 'से.')}` : L('off', 'बंद')}
+            </span>
             <input
-              className="text-input"
-              type="number"
-              min={16}
-              max={1600}
-              step={10}
-              value={settings.width}
-              onChange={(e) => update({ width: Number(e.target.value) || 16 })}
+              type="range"
+              min={0}
+              max={2000}
+              step={100}
+              value={settings.fadeMs}
+              onChange={(event) => update({ fadeMs: Number(event.target.value) })}
             />
           </label>
+          {settings.fadeMs && kind === 'gif' ? (
+            <p className="hint">
+              {L(
+                'A fade makes a GIF much larger. WebP copes better.',
+                'इससे GIF बहुत बड़ी हो जाती है। WebP में कम फ़र्क पड़ता है।',
+              )}
+            </p>
+          ) : null}
           <label className="field">
-            <span>Shape</span>
-            <select value={settings.shape} onChange={(e) => update({ shape: e.target.value as GifShape })}>
-              <option value="first">Like the first picture</option>
-              <option value="1:1">Square</option>
-              <option value="4:3">4 : 3</option>
-              <option value="3:4">3 : 4</option>
-              <option value="16:9">16 : 9</option>
-              <option value="9:16">9 : 16</option>
-            </select>
-          </label>
-        </div>
-        <Segmented
-          label="Pictures in the frame"
-          value={settings.fit}
-          onChange={(fit) => update({ fit })}
-          block
-          options={[
-            { value: 'fit', label: 'Fit (whole picture)' },
-            { value: 'fill', label: 'Fill (crop)' },
-          ]}
-        />
-
-        <h2>Colour</h2>
-        <div className="grid-2">
-          <label className="field">
-            <span>Colours</span>
-            <select value={settings.colors} onChange={(e) => update({ colors: Number(e.target.value) })}>
-              {[256, 128, 64, 32, 16].map((n) => (
+            <span>{L('Repeat', 'दोहराना')}</span>
+            <select value={settings.plays} onChange={(event) => update({ plays: Number(event.target.value) })}>
+              {playChoices.map((n) => (
                 <option key={n} value={n}>
-                  {n}
+                  {playsLabel(n, language)}
                 </option>
               ))}
             </select>
           </label>
-          <label className="field">
-            <span>Background</span>
-            <input
-              type="color"
-              value={settings.background}
-              disabled={settings.transparent}
-              onChange={(e) => update({ background: e.target.value })}
-            />
-          </label>
-        </div>
-        <label className="row">
-          <input type="checkbox" checked={settings.dither} onChange={(e) => update({ dither: e.target.checked })} />
-          Dither (smoother gradients, larger file)
-        </label>
-        <label className="row">
-          <input
-            type="checkbox"
-            checked={settings.transparent}
-            onChange={(e) => update({ transparent: e.target.checked })}
+
+          <Captions
+            captions={captions}
+            onChange={setCaptions}
+            count={Math.max(1, items.length)}
+            most={MAX_FRAMES}
+            look={settings}
+            onLook={update}
           />
-          Keep transparency
-        </label>
-        {settings.transparent ? (
-          <p className="hint">GIF has no partial transparency: pixels are either fully see-through or solid.</p>
-        ) : null}
 
-        {estimate !== null && !result ? <p className="hint">Estimated size: about {formatBytes(estimate)}</p> : null}
-
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn btn-primary btn-lg"
-            disabled={!frames.length || busy}
-            onClick={() => void make()}
-          >
-            {busy ? `${stage}… ${Math.round(progress * 100)}%` : 'Make GIF'}
-          </button>
-          {busy ? (
-            <button type="button" className="btn" onClick={() => (cancelRef.current = true)}>
-              Cancel
-            </button>
-          ) : null}
-        </div>
-        {busy ? (
-          <div
-            className="meter"
-            role="progressbar"
-            aria-label="GIF progress"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progress * 100)}
-          >
-            <div className="meter-fill gifm-fill" style={{ width: `${progress * 100}%` }} />
+          <h2>{L('Size', 'आकार')}</h2>
+          <div className="gifm-pair">
+            <WholeInput
+              label={L('Width in pixels', 'चौड़ाई, पिक्सेल में')}
+              value={settings.width}
+              min={16}
+              max={GIF_MAX_EDGE}
+              onChange={(width) => update({ width })}
+            />
+            <label className="field">
+              <span>{L('Shape', 'आकृति')}</span>
+              <select value={settings.shape} onChange={(event) => update({ shape: event.target.value as GifShape })}>
+                <option value="first">{L('Like the first picture', 'पहली तस्वीर जैसी')}</option>
+                <option value="1:1">{L('Square', 'चौकोर')}</option>
+                <option value="4:3">4 : 3</option>
+                <option value="3:4">3 : 4</option>
+                <option value="16:9">16 : 9</option>
+                <option value="9:16">9 : 16</option>
+              </select>
+            </label>
           </div>
-        ) : null}
-        {shownError ? (
-          <p className="status-bad" role="alert">
-            {shownError}
-          </p>
-        ) : null}
-
-        {result ? (
-          <div className="gifm-result">
-            <h2>Result</h2>
-            <div className="preview-frame">
-              <img src={result.url} alt="The finished GIF" />
-            </div>
-            <p className="hint">
-              {result.size.width} × {result.size.height}px · {result.frames} frames · {formatBytes(result.file.size)} ·{' '}
-              {playsLabel(settings.plays)}
+          <Segmented
+            label={L('Pictures of another shape', 'दूसरी आकृति की तस्वीरें')}
+            value={settings.fit}
+            onChange={(fit) => update({ fit })}
+            block
+            options={[
+              { value: 'fit', label: L('Show whole', 'पूरी दिखे') },
+              { value: 'fill', label: L('Fill and crop', 'भरें और काटें') },
+            ]}
+          />
+          <label className="row gifm-tick">
+            <input
+              type="checkbox"
+              checked={settings.transparent}
+              onChange={(event) => update({ transparent: event.target.checked })}
+            />
+            <span>{L('Keep see-through parts', 'पारदर्शी हिस्से वैसे ही रहें')}</span>
+          </label>
+          {settings.transparent ? (
+            kind === 'gif' ? (
+              <p className="hint">
+                {L(
+                  'In a GIF a pixel is either see-through or solid, so soft edges turn hard.',
+                  'GIF में हर बिंदु या तो पारदर्शी होता है या ठोस, इसलिए नरम किनारे कड़े हो जाते हैं।',
+                )}
+              </p>
+            ) : null
+          ) : (
+            <HexInput
+              label={L('Background', 'पृष्ठभूमि')}
+              value={settings.background}
+              onChange={(background) => update({ background })}
+            />
+          )}
+          {estimate !== null && making === null ? (
+            <p className="hint" role="status">
+              {L(`About ${formatBytes(estimate)}`, `लगभग ${formatBytes(estimate)}`)}
             </p>
-            <button
-              type="button"
-              className="btn btn-primary btn-block"
-              onClick={() => void downloadNamed(result.file, 'animation.gif')}
-            >
-              <Download size={16} aria-hidden="true" />
-              Download GIF
-            </button>
-            <SendTo from="gif" files={[result.file]} />
-          </div>
-        ) : null}
-      </aside>
-    </div>
+          ) : null}
+          <SaveBar panel>{actions}</SaveBar>
+        </aside>
+      </div>
+      <SaveBar>{actions}</SaveBar>
+    </>
   )
 }

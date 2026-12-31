@@ -1,0 +1,47 @@
+.join-editor {
+  scroll-margin-top: calc(var(--header-h) + var(--space-3));
+}
+
+.join-editor .aud-wave {
+  margin-bottom: var(--space-2);
+}
+
+/* As tall as the wave and the two lines under it need, however narrow the card is. */
+.join-clips .thumb-card .thumb-media {
+  grid-template-rows: auto;
+  aspect-ratio: auto;
+}
+
+.join-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+}
+
+.join-clips .thumb-foot .icon-btn[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.join-editor h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+  .join-clips .thumb-index select {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 1rem;
+  }
+
+  /* Two 44px buttons leave no room for a name beside them. */
+  .join-clips .thumb-foot {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .join-clips .thumb-name {
+    flex: 1 0 100%;
+  }
+}

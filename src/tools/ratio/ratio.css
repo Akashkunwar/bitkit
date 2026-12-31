@@ -1,0 +1,80 @@
+.ratio-pair,
+.ratio-new {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 0.6rem;
+}
+
+.ratio-pair {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+}
+
+.ratio-pair .field,
+.ratio-new .field {
+  margin: 0;
+}
+
+.ratio-common {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr));
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+.ratio-shape {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 3rem;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  text-align: left;
+}
+
+.ratio-shape:hover {
+  border-color: var(--accent);
+}
+
+.ratio-shape[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.ratio-shape strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.ratio-shape strong + span {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.ratio-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+}
+
+.ratio-box span {
+  display: block;
+  width: 100%;
+  border: 2px solid var(--accent);
+  border-radius: 3px;
+}
+
+.ratio-box span[data-tall='true'] {
+  width: auto;
+  height: 100%;
+}
+
+.ratio-answer {
+  font-size: 2rem;
+  overflow-wrap: anywhere;
+}

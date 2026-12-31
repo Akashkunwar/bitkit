@@ -43,20 +43,18 @@ const MORSE: Record<string, string> = {
   '@': '.--.-.',
 }
 
-const FROM_MORSE = new Map(Object.entries(MORSE).map(([letter, code]) => [code, letter]))
-
-export type DensityRow = { word: string; count: number; share: number }
-
-/** Words of two or more letters, most frequent first. Share is of all counted words. */
-export function keywordDensity(input: string, limit = 30): DensityRow[] {
-  const words = input.toLowerCase().match(/[a-z0-9]{2,}/g) ?? []
-  const counts = new Map<string, number>()
-  for (const word of words) counts.set(word, (counts.get(word) ?? 0) + 1)
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, Math.max(1, limit))
-    .map(([word, count]) => ({ word, count, share: words.length ? count / words.length : 0 }))
+export class TextLabError extends Error {
+  constructor(
+    message: string,
+    /** The same in Hindi. */
+    readonly hi: string,
+  ) {
+    super(message)
+    this.name = 'TextLabError'
+  }
 }
+
+const FROM_MORSE = new Map(Object.entries(MORSE).map(([letter, code]) => [code, letter]))
 
 export function rot13(input: string): string {
   return input.replace(/[a-z]/gi, (ch) => {
@@ -67,7 +65,11 @@ export function rot13(input: string): string {
 
 export function vigenere(input: string, key: string, decode = false): string {
   const letters = key.toLowerCase().replace(/[^a-z]/g, '')
-  if (!letters) throw new Error('The key needs at least one letter.')
+  if (!letters)
+    throw new TextLabError(
+      'The key needs at least one letter from A to Z.',
+      'कुंजी में A से Z तक का कम से कम एक अक्षर चाहिए।',
+    )
   let index = 0
   return [...input]
     .map((ch) => {
@@ -97,7 +99,8 @@ export function morseEncode(input: string): string {
         .join(' '),
     )
     .filter(Boolean)
-  if (!words.length) throw new Error('Nothing in that text has a Morse code.')
+  if (!words.length)
+    throw new TextLabError('Nothing in that text has a Morse code.', 'इस टेक्स्ट में किसी अक्षर का मोर्स कोड नहीं है।')
   return words.join(' / ')
 }
 
@@ -112,7 +115,7 @@ export function morseDecode(input: string): string {
         .filter(Boolean)
         .map((code) => {
           const letter = FROM_MORSE.get(code)
-          if (!letter) throw new Error(`“${code}” is not a Morse letter.`)
+          if (!letter) throw new TextLabError(`“${code}” is not a Morse letter.`, `“${code}” मोर्स का अक्षर नहीं है।`)
           return letter
         })
         .join(''),
@@ -142,6 +145,8 @@ export function morseUnits(code: string): number[] {
 export type UrlParts = {
   href: string
   protocol: string
+  username: string
+  password: string
   host: string
   pathname: string
   search: string
@@ -149,18 +154,28 @@ export type UrlParts = {
   params: { key: string; value: string }[]
 }
 
+const notAnAddress = () => new TextLabError('That is not a web address.', 'यह वेब पता नहीं है।')
+
 export function parseUrlParts(input: string): UrlParts {
   const raw = input.trim()
-  if (!raw) throw new Error('Paste a URL.')
+  if (!raw) throw new TextLabError('Paste a URL.', 'कोई वेब पता पेस्ट करें।')
   let url: URL
   try {
     url = new URL(raw)
   } catch {
-    url = new URL(`https://${raw}`)
+    try {
+      url = new URL(`https://${raw}`)
+    } catch {
+      throw notAnAddress()
+    }
   }
+  // Chrome takes a sentence for a host and writes its spaces as %20.
+  if (/[%\s]/.test(url.host)) throw notAnAddress()
   return {
     href: url.href,
     protocol: url.protocol,
+    username: url.username,
+    password: url.password,
     host: url.host,
     pathname: url.pathname,
     search: url.search,

@@ -1,3 +1,5 @@
+import { showNumber } from './numberStyle'
+
 /**
  * Unit conversion across physical quantities.
  *
@@ -29,6 +31,9 @@ export type UnitCategory = {
   defaults: [string, string]
   note?: string
 }
+
+/** Adds a temperature offset without the stray digits of 273.16 − 273.15 = 0.01000000000004775. */
+const shift = (value: number, by: number) => Number((value + by).toFixed(11))
 
 const f = (id: string, label: string, symbol: string, factor: number, aliases?: string[]): Unit => ({
   id,
@@ -144,16 +149,16 @@ export const CATEGORIES: UnitCategory[] = [
         id: 'f',
         label: 'Fahrenheit',
         symbol: '°F',
-        toBase: (v) => ((v - 32) * 5) / 9,
-        fromBase: (v) => (v * 9) / 5 + 32,
+        toBase: (v) => (shift(v, -32) * 5) / 9,
+        fromBase: (v) => shift((v * 9) / 5, 32),
       },
-      { id: 'k', label: 'Kelvin', symbol: 'K', toBase: (v) => v - 273.15, fromBase: (v) => v + 273.15 },
+      { id: 'k', label: 'Kelvin', symbol: 'K', toBase: (v) => shift(v, -273.15), fromBase: (v) => shift(v, 273.15) },
       {
         id: 'r',
         label: 'Rankine',
         symbol: '°R',
-        toBase: (v) => ((v - 491.67) * 5) / 9,
-        fromBase: (v) => ((v + 273.15) * 9) / 5,
+        toBase: (v) => (shift(v, -491.67) * 5) / 9,
+        fromBase: (v) => (shift(v, 273.15) * 9) / 5,
       },
     ],
   },
@@ -388,7 +393,7 @@ export function convertUnit(categoryId: string, value: number, fromId: string, t
 }
 
 /** Rounds to `digits` significant figures and drops trailing zeros. */
-export function formatSig(value: number, digits = 8): string {
+export function formatSig(value: number, digits = 12): string {
   if (!Number.isFinite(value)) return '—'
   if (value === 0) return '0'
   const abs = Math.abs(value)
@@ -397,7 +402,16 @@ export function formatSig(value: number, digits = 8): string {
     return `${Number(m)} × 10^${Number(e)}`
   }
   const rounded = Number(value.toPrecision(digits))
-  return rounded.toLocaleString('en-US', { maximumFractionDigits: 12, useGrouping: true })
+  return showNumber(rounded, { maximumFractionDigits: 20 })
+}
+
+/**
+ * Whether showing `digits` significant figures changes the value. Stored numbers
+ * carry about 16 digits with noise in the last, so noise alone does not count.
+ */
+export function isRounded(value: number, digits: number): boolean {
+  if (!Number.isFinite(value)) return false
+  return Number(value.toPrecision(digits)) !== Number(value.toPrecision(digits < 14 ? 14 : 16))
 }
 
 export type UnitMatch = { category: UnitCategory; unit: Unit }

@@ -2,26 +2,46 @@ import { useEffect, useMemo, useState } from 'react'
 import { DateField } from '../../components/DateField'
 import { ToolLayout } from '../../components/ToolLayout'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
 import { downloadNamed } from '../../lib/download'
 import { getPref, setPref } from '../../lib/db'
-import { useUndo } from '../../lib/undo'
+import { useRemoval } from '../../lib/useRemoval'
 import { emptyInvoice, invoicePdf, itemId, money, totalsOf, type Invoice } from '../../lib/invoice'
+import { saveSymbol, startSymbol } from '../../lib/currency'
 import { useI18n } from '../../lib/i18n'
+import { useDraft } from '../../lib/drafts'
+import { useUnsavedWork } from '../../lib/unsaved'
 
 const STORE_KEY = 'invoice-draft'
 
 export default function InvoiceTool() {
-  const [invoice, setInvoice] = useState<Invoice>(() => emptyInvoice())
+  const [invoice, setInvoice] = useState<Invoice>(() => emptyInvoice(startSymbol()))
+  /** The invoice as it was last saved, loaded or started. Anything else would be lost with the page. */
+  const [kept, setKept] = useState(invoice)
   const [saved, setSaved] = useState(false)
+  const open = (next: Invoice) => {
+    setInvoice(next)
+    setKept(next)
+  }
   useEffect(() => {
     void getPref<Invoice | null>(STORE_KEY, null).then((stored) => {
-      if (stored && Array.isArray(stored.items)) setInvoice({ ...emptyInvoice(), ...stored })
+      if (stored && Array.isArray(stored.items)) open({ ...emptyInvoice(), ...stored })
     })
   }, [])
+  const unsaved = invoice === kept ? null : invoice
+  useUnsavedWork(unsaved)
+  // iPhones do not ask before a tab closes.
+  useDraft('invoice', unsaved, (typed) => setInvoice(typed ?? kept))
   const [error, setError] = useState<string | null>(null)
-  const undo = useUndo()
   const { language } = useI18n()
   const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+
+  const takeOut = useRemoval()
+  /** Swaps the whole invoice, and can bring back what was typed. */
+  const swap = (next: Invoice, label: string) => {
+    takeOut(invoice, setInvoice, next, { label, restore: () => setKept(kept) })
+    setKept(next)
+  }
 
   const totals = useMemo(() => totalsOf(invoice), [invoice])
   const set = <K extends keyof Invoice>(key: K, value: Invoice[K]) =>
@@ -33,9 +53,9 @@ export default function InvoiceTool() {
       items: current.items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
     }))
 
-  const download = () => {
+  const download = async () => {
     try {
-      const blob = invoicePdf(invoice)
+      const blob = await invoicePdf(invoice)
       void downloadNamed(blob, `${invoice.number || 'invoice'}.pdf`)
       setError(null)
     } catch (err) {
@@ -47,7 +67,7 @@ export default function InvoiceTool() {
     <ToolLayout
       title={L('Invoice', 'इनवॉइस')}
       lede={L(
-        'Fill in the lines, get a clean PDF. The draft stays in this browser — nothing is sent or stored elsewhere.',
+        'Fill in the lines, get a clean PDF. The draft is saved in this browser.',
         'पंक्तियाँ भरें, पीडीएफ पाएँ। मसौदा इसी ब्राउज़र में रहता है।',
       )}
     >
@@ -105,15 +125,18 @@ export default function InvoiceTool() {
               <th style={{ width: '6rem' }}>{L('Qty', 'मात्रा')}</th>
               <th style={{ width: '8rem' }}>{L('Rate', 'दर')}</th>
               <th style={{ width: '8rem' }}>{L('Amount', 'राशि')}</th>
-              <th />
+              <th>
+                <span className="visually-hidden">{L('Remove', 'हटाएँ')}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
-            {invoice.items.map((item) => (
+            {invoice.items.map((item, row) => (
               <tr key={item.id}>
                 <td>
                   <input
                     className="grid-input"
+                    aria-label={L(`Description, line ${row + 1}`, `विवरण, पंक्ति ${row + 1}`)}
                     value={item.description}
                     onChange={(e) => setItem(item.id, { description: e.target.value })}
                   />
@@ -122,6 +145,7 @@ export default function InvoiceTool() {
                   <input
                     className="grid-input"
                     type="number"
+                    aria-label={L(`Quantity, line ${row + 1}`, `मात्रा, पंक्ति ${row + 1}`)}
                     min={0}
                     step="any"
                     value={item.quantity}
@@ -132,6 +156,7 @@ export default function InvoiceTool() {
                   <input
                     className="grid-input"
                     type="number"
+                    aria-label={L(`Rate, line ${row + 1}`, `दर, पंक्ति ${row + 1}`)}
                     min={0}
                     step="any"
                     value={item.rate}
@@ -143,19 +168,18 @@ export default function InvoiceTool() {
                   <button
                     type="button"
                     className="btn-ghost"
-                    onClick={() => {
-                      const before = invoice.items
-                      set(
-                        'items',
+                    aria-label={L(`Remove line ${row + 1}`, `पंक्ति ${row + 1} हटाएँ`)}
+                    title={L(`Remove line ${row + 1}`, `पंक्ति ${row + 1} हटाएँ`)}
+                    onClick={() =>
+                      takeOut(
+                        invoice.items,
+                        (change) => setInvoice((current) => ({ ...current, items: change(current.items) })),
                         invoice.items.filter((i) => i.id !== item.id),
+                        { name: item.description || L(`line ${row + 1}`, `पंक्ति ${row + 1}`) },
                       )
-                      undo.push({
-                        label: `Removed “${item.description || 'line item'}”`,
-                        undo: () => set('items', before),
-                      })
-                    }}
+                    }
                   >
-                    ✕
+                    <span aria-hidden="true">✕</span>
                   </button>
                 </td>
               </tr>
@@ -177,7 +201,14 @@ export default function InvoiceTool() {
       <div className="split">
         <label className="field">
           <span>{L('Currency symbol', 'मुद्रा चिह्न')}</span>
-          <input className="text-input" value={invoice.currency} onChange={(e) => set('currency', e.target.value)} />
+          <input
+            className="text-input"
+            value={invoice.currency}
+            onChange={(e) => {
+              set('currency', e.target.value)
+              saveSymbol(e.target.value)
+            }}
+          />
         </label>
         <label className="field">
           <span>{L('Discount %', 'छूट %')}</span>
@@ -240,7 +271,7 @@ export default function InvoiceTool() {
         </span>
       </div>
 
-      {error ? <p className="status-bad">{error}</p> : null}
+      {error ? <ErrorText>{error}</ErrorText> : null}
       {invoice.currency && !/^[\u0020-\u00ff]*$/.test(invoice.currency) ? (
         <p className="hint">
           The PDF fonts only cover Latin-1, so “{invoice.currency}” is written out in the PDF (for example ₹ becomes
@@ -249,7 +280,7 @@ export default function InvoiceTool() {
       ) : null}
 
       <div className="row" style={{ marginTop: '1rem', flexWrap: 'wrap' }}>
-        <button type="button" className="btn btn-primary" onClick={download}>
+        <button type="button" className="btn btn-primary" onClick={() => void download()}>
           {L('Download PDF', 'पीडीएफ डाउनलोड')}
         </button>
         <button
@@ -257,6 +288,7 @@ export default function InvoiceTool() {
           className="btn"
           onClick={() => {
             void setPref(STORE_KEY, invoice).then(() => {
+              setKept(invoice)
               setSaved(true)
               window.setTimeout(() => setSaved(false), 1500)
             })
@@ -269,13 +301,17 @@ export default function InvoiceTool() {
           className="btn"
           onClick={() => {
             void getPref<Invoice | null>(STORE_KEY, null).then((stored) => {
-              if (stored) setInvoice(stored)
+              if (stored) swap({ ...emptyInvoice(), ...stored }, L('Draft opened', 'मसौदा खोला गया'))
             })
           }}
         >
           {L('Load draft', 'मसौदा खोलें')}
         </button>
-        <button type="button" className="btn" onClick={() => setInvoice(emptyInvoice())}>
+        <button
+          type="button"
+          className="btn"
+          onClick={() => swap(emptyInvoice(startSymbol()), L('Invoice cleared', 'इनवॉइस ख़ाली किया गया'))}
+        >
           {L('Reset', 'रीसेट')}
         </button>
       </div>

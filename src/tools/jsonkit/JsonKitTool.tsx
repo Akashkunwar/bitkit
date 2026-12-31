@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
-import { triggerDownload } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { downloadNamed } from '../../lib/download'
 import { useCopied } from '../../lib/useCopied'
 import { useHandoff } from '../../lib/useHandoff'
+import { parseExactJson, stringifyExact } from '../../lib/exactJson'
 import {
   diffJson,
   escapeJsonString,
@@ -16,8 +18,12 @@ import {
   type ArrayStyle,
   type DiffSummary,
 } from '../../lib/jsonkit'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink } from '../../lib/shareLink'
 
-type Tab = 'schema' | 'flatten' | 'escape' | 'diff'
+const TABS = ['schema', 'flatten', 'escape', 'diff'] as const
+type Tab = (typeof TABS)[number]
 
 const SCHEMA_SAMPLE = `{"id": 1, "email": "asha@example.com", "joined": "2025-04-01", "tags": ["admin"], "manager": null}
 {"id": 2, "email": "rohan@example.com", "joined": "2025-06-12", "tags": [], "manager": {"id": 1}}`
@@ -71,7 +77,7 @@ function OutputBox({ label, text, file, mime }: { label: string; text: string; f
           type="button"
           className="btn"
           disabled={!text}
-          onClick={() => triggerDownload(new Blob([text], { type: mime }), file)}
+          onClick={() => void downloadNamed(new Blob([text], { type: mime }), file)}
         >
           Download
         </button>
@@ -83,6 +89,7 @@ function OutputBox({ label, text, file, mime }: { label: string; text: string; f
 function SchemaTab({ input, setInput }: { input: string; setInput: (value: string) => void }) {
   const [arrayAsSamples, setArrayAsSamples] = useState(false)
   const [title, setTitle] = useState('')
+  useShareLink({ title: [title, setTitle], samples: [arrayAsSamples, setArrayAsSamples] })
   const result = useMemo(
     () =>
       attempt(() => {
@@ -94,7 +101,7 @@ function SchemaTab({ input, setInput }: { input: string; setInput: (value: strin
     [input, arrayAsSamples, title],
   )
   return (
-    <div className="split">
+    <div className="split dev-split">
       <section className="panel">
         <label className="field">
           <span>JSON samples</span>
@@ -107,14 +114,14 @@ function SchemaTab({ input, setInput }: { input: string; setInput: (value: strin
           />
         </label>
         <p className="hint">One or more JSON documents, one per line or separated by blank lines.</p>
-        {result.error ? <p className="status-bad">{result.error}</p> : null}
+        {result.error ? <ErrorText>{result.error}</ErrorText> : null}
       </section>
       <aside className="panel">
         <label className="field">
           <span>Title (optional)</span>
           <input className="text-input" value={title} onChange={(event) => setTitle(event.target.value)} />
         </label>
-        <label className="row jk-check">
+        <label className="row dev-check jk-check">
           <input
             type="checkbox"
             checked={arrayAsSamples}
@@ -134,20 +141,26 @@ function SchemaTab({ input, setInput }: { input: string; setInput: (value: strin
 
 function FlattenTab() {
   const [input, setInput] = useState(FLAT_SAMPLE)
+  useDraft('jsonkit:flatten', input, setInput)
   const [direction, setDirection] = useState<'flatten' | 'unflatten'>('flatten')
   const [style, setStyle] = useState<ArrayStyle>('dot')
+  useShareLink({
+    input: [input, setInput],
+    direction: [direction, setDirection, ['flatten', 'unflatten']],
+    style: [style, setStyle, ['dot', 'bracket']],
+  })
   const result = useMemo(
     () =>
       attempt(() => {
         if (!input.trim()) return ''
-        const value = JSON.parse(input) as unknown
+        const value = parseExactJson(input)
         const out = direction === 'flatten' ? flattenJson(value, style) : unflattenJson(value, style)
-        return JSON.stringify(out, null, 2)
+        return stringifyExact(out, 2)
       }),
     [input, direction, style],
   )
   return (
-    <div className="split">
+    <div className="split dev-split">
       <section className="panel">
         <label className="field">
           <span>{direction === 'flatten' ? 'Nested JSON' : 'Flat JSON object'}</span>
@@ -159,7 +172,7 @@ function FlattenTab() {
             onChange={(event) => setInput(event.target.value)}
           />
         </label>
-        {result.error ? <p className="status-bad">{result.error}</p> : null}
+        {result.error ? <ErrorText>{result.error}</ErrorText> : null}
       </section>
       <aside className="panel">
         <Segmented
@@ -210,8 +223,14 @@ function FlattenTab() {
 
 function EscapeTab() {
   const [input, setInput] = useState('Line one\nShe said "hi"\tthen left.')
+  useDraft('jsonkit:escape', input, setInput)
   const [direction, setDirection] = useState<'escape' | 'unescape'>('escape')
   const [quotes, setQuotes] = useState(true)
+  useShareLink({
+    input: [input, setInput],
+    direction: [direction, setDirection, ['escape', 'unescape']],
+    quotes: [quotes, setQuotes],
+  })
   const result = useMemo(
     () =>
       attempt(() => {
@@ -221,7 +240,7 @@ function EscapeTab() {
     [input, direction, quotes],
   )
   return (
-    <div className="split">
+    <div className="split dev-split">
       <section className="panel">
         <label className="field">
           <span>{direction === 'escape' ? 'Text' : 'JSON string literal'}</span>
@@ -233,7 +252,7 @@ function EscapeTab() {
             onChange={(event) => setInput(event.target.value)}
           />
         </label>
-        {result.error ? <p className="status-bad">{result.error}</p> : null}
+        {result.error ? <ErrorText>{result.error}</ErrorText> : null}
       </section>
       <aside className="panel">
         <Segmented
@@ -246,7 +265,7 @@ function EscapeTab() {
           ]}
         />
         {direction === 'escape' ? (
-          <label className="row jk-check">
+          <label className="row dev-check jk-check">
             <input type="checkbox" checked={quotes} onChange={(event) => setQuotes(event.target.checked)} />
             Wrap in double quotes
           </label>
@@ -267,17 +286,22 @@ function EscapeTab() {
 function DiffTab() {
   const [left, setLeft] = useState(DIFF_LEFT)
   const [right, setRight] = useState(DIFF_RIGHT)
+  useShareLink({ left: [left, setLeft], right: [right, setRight] })
+  useDraft('jsonkit:diff', { left, right }, (saved) => {
+    setLeft(saved.left)
+    setRight(saved.right)
+  })
   const { copied, copy } = useCopied()
   const result = useMemo((): { diff: DiffSummary | null; error: string | null } => {
     let a: unknown
     let b: unknown
     try {
-      a = JSON.parse(left)
+      a = parseExactJson(left)
     } catch {
       return { diff: null, error: 'The first JSON does not parse.' }
     }
     try {
-      b = JSON.parse(right)
+      b = parseExactJson(right)
     } catch {
       return { diff: null, error: 'The second JSON does not parse.' }
     }
@@ -319,7 +343,7 @@ function DiffTab() {
           />
         </label>
       </div>
-      {result.error ? <p className="status-bad">{result.error}</p> : null}
+      {result.error ? <ErrorText>{result.error}</ErrorText> : null}
       {result.diff ? (
         <section className="panel">
           <div className="panel-title">
@@ -379,8 +403,10 @@ function DiffTab() {
 }
 
 export default function JsonKitTool() {
-  const [tab, setTab] = useState<Tab>('schema')
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'schema')
   const [schemaInput, setSchemaInput] = useState(SCHEMA_SAMPLE)
+  useDraft('jsonkit', schemaInput, setSchemaInput)
+  useShareLink({ schema: [schemaInput, setSchemaInput] })
   useHandoff((payload) => {
     if (payload.text) {
       setSchemaInput(payload.text)
@@ -389,17 +415,19 @@ export default function JsonKitTool() {
   })
   return (
     <ToolLayout title="JSON utilities" lede="Schema from a sample, flatten, escape, and a diff that ignores key order.">
-      <Segmented
-        label="Tool"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'schema', label: 'Schema' },
-          { value: 'flatten', label: 'Flatten' },
-          { value: 'escape', label: 'Escape' },
-          { value: 'diff', label: 'Semantic diff' },
-        ]}
-      />
+      <div className="dev-seg">
+        <Segmented
+          label="Tool"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'schema', label: 'Schema' },
+            { value: 'flatten', label: 'Flatten' },
+            { value: 'escape', label: 'Escape' },
+            { value: 'diff', label: 'Semantic diff' },
+          ]}
+        />
+      </div>
       {tab === 'schema' ? <SchemaTab input={schemaInput} setInput={setSchemaInput} /> : null}
       {tab === 'flatten' ? <FlattenTab /> : null}
       {tab === 'escape' ? <EscapeTab /> : null}

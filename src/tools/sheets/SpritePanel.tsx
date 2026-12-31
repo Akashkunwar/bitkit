@@ -3,7 +3,9 @@ import { Download } from 'lucide-react'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { NumberSlider } from '../../components/NumberSlider'
-import { triggerDownload } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { SendMade } from '../../components/SendMade'
+import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
 import { CANVAS_SAFE_MAX } from '../../lib/image/limits'
 import { blobBytes, encodeCanvas, zipBlob } from '../../lib/imagePixels'
@@ -18,7 +20,9 @@ import {
   type SpriteFrame,
 } from '../../lib/sheets'
 import { ImageOrder } from './ImageOrder'
+import { useI18n } from '../../lib/i18n'
 import { firstError, useDecodedItems, type DecodedItem, type ImageList } from './useDecodedItems'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
 /** Sprites are icons; anything bigger is scaled down to keep the sheet sane. */
 const ITEM_MAX = 2048
@@ -79,6 +83,8 @@ function paint(canvas: HTMLCanvasElement, plan: Plan): void {
 }
 
 export function SpritePanel({ list, onFiles }: { list: ImageList; onFiles: (files: File[]) => void }) {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const { decoded, errors } = useDecodedItems(list.items, ITEM_MAX, true)
   const [method, setMethod] = useState<PackMethod>('maxrects')
   const [padding, setPadding] = useState(2)
@@ -110,14 +116,21 @@ export function SpritePanel({ list, onFiles }: { list: ImageList; onFiles: (file
 
   const base = cssClassName(prefix || 'sprite')
 
+  const drawSheet =
+    plan && !tooBig
+      ? () => {
+          const canvas = document.createElement('canvas')
+          paint(canvas, plan)
+          return encodeCanvas(canvas, 'image/png')
+        }
+      : null
+
   const download = async () => {
-    if (!plan || tooBig) return
+    if (!plan || !drawSheet) return
     setBusy(true)
     setError(null)
     try {
-      const canvas = document.createElement('canvas')
-      paint(canvas, plan)
-      const png = await encodeCanvas(canvas, 'image/png')
+      const png = await drawSheet()
       const image = `${base}.png`
       const css = spriteCss(plan.frames, { image, sheetW: plan.width, sheetH: plan.height, prefix: base, retina })
       const json = spriteJson(plan.frames, image, plan.width, plan.height)
@@ -127,10 +140,12 @@ export function SpritePanel({ list, onFiles }: { list: ImageList; onFiles: (file
         { name: `${base}.css`, data: enc.encode(css) },
         { name: `${base}.json`, data: enc.encode(json) },
       ])
-      triggerDownload(zip, `${base}.zip`)
-      setSaved(`${base}.zip · ${formatBytes(zip.size)}`)
+      const name = await downloadNamed(zip, `${base}.zip`)
+      if (name) setSaved(`${name} · ${formatBytes(zip.size)}`)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not build the sprite sheet.')
+      setError(
+        err instanceof Error ? err.message : L('The sprite sheet could not be made.', 'स्प्राइट शीट नहीं बन सकी।'),
+      )
     } finally {
       setBusy(false)
     }
@@ -141,9 +156,12 @@ export function SpritePanel({ list, onFiles }: { list: ImageList; onFiles: (file
       <DropZone
         multiple
         accept="image/*"
-        label="Drop the icons or frames to pack."
-        hint="PNG with transparency works best. You get sprite.png, sprite.css, and sprite.json in a ZIP."
-        buttonLabel="Choose images"
+        label={L('Drop the icons or frames to pack.', 'पैक करने के लिए आइकन या फ़्रेम डालें।')}
+        hint={L(
+          'PNG with transparency works best. You get sprite.png, sprite.css, and sprite.json in a ZIP.',
+          'पारदर्शी PNG सबसे अच्छी रहती है। ZIP में sprite.png, sprite.css और sprite.json मिलती हैं।',
+        )}
+        buttonLabel={L('Choose images', 'तस्वीरें चुनें')}
         onFiles={onFiles}
       />
     )
@@ -156,81 +174,99 @@ export function SpritePanel({ list, onFiles }: { list: ImageList; onFiles: (file
       <section className="panel">
         <div className="toolbar">
           <div className="toolbar-group">
-            <strong>Sheet</strong>
+            <strong>{L('Sheet', 'शीट')}</strong>
             {plan ? (
               <span className="muted">
-                · {plan.width} × {plan.height}px · {plan.frames.length} images
+                · {plan.width} × {plan.height}px · {plan.frames.length} {L('images', 'तस्वीरें')}
               </span>
             ) : null}
           </div>
-          {waiting > 0 ? <span className="muted">Reading {waiting}…</span> : null}
+          {waiting > 0 ? <span className="muted">{L(`Reading ${waiting}…`, `${waiting} खुल रही हैं…`)}</span> : null}
         </div>
         <div className="preview-frame sht-stage">
           {plan && !tooBig ? (
-            <canvas ref={canvasRef} role="img" aria-label="Sprite sheet preview" className="sht-pixelated" />
+            <canvas
+              ref={canvasRef}
+              role="img"
+              aria-label={L('Sprite sheet preview', 'स्प्राइट शीट की झलक')}
+              className="sht-pixelated"
+            />
           ) : tooBig ? (
-            <p className="status-bad">
-              The sheet would be larger than {CANVAS_SAFE_MAX}px. Use fewer or smaller images.
-            </p>
+            <ErrorText>
+              {L(
+                `The sheet would be larger than ${CANVAS_SAFE_MAX}px. Use fewer or smaller images.`,
+                `शीट ${CANVAS_SAFE_MAX}px से बड़ी हो जाएगी। कम या छोटी तस्वीरें लें।`,
+              )}
+            </ErrorText>
           ) : (
-            <span className="spinner" aria-label="Loading images" />
+            <span className="spinner" aria-label={L('Loading images', 'तस्वीरें खुल रही हैं')} />
           )}
         </div>
-        <ImageOrder list={list} onFiles={onFiles} title="Images" />
+        <ImageOrder list={list} onFiles={onFiles} title={L('Images', 'तस्वीरें')} />
       </section>
       <aside className="panel">
         <Segmented
-          label="Packing"
+          label={L('Packing', 'पैकिंग')}
           value={method}
           onChange={setMethod}
           block
           options={[
-            { value: 'maxrects', label: 'Tight' },
-            { value: 'shelf', label: 'Rows' },
-            { value: 'grid', label: 'Grid' },
+            { value: 'maxrects', label: L('Tight', 'कसकर') },
+            { value: 'shelf', label: L('Rows', 'पंक्तियाँ') },
+            { value: 'grid', label: L('Grid', 'ग्रिड') },
           ]}
         />
         <p className="hint">
           {method === 'grid'
-            ? 'Every image gets a cell the size of the largest one.'
+            ? L(
+                'Every image gets a cell the size of the largest one.',
+                'हर तस्वीर को सबसे बड़ी तस्वीर जितना खाना मिलता है।',
+              )
             : method === 'shelf'
-              ? 'Tallest first, packed in rows.'
-              : 'Packs into the smallest sheet it can find.'}
+              ? L('Tallest first, packed in rows.', 'सबसे लंबी पहले, पंक्तियों में।')
+              : L('Packs into the smallest sheet it can find.', 'सबसे छोटी शीट में पैक करता है।')}
         </p>
         <Segmented
-          label="Order"
+          label={L('Order', 'क्रम')}
           value={sort}
           onChange={setSort}
           block
           options={[
-            { value: 'none', label: 'As listed' },
-            { value: 'name', label: 'Name' },
-            { value: 'size', label: 'Size' },
+            { value: 'none', label: L('As listed', 'सूची जैसा') },
+            { value: 'name', label: L('Name', 'नाम') },
+            { value: 'size', label: L('Size', 'आकार') },
           ]}
         />
-        <NumberSlider label="Padding" value={padding} min={0} max={32} suffix="px" onChange={setPadding} />
+        <NumberSlider
+          label={L('Padding', 'बीच की जगह')}
+          value={padding}
+          min={0}
+          max={32}
+          suffix="px"
+          onChange={setPadding}
+        />
         <label className="row sht-check">
           <input type="checkbox" checked={trim} onChange={(e) => setTrim(e.target.checked)} />
-          Trim transparent borders
+          {L('Trim transparent borders', 'पारदर्शी किनारे काटें')}
         </label>
         <label className="row sht-check">
           <input type="checkbox" checked={powerOfTwo} onChange={(e) => setPowerOfTwo(e.target.checked)} />
-          Power-of-two sheet size
+          {L('Power-of-two sheet size', 'शीट का आकार 2 की घात में')}
         </label>
         <label className="row sht-check">
           <input type="checkbox" checked={retina} onChange={(e) => setRetina(e.target.checked)} />
-          Images are @2x (CSS at half size)
+          {L('Images are @2x (CSS at half size)', 'तस्वीरें @2x हैं (CSS में आधा आकार)')}
         </label>
         <label className="field">
-          <span>Name and CSS class prefix</span>
+          <span>{L('Name and CSS class prefix', 'नाम और CSS क्लास की शुरुआत')}</span>
           <input className="text-input" value={prefix} onChange={(e) => setPrefix(e.target.value)} />
         </label>
         <p className="hint">
-          Classes look like{' '}
+          {L('Classes look like', 'क्लास ऐसी दिखती हैं:')}{' '}
           <code>
             .{base}-{entries[0] ? cssClassName(entries[0].name) : 'icon'}
           </code>
-          . Images over {ITEM_MAX}px are scaled down.
+          {L(`. Images over ${ITEM_MAX}px are scaled down.`, `। ${ITEM_MAX}px से बड़ी तस्वीरें छोटी की जाती हैं।`)}
         </p>
         <button
           type="button"
@@ -239,13 +275,11 @@ export function SpritePanel({ list, onFiles }: { list: ImageList; onFiles: (file
           onClick={() => void download()}
         >
           <Download size={16} aria-hidden="true" />
-          {busy ? 'Packing…' : 'Download ZIP'}
+          {busy ? L('Packing…', 'पैक हो रही है…') : L('Download ZIP', 'ZIP डाउनलोड करें')}
         </button>
-        {shownError ? (
-          <p className="status-bad" role="alert">
-            {shownError}
-          </p>
-        ) : null}
+        <CopyImageButton className="btn btn-block" disabled={busy} image={drawSheet} />
+        <SendMade from="sheets" name={`${base}.png`} make={drawSheet} />
+        {shownError ? <ErrorText>{shownError}</ErrorText> : null}
         {saved ? <p className="hint">{saved}</p> : null}
       </aside>
     </div>

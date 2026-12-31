@@ -1,9 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { clearLines, drop, emptyBoard, lockPiece, nudge, rotate, spawn } from '../lib/games/blocks'
-import { freshBreakout, stepBreakout } from '../lib/games/breakout'
+import {
+  clearLines,
+  drop,
+  emptyBoard,
+  ghost,
+  gravity,
+  lineScore,
+  lockPiece,
+  nudge,
+  rotate,
+  sevenBag,
+  spawn,
+  turn,
+} from '../lib/games/blocks'
+import { BRICK_H, freshBreakout, PADDLE_Y, paddleAngle, stepBreakout } from '../lib/games/breakout'
+import { mulberry32 } from '../lib/games/random'
 import { deck, resolvePair } from '../lib/games/memory'
 import { adjacent, placeMines, reveal, emptyMask } from '../lib/games/mines'
-import { freshPong, stepPong } from '../lib/games/pong'
+import { freshPong, PADDLE_GAP, PADDLE_W, stepPong } from '../lib/games/pong'
 import { moveGrid } from '../lib/games/slide'
 import { opposite, placeFood, stepSnake } from '../lib/games/snake'
 import { bestMove, winner } from '../lib/games/tictactoe'
@@ -38,6 +52,35 @@ describe('classic games', () => {
     expect(landed.piece.id).toBe(4)
   })
 
+  it('deals every tetromino once per bag and scores clears by level', () => {
+    const rand = mulberry32(3)
+    for (let i = 0; i < 5; i += 1) expect([...sevenBag(rand)].sort()).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(lineScore(1, 1)).toBe(100)
+    expect(lineScore(2, 1)).toBe(300)
+    expect(lineScore(3, 2)).toBe(1000)
+    expect(lineScore(4, 3)).toBe(2400)
+    expect(gravity(10)).toBeGreaterThan(gravity(1))
+  })
+
+  it('kicks a piece off the wall when it turns and lands the ghost on the floor', () => {
+    const board = emptyBoard()
+    const t = { ...turn(board, spawn(2), 1)!, x: -1 }
+    const kicked = turn(board, t, 1)
+    expect(kicked).not.toBeNull()
+    expect(kicked!.x).toBeGreaterThanOrEqual(0)
+    const i = turn(board, spawn(0), 1)!
+    expect(i.shape.map((row) => row[2])).toEqual([1, 1, 1, 1])
+    const landing = ghost(board, spawn(1))
+    expect(landing.y).toBe(18)
+  })
+
+  it('ends the game when a piece locks above the well', () => {
+    const board = emptyBoard()
+    for (let y = 0; y < 20; y += 1) board[y][4] = 1
+    const result = drop(board, { ...spawn(1), y: -2 }, 2)
+    expect(result.dead).toBe(true)
+  })
+
   it('merges a row of 2048 to the left', () => {
     const moved = moveGrid(
       [
@@ -70,19 +113,56 @@ describe('classic games', () => {
   })
 
   it('bounces the pong ball off the player paddle', () => {
-    const start = freshPong()
-    start.ball = { x: 30, y: 150, vx: -4, vy: 0 }
-    start.playerY = 120
+    const start = { ...freshPong(), serve: 0 }
+    start.ball = { x: PADDLE_GAP + PADDLE_W + 9, y: 150, vx: -4, vy: 0, spin: 0 }
+    start.left = { y: 120, vy: 0 }
     const next = stepPong(start, 0)
     expect(next.ball.vx).toBeGreaterThan(0)
+    expect(next.rally).toBe(1)
   })
 
-  it('removes a breakout brick the ball hits', () => {
+  it('angles a pong return by where it hits and scores a miss for the other side', () => {
+    const start = { ...freshPong(), serve: 0 }
+    start.left = { y: 120, vy: 0 }
+    start.ball = { x: PADDLE_GAP + PADDLE_W + 9, y: 124, vx: -4, vy: 0, spin: 0 }
+    expect(stepPong(start, 0).ball.vy).toBeLessThan(0)
+    start.ball = { x: -10, y: 20, vx: -6, vy: 0, spin: 0 }
+    start.left = { y: 300, vy: 0 }
+    const missed = stepPong(start, 0)
+    expect(missed.score).toEqual([0, 1])
+    expect(missed.serve).toBeGreaterThan(0)
+  })
+
+  it('removes a breakout brick the ball hits and steers off the paddle edge', () => {
     const start = freshBreakout()
-    start.ball = { x: 30, y: 40, vx: 0, vy: -3 }
+    const index = start.bricks.length - 1
+    const brick = start.bricks[index]
+    start.stuck = false
+    start.balls = [{ x: brick.x + brick.w / 2, y: brick.y + BRICK_H + 7, vx: 0, vy: -5 }]
     const next = stepBreakout(start, 0)
-    expect(next.bricks.some((alive) => !alive)).toBe(true)
-    expect(next.score).toBe(10)
+    expect(next.bricks[index].hp).toBe(0)
+    expect(next.bricks.filter((b) => b.hp === 0)).toHaveLength(1)
+    expect(next.score).toBeGreaterThan(0)
+    expect(next.balls[0].vy).toBeGreaterThan(0)
+    expect(paddleAngle(1)).toBeGreaterThan(paddleAngle(0))
+    const edge = freshBreakout()
+    edge.stuck = false
+    edge.balls = [{ x: edge.paddle.x + 38, y: PADDLE_Y - 9, vx: 0, vy: 5 }]
+    const bounced = stepBreakout(edge, 0)
+    expect(bounced.balls[0].vy).toBeLessThan(0)
+    expect(bounced.balls[0].vx).toBeGreaterThan(2)
+  })
+
+  it('loses a breakout ball below the paddle and keeps the ball on the paddle until launch', () => {
+    const start = freshBreakout()
+    start.stuck = false
+    start.balls = [{ x: 20, y: start.height + 4, vx: 0, vy: 5 }]
+    const next = stepBreakout(start, 0)
+    expect(next.lives).toBe(2)
+    expect(next.stuck).toBe(true)
+    const launched = stepBreakout(next, 0, true)
+    expect(launched.stuck).toBe(false)
+    expect(launched.balls[0].vy).toBeLessThan(0)
   })
 
   it('pairs memory cards and lets X take a winning square', () => {

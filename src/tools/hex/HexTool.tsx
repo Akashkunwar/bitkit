@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
+import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
 import { useHandoff } from '../../lib/useHandoff'
 import { useCopied } from '../../lib/useCopied'
 import { useI18n } from '../../lib/i18n'
@@ -45,7 +47,7 @@ export default function HexTool() {
   return (
     <ToolLayout
       title="Hex view"
-      lede="The first 64 KB of a file, as hex and ASCII, plus a type read from the opening bytes. The file stays in this tab."
+      lede="The first 64 KB of a file, as hex and ASCII, plus a type read from the opening bytes."
     >
       <DropZone
         accept="*/*"
@@ -56,40 +58,46 @@ export default function HexTool() {
         )}
         onFiles={(files) => files[0] && void open(files[0], width)}
       />
-      <div className="row" style={{ marginTop: '1rem' }}>
-        <label className="field" style={{ minWidth: '10rem' }}>
-          <span>{L('Bytes per row', 'हर पंक्ति में बाइट')}</span>
-          <select
-            className="text-input"
-            value={width}
-            onChange={(event) => {
-              const next = Number(event.target.value) === 8 ? 8 : 16
+      <section className="panel">
+        <div className="hx-head">
+          {view ? (
+            <p className="hx-meta">
+              <strong>{view.name}</strong>
+              <span className="pill">{view.kind}</span>
+              <span className="hint">
+                {formatBytes(view.size)}
+                {view.truncated ? L(' · showing the first 64 KB', ' · पहले 64 KB दिख रहे हैं') : ''}
+              </span>
+            </p>
+          ) : (
+            <p className="hint hx-meta">{L('No file yet. Drop one above.', 'अभी कोई फ़ाइल नहीं। ऊपर डालें।')}</p>
+          )}
+          <Segmented
+            label={L('Bytes per row', 'हर पंक्ति में बाइट')}
+            value={String(width)}
+            options={[
+              { value: '8', label: '8' },
+              { value: '16', label: '16' },
+            ]}
+            onChange={(value) => {
+              const next = value === '8' ? 8 : 16
               setWidth(next)
               if (file) void open(file, next)
             }}
-          >
-            <option value={16}>16</option>
-            <option value={8}>8</option>
-          </select>
-        </label>
-      </div>
-      {error ? <p className="status-bad">{error}</p> : null}
-      {view ? (
-        <section className="panel">
-          <p className="status-ok">
-            {view.kind} · {formatBytes(view.size)}
-            {view.truncated ? L(' · showing the first 64 KB', ' · पहले 64 KB दिख रहे हैं') : ''}
-          </p>
-          <pre className="code-area" style={{ overflow: 'auto', maxHeight: '28rem' }}>
-            {view.text}
-          </pre>
-          <button type="button" className="btn" onClick={() => void copy(view.text)}>
-            {copied ? L('Copied', 'कॉपी हो गया') : L('Copy hex', 'हेक्स कॉपी करें')}
-          </button>
-        </section>
-      ) : (
-        <p className="muted">{L('No file yet.', 'अभी कोई फ़ाइल नहीं।')}</p>
-      )}
+          />
+        </div>
+        {error ? <ErrorText>{error}</ErrorText> : null}
+        {view ? (
+          <>
+            <pre className="hx-dump" tabIndex={0} aria-label={L('Hex dump', 'हेक्स डंप')}>
+              {view.text}
+            </pre>
+            <button type="button" className="btn" onClick={() => void copy(view.text)}>
+              {copied ? L('Copied ✓', 'कॉपी हो गया ✓') : L('Copy hex', 'हेक्स कॉपी करें')}
+            </button>
+          </>
+        ) : null}
+      </section>
     </ToolLayout>
   )
 }

@@ -1,0 +1,69 @@
+.gifm-player {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.6rem 0 1.25rem;
+}
+
+.gifm-player input {
+  flex: 1;
+  min-width: 0;
+}
+
+.gifm-now {
+  min-width: 5.5em;
+  font-variant-numeric: tabular-nums;
+}
+
+.gifm-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.gifm-pair .field {
+  margin: 0;
+}
+
+.gifm-tick {
+  flex-wrap: nowrap;
+  gap: 0.6rem;
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.gifm-tick input {
+  flex: none;
+}
+
+.gifm-all,
+.gifm-more {
+  margin-top: 1rem;
+}
+
+.gifm-delay {
+  flex: 1;
+  min-width: 0;
+}
+
+.gifm-delay .text-input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* With a time under each picture there is no room for its name as well. */
+.gifm-make[data-each] .thumb-grid {
+  grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr));
+}
+
+.gifm-make[data-each] .thumb-name {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .gifm-delay .text-input {
+    min-height: 44px;
+    font-size: 1rem;
+  }
+}

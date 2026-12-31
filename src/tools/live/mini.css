@@ -1,0 +1,37 @@
+/* The clock in a small window above other programs. */
+.mini-window:has(.live-mini) {
+  padding: 0;
+}
+
+.live-mini {
+  min-height: 100vh;
+  padding: 0.75rem;
+  cursor: default;
+  touch-action: auto;
+}
+
+.live-mini .live-center {
+  cursor: default;
+}
+
+.live-mini .live-readout {
+  font-size: min(23cqi, 42vh);
+}
+
+.live-mini .live-readout[data-face='mono'] {
+  font-size: min(16cqi, 36vh);
+}
+
+.live-mini .live-flip-row {
+  font-size: min(13cqi, 40vh);
+}
+
+.live-mini .live-analog {
+  width: min(88cqi, 72vh);
+  height: auto;
+}
+
+.live-mini .live-date {
+  margin-top: 0.6rem;
+  font-size: clamp(0.8rem, 5cqi, 1.2rem);
+}

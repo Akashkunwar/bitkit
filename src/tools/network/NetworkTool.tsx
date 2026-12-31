@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
 import { useCopied } from '../../lib/useCopied'
 import { useHandoff } from '../../lib/useHandoff'
 import { useQueryMode } from '../../lib/useQueryMode'
@@ -14,6 +15,8 @@ import {
   splitIntoParts,
   vlsmPlan,
 } from '../../lib/ipnet'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink } from '../../lib/shareLink'
 
 const TABS = ['cidr', 'ipv6', 'range', 'split', 'convert'] as const
 type Tab = (typeof TABS)[number]
@@ -66,7 +69,20 @@ export default function NetworkTool() {
   const [parts, setParts] = useState('4')
   const [newPrefix, setNewPrefix] = useState('26')
   const [requests, setRequests] = useState('Office 100\nSales 50\nGuests 20\nRouter link 2')
+  useDraft('network', requests, setRequests)
   const [conv, setConv] = useState('3232235777')
+  useShareLink({
+    cidr: [cidr, setCidr],
+    v6: [v6, setV6],
+    start: [start, setStart],
+    end: [end, setEnd],
+    block: [block, setBlock],
+    splitMode: [splitMode, setSplitMode, ['parts', 'prefix', 'vlsm']],
+    parts: [parts, setParts],
+    newPrefix: [newPrefix, setNewPrefix],
+    requests: [requests, setRequests],
+    conv: [conv, setConv],
+  })
   const { copied, copy } = useCopied()
 
   useHandoff((payload) => {
@@ -107,21 +123,23 @@ export default function NetworkTool() {
 
   return (
     <ToolLayout title="IP & subnet" lede="IPv4 and IPv6 CIDR maths, ranges to blocks, splits, and conversions.">
-      <Segmented
-        label="View"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'cidr', label: 'IPv4 CIDR' },
-          { value: 'ipv6', label: 'IPv6' },
-          { value: 'range', label: 'Range to CIDR' },
-          { value: 'split', label: 'Splitter' },
-          { value: 'convert', label: 'Converter' },
-        ]}
-      />
+      <div className="dev-seg">
+        <Segmented
+          label="View"
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'cidr', label: 'IPv4 CIDR' },
+            { value: 'ipv6', label: 'IPv6' },
+            { value: 'range', label: 'Range to CIDR' },
+            { value: 'split', label: 'Splitter' },
+            { value: 'convert', label: 'Converter' },
+          ]}
+        />
+      </div>
 
       {tab === 'cidr' ? (
-        <section className="stack">
+        <section className="panel stack dev-panel">
           <label className="field">
             <span>Address and prefix</span>
             <input
@@ -135,7 +153,7 @@ export default function NetworkTool() {
           </label>
           <p className="hint">Also takes a mask, like 10.0.0.5 255.255.255.0. A bare address is read as /32.</p>
           {v4.error || !v4.value ? (
-            <p className="status-bad">{v4.error}</p>
+            <ErrorText>{v4.error}</ErrorText>
           ) : (
             <>
               <Facts
@@ -167,7 +185,7 @@ export default function NetworkTool() {
       ) : null}
 
       {tab === 'ipv6' ? (
-        <section className="stack">
+        <section className="panel stack dev-panel">
           <label className="field">
             <span>IPv6 address and prefix</span>
             <input
@@ -180,7 +198,7 @@ export default function NetworkTool() {
             />
           </label>
           {six.error || !six.value ? (
-            <p className="status-bad">{six.error}</p>
+            <ErrorText>{six.error}</ErrorText>
           ) : (
             <Facts
               rows={[
@@ -203,7 +221,7 @@ export default function NetworkTool() {
       ) : null}
 
       {tab === 'range' ? (
-        <section className="stack">
+        <section className="panel stack dev-panel">
           <div className="grid-2">
             <label className="field">
               <span>Start address</span>
@@ -225,7 +243,7 @@ export default function NetworkTool() {
             </label>
           </div>
           {range.error || !range.value ? (
-            <p className="status-bad">{range.error}</p>
+            <ErrorText>{range.error}</ErrorText>
           ) : (
             <>
               <div className="row">
@@ -248,7 +266,7 @@ export default function NetworkTool() {
       ) : null}
 
       {tab === 'split' ? (
-        <section className="stack">
+        <section className="panel stack dev-panel">
           <label className="field">
             <span>Block to split</span>
             <input
@@ -258,16 +276,18 @@ export default function NetworkTool() {
               onChange={(e) => setBlock(e.target.value)}
             />
           </label>
-          <Segmented
-            label="Split by"
-            value={splitMode}
-            onChange={setSplitMode}
-            options={[
-              { value: 'parts', label: 'Number of subnets' },
-              { value: 'prefix', label: 'New prefix' },
-              { value: 'vlsm', label: 'Hosts per subnet (VLSM)' },
-            ]}
-          />
+          <div className="dev-seg">
+            <Segmented
+              label="Split by"
+              value={splitMode}
+              onChange={setSplitMode}
+              options={[
+                { value: 'parts', label: 'Number of subnets' },
+                { value: 'prefix', label: 'New prefix' },
+                { value: 'vlsm', label: 'Hosts per subnet (VLSM)' },
+              ]}
+            />
+          </div>
           {splitMode === 'parts' ? (
             <label className="field dv2-narrow">
               <span>Subnets</span>
@@ -305,7 +325,7 @@ export default function NetworkTool() {
 
           {split ? (
             split.error || !split.value ? (
-              <p className="status-bad">{split.error}</p>
+              <ErrorText>{split.error}</ErrorText>
             ) : (
               <>
                 <div className="row">
@@ -344,7 +364,7 @@ export default function NetworkTool() {
 
           {vlsm ? (
             vlsm.error || !vlsm.value ? (
-              <p className="status-bad">{vlsm.error}</p>
+              <ErrorText>{vlsm.error}</ErrorText>
             ) : (
               <>
                 <p className="hint">
@@ -391,7 +411,7 @@ export default function NetworkTool() {
       ) : null}
 
       {tab === 'convert' ? (
-        <section className="stack">
+        <section className="panel stack dev-panel">
           <label className="field">
             <span>IPv4 in any form</span>
             <input
@@ -404,7 +424,7 @@ export default function NetworkTool() {
           </label>
           <p className="hint">Dotted, integer, hex (0x…), 32-bit binary, or IPv4-mapped IPv6 (::ffff:…).</p>
           {forms.error || !forms.value ? (
-            <p className="status-bad">{forms.error}</p>
+            <ErrorText>{forms.error}</ErrorText>
           ) : (
             <Facts
               rows={(

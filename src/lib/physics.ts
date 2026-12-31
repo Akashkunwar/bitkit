@@ -138,7 +138,7 @@ export const PHYSICS_FORMULAS: Formula[] = [
     hint: 'F = ma. Mass in kilograms, acceleration in m/s².',
     fields: [
       { id: 'm', label: 'Mass (kg)', sample: '10' },
-      { id: 'a', label: 'Acceleration (m/s²)', sample: '2' },
+      { id: 'a', label: 'Acceleration (m/s²)', sample: '2', signed: true },
     ],
     run: (raw) => [
       { label: 'Force', value: `${formatQuantity(readNumber(raw.m, 'mass') * readNumber(raw.a, 'acceleration'))} N` },
@@ -150,7 +150,7 @@ export const PHYSICS_FORMULAS: Formula[] = [
     hint: 'p = mv.',
     fields: [
       { id: 'm', label: 'Mass (kg)', sample: '10' },
-      { id: 'v', label: 'Velocity (m/s)', sample: '4' },
+      { id: 'v', label: 'Velocity (m/s)', sample: '4', signed: true },
     ],
     run: (raw) => [
       {
@@ -222,7 +222,7 @@ export const PHYSICS_FORMULAS: Formula[] = [
     label: 'Acceleration',
     hint: 'a = Δv / Δt.',
     fields: [
-      { id: 'v', label: 'Change in speed (m/s)', sample: '20' },
+      { id: 'v', label: 'Change in speed (m/s)', sample: '20', signed: true },
       { id: 't', label: 'Time (s)', sample: '4' },
     ],
     run: (raw) => {

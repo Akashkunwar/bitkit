@@ -1,3 +1,5 @@
+import { showNumber } from './numberStyle'
+
 export type LetterFields = {
   sender: string
   recipient: string
@@ -143,7 +145,7 @@ function lineText(label: string, amount: number): string {
 }
 
 function money(value: number): string {
-  return value.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  return showNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 }
 
 function sum(lines: SlipLine[]): number {

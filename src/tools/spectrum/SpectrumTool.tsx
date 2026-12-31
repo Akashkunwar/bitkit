@@ -3,6 +3,7 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { NumberSlider } from '../../components/NumberSlider'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
 import { downloadNamed } from '../../lib/download'
 import { formatBytes } from '../../lib/format'
 import { formatClock } from '../../lib/media'
@@ -10,11 +11,16 @@ import { AUDIO_ACCEPT, decodeAudioFile, looksLikeMedia, type DecodedAudio } from
 import { durationOf, frequencyToNote, mixToMono, waveformPeaks, type FreqScale } from '../../lib/audioDsp'
 import type { ColormapId } from '../../lib/audioColormap'
 import { isAbort, runAudioJob, type PitchResult, type SpectrogramResult } from '../../lib/audioJobs'
+import { useHandoff } from '../../lib/useHandoff'
+import { useQueryMode } from '../../lib/useQueryMode'
 import { Busy } from '../audio/Busy'
 import { useThemeColors } from '../audio/useThemeColors'
 import { drawPitchChart, drawSpectrogram, drawWaveImage, type WaveStyle } from './draw'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { showNumber } from '../../lib/numberStyle'
 
-type Tab = 'wave' | 'spectrogram' | 'pitch'
+const TABS = ['wave', 'spectrogram', 'pitch'] as const
+type Tab = (typeof TABS)[number]
 
 const FFT_SIZES = [512, 1024, 2048, 4096, 8192]
 const HOPS = [
@@ -43,7 +49,7 @@ function describeNote(freq: number, a4: number) {
 export default function SpectrumTool() {
   const [file, setFile] = useState<DecodedAudio | null>(null)
   const [mono, setMono] = useState<Float32Array | null>(null)
-  const [tab, setTab] = useState<Tab>('wave')
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'wave')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<{ label: string; fraction?: number } | null>(null)
   const colors = useThemeColors()
@@ -104,6 +110,11 @@ export default function SpectrumTool() {
     }
   }
 
+  useHandoff((payload) => {
+    const media = payload.files?.find(looksLikeMedia) ?? payload.files?.[0]
+    if (media) void take(media)
+  })
+
   const duration = file ? durationOf(file.audio) : 0
   const sampleRate = file?.audio.sampleRate ?? 44100
 
@@ -141,13 +152,13 @@ export default function SpectrumTool() {
     colors,
   ])
 
-  const exportWave = async () => {
-    if (!file || !peaks) return
+  const drawWave = async () => {
+    if (!peaks) return null
     const canvas = document.createElement('canvas')
     canvas.width = waveWidth
     canvas.height = waveHeight
     const ctx = canvas.getContext('2d')
-    if (!ctx) return
+    if (!ctx) return null
     drawWaveImage(ctx, peaks, {
       width: waveWidth,
       height: waveHeight,
@@ -157,7 +168,12 @@ export default function SpectrumTool() {
       barWidth,
       barGap,
     })
-    await downloadNamed(await canvasBlob(canvas), `${baseName(file.name)}-waveform.png`)
+    return canvasBlob(canvas)
+  }
+
+  const exportWave = async () => {
+    const png = await drawWave()
+    if (file && png) await downloadNamed(png, `${baseName(file.name)}-waveform.png`)
   }
 
   /* ---- spectrogram ---- */
@@ -218,8 +234,8 @@ export default function SpectrumTool() {
     })
   }, [specResult, tab, sampleRate, fftSize, duration, specHeight, scale, rangeDb, colormap, specColors])
 
-  const exportSpec = async () => {
-    if (!file || !specResult) return
+  const drawSpec = async () => {
+    if (!specResult) return null
     const canvas = document.createElement('canvas')
     drawSpectrogram(canvas, {
       result: specResult,
@@ -232,7 +248,12 @@ export default function SpectrumTool() {
       colormap,
       colors: { background: '#000000', text: '#e6e6e6', tick: '#9a9a9a' },
     })
-    await downloadNamed(await canvasBlob(canvas), `${baseName(file.name)}-spectrogram.png`)
+    return canvasBlob(canvas)
+  }
+
+  const exportSpec = async () => {
+    const png = await drawSpec()
+    if (file && png) await downloadNamed(png, `${baseName(file.name)}-spectrogram.png`)
   }
 
   /* ---- pitch ---- */
@@ -311,20 +332,20 @@ export default function SpectrumTool() {
         accept={AUDIO_ACCEPT}
         compact={Boolean(file)}
         label={file ? 'Open another file.' : 'Drop an audio or video file.'}
-        hint="Analysed in this tab, in chunks, so long files take a moment."
+        hint="Long files take a moment."
         onFiles={(files) => {
           const media = files.find(looksLikeMedia) ?? files[0]
           if (media) void take(media)
         }}
       />
-      {error ? <p className="status-bad">{error}</p> : null}
+      <ErrorText>{error}</ErrorText>
       {busy ? <Busy label={busy.label} fraction={busy.fraction} /> : null}
 
       {file ? (
         <div className="aud-stack">
           <p className="hint">
             {file.name} · {file.format} · {formatBytes(file.size)} · {formatClock(duration)} ·{' '}
-            {file.audio.sampleRate.toLocaleString()} Hz ·{' '}
+            {showNumber(file.audio.sampleRate)} Hz ·{' '}
             {file.audio.channels.length === 1 ? 'mono' : `${file.audio.channels.length} channels`}
           </p>
           <Segmented
@@ -344,7 +365,7 @@ export default function SpectrumTool() {
               <div className="spec-canvas-wrap">
                 <canvas ref={waveCanvas} className="spec-canvas" role="img" aria-label={`Waveform of ${file.name}`} />
               </div>
-              <div className="grid-2">
+              <div className="grid-2 grid-fields">
                 <NumberSlider
                   label="Width"
                   suffix="px"
@@ -374,7 +395,7 @@ export default function SpectrumTool() {
                 ]}
               />
               {waveStyle === 'bars' ? (
-                <div className="grid-2">
+                <div className="grid-2 grid-fields">
                   <NumberSlider
                     label="Bar width"
                     suffix="px"
@@ -418,8 +439,10 @@ export default function SpectrumTool() {
               </div>
               <div className="row">
                 <button type="button" className="btn btn-primary" onClick={() => void exportWave()}>
-                  Download PNG
+                  {' '}
+                  Download PNG{' '}
                 </button>
+                <CopyImageButton image={drawWave} />
                 <span className="hint">
                   {waveWidth} × {waveHeight} px
                 </span>
@@ -439,7 +462,7 @@ export default function SpectrumTool() {
                   aria-label={`Spectrogram of ${file.name}, time across, frequency up`}
                 />
               </div>
-              <div className="grid-2">
+              <div className="grid-2 grid-fields">
                 <label className="field">
                   <span>Window size</span>
                   <select value={fftSize} onChange={(e) => setFftSize(Number(e.target.value))}>
@@ -461,7 +484,7 @@ export default function SpectrumTool() {
                   </select>
                 </label>
               </div>
-              <div className="grid-2">
+              <div className="grid-2 grid-fields">
                 <Segmented
                   label="Frequency axis"
                   value={scale}
@@ -490,7 +513,7 @@ export default function SpectrumTool() {
                 step={5}
                 onChange={(v) => setRangeDb(Math.max(10, v))}
               />
-              <div className="grid-2">
+              <div className="grid-2 grid-fields">
                 <NumberSlider
                   label="Image width"
                   suffix="px"
@@ -517,11 +540,13 @@ export default function SpectrumTool() {
                   disabled={!specResult}
                   onClick={() => void exportSpec()}
                 >
-                  Download PNG
+                  {' '}
+                  Download PNG{' '}
                 </button>
+                <CopyImageButton image={specResult ? drawSpec : null} />
                 {specResult ? (
                   <span className="hint">
-                    {specResult.frames.toLocaleString()} frames · hop {specResult.hop} samples
+                    {showNumber(specResult.frames)} frames · hop {specResult.hop} samples
                   </span>
                 ) : null}
               </div>

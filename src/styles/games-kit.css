@@ -1,0 +1,731 @@
+/* Games: shared extras. How to play, carry-on card, share buttons, daily calendar. */
+
+/* The help button is an icon beside the others, and gets its words when the
+   HUD gives the buttons a row of their own. */
+.game-help-label {
+  display: none;
+}
+
+.game-hud[data-no-settings] .game-settings-btn,
+.game-hud[data-no-help] .game-help-btn[data-spare] {
+  display: none;
+}
+
+.game-how {
+  min-height: 2.75rem;
+}
+
+.game-overlay-row {
+  align-items: center;
+}
+
+.game-overlay-row .game-cta {
+  margin-top: 0;
+}
+
+/* ---------- Carry on ---------- */
+
+/* Tall boards run past the screen, so this card sits near the top instead of the middle. */
+.game-overlay.is-resume {
+  z-index: 7;
+  place-items: start center;
+  padding-top: clamp(0.5rem, 8%, 4rem);
+  cursor: default;
+}
+
+/* A short board keeps its height; the card may run past its edge rather than be cut. */
+.game-frame[data-stage='board'] .game-stage:has(> .game-overlay.is-resume) {
+  min-height: 19rem;
+}
+
+/* ---------- Statistics ---------- */
+
+.game-stats-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  justify-self: start;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+
+.game-stats-link:hover {
+  color: inherit;
+}
+
+.game-frame[data-fullscreen] .game-stats-link {
+  display: none;
+}
+
+/* ---------- Share ---------- */
+
+.game-share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.game-share-error {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.game-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.game-banner .game-share {
+  justify-content: flex-end;
+}
+
+.game-banner {
+  scroll-margin-block: 0.5rem;
+}
+
+@media (pointer: coarse) {
+  .game-hud-actions .icon-btn-sm {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .game-hud-actions .game-restart {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .game-share .btn,
+  .game-banner-actions > .btn,
+  .game-toolbar .btn,
+  .board-undo.btn {
+    min-height: 2.75rem;
+  }
+}
+
+/* ---------- Dialogs over a game ---------- */
+
+.game-dialog-backdrop {
+  /* Above the window-filling frame that stands in for full screen on iPhone. */
+  z-index: 95;
+}
+
+.game-dialog {
+  width: min(34rem, 100%);
+  outline: none;
+}
+
+.game-dialog .sheet-head .icon-btn {
+  flex: none;
+}
+
+.game-dialog-body {
+  display: grid;
+  gap: 1rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 0.2rem;
+}
+
+.game-dialog-body > * {
+  margin: 0;
+}
+
+/* ---------- How to play ---------- */
+
+.how-goal {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.how-to h3 {
+  margin: 0 0 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.how-to ul {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding-left: 1.1rem;
+  line-height: 1.5;
+}
+
+.how-to .how-keys {
+  gap: 0.4rem;
+  padding: 0;
+  list-style: none;
+}
+
+.how-keys li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.6rem;
+}
+
+.how-example {
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-mute);
+}
+
+.how-example p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.how-grid {
+  display: grid;
+  gap: 4px;
+  width: fit-content;
+  margin: 0.2rem 0 0.8rem;
+  padding: 6px;
+  border-radius: 10px;
+  background: #12140e;
+}
+
+.how-grid span {
+  display: grid;
+  place-items: center;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 0.35rem;
+  border-radius: 6px;
+  background: #23271c;
+  color: #f4f1e4;
+  font: 750 0.9rem / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+
+.how-grid[data-look='round'] span {
+  padding: 0;
+  border-radius: 50%;
+}
+
+.how-grid span[data-blank] {
+  background: #1a1d15;
+}
+
+.how-grid span[data-mark='*'] {
+  background: #c9f150;
+  color: #12140e;
+}
+
+.how-grid span[data-mark='!'] {
+  background: #b8352b;
+  color: #fff;
+}
+
+.how-grid span[data-mark='?'] {
+  box-shadow: inset 0 0 0 2px #ffd54a;
+}
+
+.how-grid span[data-mark='~'] {
+  color: #8f927f;
+}
+
+/* ---------- Daily challenge ---------- */
+
+.game-daily[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.game-dialog.daily {
+  width: min(26rem, 100%);
+}
+
+.daily-lede {
+  color: var(--muted);
+}
+
+.daily-month {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.daily-month h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.daily-grid {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 2px;
+  table-layout: fixed;
+}
+
+.daily-grid th {
+  padding: 0 0 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.daily-grid abbr {
+  text-decoration: none;
+}
+
+.daily-grid td {
+  padding: 0;
+}
+
+.daily-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 2.75rem;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink);
+  font: 600 0.92rem / 1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.daily-day:hover:not(:disabled) {
+  background: var(--bg-mute);
+}
+
+.daily-day:disabled {
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.daily-day[aria-current='date'] {
+  border-color: var(--accent);
+}
+
+.daily-day[data-done] {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.daily-day svg {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+}
+
+.daily-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem 1rem;
+}
+
+.daily-foot p {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+/* Held sideways the calendar scrolls, and Play today stays in reach. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .daily .daily-foot {
+    position: sticky;
+    bottom: 0;
+    padding-top: 0.5rem;
+    background: var(--bg-elev);
+  }
+}
+
+/* ---------- Full screen held upright ---------- */
+
+.game-frame[data-fullscreen] .mm-palette {
+  margin-inline: 0;
+}
+
+@media (max-width: 719px) {
+  /* No room for the numbers beside the grid; they come back with the result. */
+  .game-frame[data-game='guess'][data-fullscreen] .game-body {
+    flex-wrap: wrap;
+  }
+
+  .game-frame[data-game='guess'][data-fullscreen][data-phase='playing'] .game-aside {
+    display: none;
+  }
+}
+
+/* ---------- Touch buttons: size and side ---------- */
+
+.game-frame[data-pad-size='small'] {
+  --pad: 2.85rem;
+}
+
+.game-frame[data-pad-size='large'] {
+  --pad: 4.1rem;
+}
+
+.game-frame[data-pad-size='large'] .game-pad-btn {
+  font-size: 0.95rem;
+}
+
+/*
+ * A large d-pad and two buttons do not share a line on the narrowest phones,
+ * and on a short phone held sideways they left the stage no bigger than a stamp.
+ */
+@media (max-width: 380px), (orientation: landscape) and (max-height: 560px) and (max-width: 740px) {
+  .game-frame[data-pad-size='large'] {
+    --pad: 3.7rem;
+  }
+}
+
+/* Left-handed: steering under the right thumb. Two players keep their own ends. */
+.game-frame[data-hand='left'] .game-pad:not(:has(> .game-dpad ~ .game-dpad)),
+.game-frame[data-hand='left'] .io-pedals {
+  flex-direction: row-reverse;
+}
+
+.game-frame[data-hand='left'] .game-pad-actions {
+  margin-right: auto;
+  margin-left: 0;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .game-frame[data-hand='left'] .game-play[data-pad] .io-turns {
+    grid-template-columns: var(--pad) 1fr var(--pad) var(--pad);
+  }
+
+  .game-frame[data-hand='left'] .io-turns [data-key='left'] {
+    grid-area: 2 / 3;
+  }
+
+  .game-frame[data-hand='left'] .io-turns [data-key='right'] {
+    grid-area: 2 / 4;
+  }
+
+  .game-frame[data-hand='left'] .io-turns [data-key='up'] {
+    grid-area: 1 / 1;
+  }
+
+  .game-frame[data-hand='left'] .io-turns [data-key='down'] {
+    grid-area: 2 / 1;
+  }
+
+  .game-frame[data-hand='left'] .io-flippers .io-launch {
+    grid-area: 1 / 1;
+  }
+}
+
+/* ---------- Links under a game ---------- */
+
+.game-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+}
+
+button.game-stats-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* ---------- Turn your phone ---------- */
+
+.game-turn {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: min(100%, var(--game-row));
+  padding: 0.35rem 0.35rem 0.35rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  font-size: 0.88rem;
+}
+
+.game-turn > svg {
+  flex: none;
+}
+
+.game-turn p {
+  flex: 1;
+  margin: 0;
+  line-height: 1.3;
+}
+
+.game-turn .btn {
+  flex: none;
+}
+
+@media (max-width: 360px) {
+  .game-turn {
+    flex-wrap: wrap;
+  }
+
+  .game-turn p {
+    flex-basis: 60%;
+  }
+
+  .game-turn .icon-btn {
+    order: 1;
+  }
+
+  .game-turn .btn {
+    order: 2;
+  }
+}
+
+/* ---------- Past results ---------- */
+
+.game-trend-btn {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  min-height: 2.75rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: 600 0.74rem / 1.2 var(--font-ui);
+  cursor: pointer;
+}
+
+.game-trend-btn:hover {
+  border-color: currentcolor;
+}
+
+.game-trend-btn > span:last-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--game-dim);
+}
+
+.game-trend {
+  display: block;
+  width: 12.5rem;
+  max-width: 100%;
+  height: auto;
+  color: var(--game-lime);
+}
+
+.game-trend polyline {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.game-trend-best {
+  stroke: currentcolor;
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  opacity: 0.55;
+}
+
+.game-trend-top {
+  fill: var(--game-stage, #12140e);
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+
+.game-trend-now {
+  fill: currentcolor;
+}
+
+.game-form {
+  display: inline-flex;
+  gap: 3px;
+}
+
+.game-form > span {
+  display: grid;
+  place-items: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 5px;
+  background: var(--bg-mute);
+  color: var(--ink);
+  font: 750 0.68rem / 1 var(--font-ui);
+}
+
+.game-form > [data-result='win'] {
+  background: var(--accent);
+  color: var(--accent-ink, #fff);
+}
+
+.game-form > [data-result='loss'] {
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  background: none;
+}
+
+.game-clear {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 0.6rem;
+  font-size: 0.78rem;
+}
+
+.game-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-self: center;
+  gap: 0.3rem;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 600 0.78rem / 1.2 var(--font-ui);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.game-overlay .game-clear-btn {
+  color: var(--game-dim);
+}
+
+.game-banner .game-banner-past {
+  gap: 0.35rem 0.5rem;
+  color: var(--ink);
+}
+
+.game-banner .game-banner-past:empty {
+  display: none;
+}
+
+.game-banner .game-banner-past .game-form > span {
+  color: var(--ink);
+  font-size: 0.68rem;
+}
+
+.game-banner .game-banner-past .game-form > [data-result='win'] {
+  color: var(--accent-ink, #fff);
+}
+
+.game-banner .game-trend,
+.game-history .game-trend {
+  color: var(--accent);
+}
+
+.game-banner .game-trend {
+  width: 8rem;
+}
+
+.game-banner .game-trend-top,
+.game-history .game-trend-top {
+  fill: var(--bg-elev);
+}
+
+.game-history .game-trend {
+  width: 100%;
+  max-width: 26rem;
+}
+
+.game-history .game-clear-btn,
+.game-history .game-clear {
+  justify-self: start;
+  padding-left: 0;
+}
+
+.game-history-list {
+  overflow: auto;
+  max-height: min(24rem, 50vh);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.game-history-list table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-history-list th {
+  position: sticky;
+  top: 0;
+  background: var(--bg-elev);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.game-history-list :is(th, td) {
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.game-history-list :is(th, td):last-child:nth-child(3) {
+  text-align: right;
+}
+
+@media (pointer: coarse) {
+  .game-clear-btn {
+    min-height: 2.75rem;
+  }
+
+  .game-turn .icon-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+/* A low stage has room for the result and its buttons; the past is one press away under the game. */
+@container game-stage (max-height: 430px) {
+  .is-result :is(.game-trend-btn, .game-clear, .game-clear-btn) {
+    display: none;
+  }
+}
+
+/* Key names on pads and pegs mean nothing without a keyboard. */
+@media (hover: none) and (pointer: coarse) {
+  .echo-key,
+  .th-key {
+    display: none;
+  }
+}
+
+/* ---------- Start on a later stage ---------- */
+
+.stage-start {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.stage-start .hint {
+  margin: 0.3rem 0 0;
+}
+
+.stage-start:disabled .segmented {
+  opacity: 0.55;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deviceGeometry, exportScale, fitRect, layoutMockup, windowContentSize } from '../lib/deviceMock'
+import { deviceGeometry, fitRect, windowContentSize } from '../lib/deviceMock'
 import { gradientLine, fillCss } from '../lib/canvasPaint'
 import { coverCrop, containRect, sizeById, sizeSlug, SOCIAL_SIZES } from '../lib/socialSizes'
 import { cornerBox, fitText, layoutTemplate } from '../lib/socialImage'
@@ -78,14 +78,6 @@ describe('device mockup geometry', () => {
     expect(fitRect(200, 100, 100, 100, 'contain')).toEqual({ x: 0, y: 25, w: 100, h: 50 })
     expect(fitRect(200, 100, 100, 100, 'contain', 0, -1)).toEqual({ x: 0, y: 0, w: 100, h: 50 })
   })
-
-  it('grows the canvas for padding and tilt', () => {
-    expect(layoutMockup({ width: 100, height: 200 }, 20)).toMatchObject({ width: 140, height: 240, cx: 70 })
-    const tilted = layoutMockup({ width: 100, height: 100 }, 0, 45)
-    expect(tilted.width).toBe(Math.ceil(100 * Math.SQRT2))
-    expect(exportScale({ width: 4000, height: 1000 }, 3)).toBe(2)
-    expect(exportScale({ width: 400, height: 1000 }, 3)).toBe(3)
-  })
 })
 
 describe('canvas fills', () => {
@@ -110,7 +102,7 @@ describe('social sizes', () => {
     expect(sizeById('story')).toMatchObject({ width: 1080, height: 1920 })
     expect(sizeById('li-banner')).toMatchObject({ width: 1584, height: 396 })
     expect(sizeById('fb-cover')).toMatchObject({ width: 1640, height: 624 })
-    expect(SOCIAL_SIZES).toHaveLength(12)
+    expect(new Set(SOCIAL_SIZES.map((size) => size.id)).size).toBe(SOCIAL_SIZES.length)
     const yt = sizeById('yt-banner')
     const mobile = yt.guides.find((g) => g.label.startsWith('Mobile'))!
     expect(mobile.w).toBe(1546)

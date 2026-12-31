@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
+import { Download } from 'lucide-react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { Segmented } from '../../components/Segmented'
+import { CopyImageButton } from '../../components/CopyImageButton'
 import { DropZone } from '../../components/DropZone'
-import { triggerDownload } from '../../lib/download'
+import { ErrorText } from '../../components/ErrorText'
+import { SendMade } from '../../components/SendMade'
+import { downloadNamed } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { circleCrop, pixelate, sharpen, withBorder, type Rgba } from '../../lib/picture'
+import { useQueryMode } from '../../lib/useQueryMode'
 
-type Mode = 'circle' | 'border' | 'sharpen' | 'pixel' | 'text'
+const MODE_IDS = ['circle', 'border', 'sharpen', 'pixel', 'text'] as const
+type Mode = (typeof MODE_IDS)[number]
 
 function parseColor(hex: string): Rgba {
   const full = hex.replace('#', '')
@@ -52,7 +58,7 @@ async function pixelsToBlob(data: Uint8ClampedArray, width: number, height: numb
 }
 
 export default function PictureTool() {
-  const [mode, setMode] = useState<Mode>('circle')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'circle')
   const [file, setFile] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [result, setResult] = useState<{ url: string; blob: Blob; name: string } | null>(null)
@@ -89,7 +95,7 @@ export default function PictureTool() {
     if (image) take(image)
   })
 
-  const remember = (blob: Blob, name: string) => {
+  const keep = (blob: Blob, name: string) => {
     const url = URL.createObjectURL(blob)
     setResult((current) => {
       if (current) URL.revokeObjectURL(current.url)
@@ -97,7 +103,15 @@ export default function PictureTool() {
     })
   }
 
+  const runId = useRef(0)
+
   const run = async () => {
+    const id = ++runId.current
+    const remember = (blob: Blob, suffix: string) => {
+      if (id !== runId.current) return
+      const base = file ? file.name.replace(/\.[^.]+$/, '') : 'picture'
+      keep(blob, mode === 'text' ? 'text.png' : `${base}-${suffix}`)
+    }
     setBusy(true)
     setError(null)
     try {
@@ -119,7 +133,7 @@ export default function PictureTool() {
         remember(blob, 'text.png')
         return
       }
-      if (!file) throw new Error('Drop a picture first.')
+      if (!file) throw new Error('Add a picture first.')
       const source = await loadPixels(file)
       if (mode === 'circle') {
         remember(
@@ -141,92 +155,127 @@ export default function PictureTool() {
         )
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not edit that picture.')
+      if (id === runId.current) setError(err instanceof Error ? err.message : 'Could not edit that picture.')
     } finally {
-      setBusy(false)
+      if (id === runId.current) setBusy(false)
     }
   }
+
+  useEffect(() => {
+    if (mode !== 'text' && !file) {
+      setResult(null)
+      return
+    }
+    const timer = window.setTimeout(() => void run(), 200)
+    return () => window.clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, file, edge, color, block, text, size, ink])
 
   return (
     <ToolLayout
       title="Picture edits"
       lede="Circle crop, a solid border, sharpen, pixelate, or draw text on a transparent PNG."
     >
-      <Segmented
-        label="Edit"
-        value={mode}
-        onChange={setMode}
-        options={[
-          { value: 'circle', label: 'Circle' },
-          { value: 'border', label: 'Border' },
-          { value: 'sharpen', label: 'Sharpen' },
-          { value: 'pixel', label: 'Pixelate' },
-          { value: 'text', label: 'Text PNG' },
-        ]}
-      />
-      {mode === 'text' ? (
-        <div className="row">
-          <label className="field">
-            <span>Text</span>
-            <input className="text-input" value={text} onChange={(e) => setText(e.target.value)} />
-          </label>
-          <label className="field">
-            <span>Size · {size}</span>
-            <input type="range" min={16} max={240} value={size} onChange={(e) => setSize(Number(e.target.value))} />
-          </label>
-          <label className="field">
-            <span>Color</span>
-            <input type="color" value={ink} onChange={(e) => setInk(e.target.value)} />
-          </label>
-        </div>
-      ) : (
-        <>
-          <DropZone
-            accept="image/*"
-            label="Drop a picture."
-            hint="The edit stays in this tab and downloads as PNG."
-            onFiles={(files) => files[0] && take(files[0])}
-          />
-          {preview ? <img alt="Original" src={preview} style={{ maxWidth: 360, maxHeight: 240 }} /> : null}
-        </>
-      )}
-      {mode === 'border' ? (
-        <div className="row">
-          <label className="field">
-            <span>Thickness · {edge}px</span>
-            <input type="range" min={1} max={120} value={edge} onChange={(e) => setEdge(Number(e.target.value))} />
-          </label>
-          <label className="field">
-            <span>Color</span>
-            <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
-          </label>
-        </div>
+      {mode !== 'text' ? (
+        <DropZone
+          accept="image/*"
+          compact={!!file}
+          label={file ? 'Use another picture' : 'Drop a picture.'}
+          hint={file ? undefined : 'The result downloads as PNG.'}
+          onFiles={(files) => files[0] && take(files[0])}
+        />
       ) : null}
-      {mode === 'pixel' ? (
-        <label className="field">
-          <span>Block · {block}px</span>
-          <input type="range" min={2} max={64} value={block} onChange={(e) => setBlock(Number(e.target.value))} />
-        </label>
-      ) : null}
-      {result ? <img alt="Edited picture" src={result.url} style={{ maxWidth: 360, maxHeight: 240 }} /> : null}
-      {error ? <p className="status-bad">{error}</p> : null}
-      <div className="row">
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={busy || (mode !== 'text' && !file)}
-          onClick={() => void run()}
-        >
-          {busy ? 'Working…' : 'Show result'}
-        </button>
-        <button
-          type="button"
-          className="btn"
-          disabled={!result}
-          onClick={() => result && triggerDownload(result.blob, result.name)}
-        >
-          Download PNG
-        </button>
+      <div className="split">
+        <section className="panel">
+          {mode !== 'text' && !preview ? (
+            <p className="muted">Add a picture to see the before and after.</p>
+          ) : (
+            <div className={mode === 'text' ? 'picture-compare picture-compare-single' : 'picture-compare'}>
+              {mode !== 'text' && preview ? (
+                <figure className="picture-pane">
+                  <div className="picture-stage checker">
+                    <img alt="Original" src={preview} />
+                  </div>
+                  <figcaption className="hint">Before</figcaption>
+                </figure>
+              ) : null}
+              <figure className="picture-pane">
+                <div className="picture-stage checker">
+                  {result ? <img alt="Edited picture" src={result.url} /> : <span className="muted">Working…</span>}
+                </div>
+                <figcaption className="hint">{mode === 'text' ? 'Transparent PNG' : 'After'}</figcaption>
+              </figure>
+            </div>
+          )}
+          {error ? <ErrorText>{error}</ErrorText> : null}
+        </section>
+        <aside className="panel">
+          <div className="img-seg-grid">
+            <Segmented
+              label="Edit"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'circle', label: 'Circle' },
+                { value: 'border', label: 'Border' },
+                { value: 'sharpen', label: 'Sharpen' },
+                { value: 'pixel', label: 'Pixelate' },
+                { value: 'text', label: 'Text PNG' },
+              ]}
+            />
+          </div>
+          {mode === 'text' ? (
+            <>
+              <label className="field">
+                <span>Text</span>
+                <input className="text-input" value={text} onChange={(e) => setText(e.target.value)} />
+              </label>
+              <label className="field">
+                <span>Size · {size}px</span>
+                <input type="range" min={16} max={240} value={size} onChange={(e) => setSize(Number(e.target.value))} />
+              </label>
+              <label className="field">
+                <span>Colour</span>
+                <input type="color" value={ink} onChange={(e) => setInk(e.target.value)} />
+              </label>
+            </>
+          ) : null}
+          {mode === 'border' ? (
+            <>
+              <label className="field">
+                <span>Thickness · {edge}px</span>
+                <input type="range" min={1} max={120} value={edge} onChange={(e) => setEdge(Number(e.target.value))} />
+              </label>
+              <label className="field">
+                <span>Colour</span>
+                <input type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+              </label>
+            </>
+          ) : null}
+          {mode === 'pixel' ? (
+            <label className="field">
+              <span>Block · {block}px</span>
+              <input type="range" min={2} max={64} value={block} onChange={(e) => setBlock(Number(e.target.value))} />
+            </label>
+          ) : null}
+          {mode === 'circle' ? (
+            <p className="hint">Crops to the largest centred circle. Corners turn transparent.</p>
+          ) : null}
+          {mode === 'sharpen' ? <p className="hint">A light unsharp pass that crisps soft edges.</p> : null}
+          {result ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-block"
+              disabled={busy}
+              onClick={() => result && void downloadNamed(result.blob, result.name)}
+            >
+              <Download size={16} aria-hidden="true" />
+              Download PNG
+            </button>
+          ) : null}
+          <CopyImageButton className="btn btn-block" disabled={busy} image={result?.blob ?? null} />
+          <SendMade from="picture" name={result?.name ?? 'picture.png'} make={result ? () => result.blob : null} />
+        </aside>
       </div>
     </ToolLayout>
   )

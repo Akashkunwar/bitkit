@@ -1,0 +1,220 @@
+.shr-settings {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+
+.shr-settings + .status-line {
+  margin-top: var(--space-3);
+}
+
+.shr-settings .field {
+  margin: 0;
+}
+
+@media (min-width: 561px) {
+  .shr-settings > .btn {
+    justify-self: start;
+  }
+}
+
+.shr-settings .hint {
+  margin: 0.4rem 0 0;
+}
+
+.shr-ticks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.shr-tick {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  min-height: 1.75rem;
+  font-size: 0.92rem;
+}
+
+.shr-tick input {
+  flex: none;
+  margin-top: 0.2rem;
+}
+
+.shr-limit {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+}
+
+.shr-limit .text-input {
+  max-width: 14rem;
+}
+
+.shr-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.shr-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.35rem var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+}
+
+.shr-result-name {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.shr-result-size {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.shr-result-size strong {
+  color: var(--ok);
+}
+
+.shr-result-text {
+  min-width: 0;
+}
+
+.shr-result-text > .hint {
+  margin: 0.25rem 0 0;
+}
+
+.shr-result .btn-row,
+.shr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.shr-result > .shr-look {
+  grid-column: 1 / -1;
+}
+
+/* Before on the left of the line, after on the right. Both move together because they lie in one box. */
+.shr-look {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.6rem;
+  min-width: 0;
+}
+
+.shr-look-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.shr-look-bar .field {
+  margin: 0;
+}
+
+.shr-pages {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.shr-stage-wrap {
+  position: relative;
+}
+
+.shr-stage {
+  position: relative;
+  height: min(26rem, 60vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+}
+
+.shr-paper {
+  position: relative;
+  margin: 0 auto;
+}
+
+.shr-paper canvas {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.shr-line {
+  position: absolute;
+  inset-block: 0;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1px var(--bg-elev);
+  pointer-events: none;
+}
+
+.shr-tag {
+  position: absolute;
+  top: 0.5rem;
+  padding: 0.15rem 0.5rem;
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  font-size: 0.78rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.shr-tag-before {
+  left: 0.5rem;
+}
+
+.shr-tag-after {
+  right: 1.1rem;
+}
+
+.shr-look input[type='range'] {
+  width: 100%;
+}
+
+@media (max-width: 560px) {
+  .shr-result {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shr-look-bar .field {
+    flex: 1 1 100%;
+  }
+}
+
+@media (pointer: coarse) {
+  .shr-tick {
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .shr-tick input {
+    margin-top: 0;
+  }
+
+  .shr-look input[type='range'] {
+    min-height: 44px;
+  }
+}

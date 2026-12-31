@@ -1,4 +1,4 @@
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument } from '@cantoo/pdf-lib'
 import { describe, expect, it } from 'vitest'
 import { colorHarmonies } from '../lib/colorMix'
 import { gpa, reduceRatio } from '../lib/figures'
@@ -9,12 +9,11 @@ import { canonicalTag, jsonLd, robotsTxt, serpFit, sitemapXml } from '../lib/seo
 import { rowsToCsv, splitRows } from '../lib/sheetSplit'
 import { placeholderSvg } from '../lib/shapes'
 import { agreementText, billOfSale, businessCardSvg, resumeText, signatureHtml } from '../lib/stationery'
-import { keywordDensity, morseDecode, morseEncode, parseUrlParts, rot13, vigenere } from '../lib/textlab'
+import { morseDecode, morseEncode, parseUrlParts, rot13, vigenere } from '../lib/textlab'
 import { csvToXml, jsonToXml, xmlToJson } from '../lib/xml'
 
 describe('frontend copies from AllToolKit and TinyWow', () => {
-  it('counts words, rotates letters, and splits a URL', () => {
-    expect(keywordDensity('Red red blue')[0]).toMatchObject({ word: 'red', count: 2 })
+  it('rotates letters, and splits a URL', () => {
     expect(rot13(rot13('BitKit'))).toBe('BitKit')
     expect(vigenere(vigenere('Hello', 'key'), 'key', true)).toBe('Hello')
     expect(morseDecode(morseEncode('sos'))).toBe('sos')

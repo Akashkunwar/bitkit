@@ -1,0 +1,29 @@
+.cap-timefield label {
+  display: block;
+  margin-bottom: 0.3rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.cap-timefield-row {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.cap-timefield-row .icon-btn {
+  flex: none;
+}
+
+.cap-timefield-row .text-input {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hours, minutes and thousandths still fit beside three buttons on the narrowest phones. */
+@media (max-width: 360px) {
+  .cap-timefield-row .text-input {
+    padding-inline: 0.2rem;
+  }
+}

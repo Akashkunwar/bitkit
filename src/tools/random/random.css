@@ -1,0 +1,109 @@
+.random-wheel-side {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.random-wheel .random-winner {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.random-wheel .preset-box {
+  margin-top: var(--space-3);
+}
+
+.random-numbers .die {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.random-teams {
+  margin-top: var(--space-4);
+}
+
+/* Ten digits need more than a third of a phone. */
+@media (max-width: 560px) {
+  form > .random-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ---------- Full screen ---------- */
+
+.random-wheel-stage[data-full='true'] {
+  align-content: center;
+  height: 100%;
+  padding: 1rem;
+  background: var(--bg);
+  overflow-y: auto;
+}
+
+.random-wheel-stage[data-pseudo='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  height: auto;
+}
+
+.random-wheel-stage[data-full='true'] .wheel-wrap {
+  width: min(100%, calc(100dvh - 15rem));
+  margin: 0;
+}
+
+.random-wheel-stage[data-full='true'] .random-winner {
+  font-size: clamp(1.6rem, 6vmin, 4rem);
+}
+
+.random-wheel-stage[data-full='true'] .random-spin {
+  width: auto;
+}
+
+@media (orientation: landscape) and (max-height: 560px) {
+  .random-wheel-stage[data-full='true'] {
+    grid-template-columns: auto minmax(0, 20rem);
+    align-items: center;
+    justify-content: center;
+    gap: 1.5rem;
+  }
+
+  .random-wheel-stage[data-full='true'] .wheel-wrap {
+    width: min(50vw, calc(100dvh - 2rem));
+  }
+}
+
+/* ---------- Winners ---------- */
+
+.random-winners h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1.1rem;
+}
+
+.random-winners ol {
+  max-height: 18rem;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.random-winners li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--space-3);
+  padding: 0.45rem 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.random-winners li strong {
+  min-width: 0;
+}
+
+.random-winners li span {
+  color: var(--muted);
+  font-size: 0.86rem;
+}

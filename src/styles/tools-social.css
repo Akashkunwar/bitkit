@@ -20,11 +20,13 @@
   flex-wrap: wrap;
   gap: var(--space-3);
   align-items: end;
+  margin-bottom: var(--space-4);
 }
 
 .soc-inline > .field {
   flex: 1 1 8rem;
   min-width: 0;
+  margin-bottom: 0;
 }
 
 .soc-color-field {
@@ -65,9 +67,15 @@
 }
 
 .soc-check {
+  flex-wrap: nowrap;
+  align-items: flex-start;
   min-height: 24px;
   gap: 0.5rem;
   cursor: pointer;
+}
+
+.soc-fieldset .soc-check + .soc-check {
+  margin-top: var(--space-2);
 }
 
 .soc-checks {
@@ -190,7 +198,7 @@
 
 .soc-thumbs {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(11rem, calc(50% - var(--space-3))), 1fr));
   gap: var(--space-3);
 }
 
@@ -202,9 +210,9 @@
 }
 
 .soc-thumb-box {
-  display: grid;
-  place-items: center;
   aspect-ratio: 1;
+  min-width: 0;
+  overflow: hidden;
   background: var(--bg-sunken);
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -212,11 +220,10 @@
 }
 
 .soc-thumb-box canvas {
-  max-width: 100%;
-  max-height: 100%;
-  width: auto;
-  height: auto;
-  box-shadow: var(--shadow-sm);
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .soc-thumb figcaption {
@@ -321,4 +328,308 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   min-height: 3rem;
+}
+
+/* ---------- Tier list (/tier) ---------- */
+
+.tier-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+
+.tier-add-field {
+  flex: 1 1 16rem;
+  margin-bottom: 0;
+}
+
+.tier-board {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: var(--line);
+}
+
+.tier-row {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  min-height: 4.5rem;
+  background: var(--bg-elev);
+  transition: background 0.12s ease;
+}
+
+.tier-row[data-over],
+.tier-pool[data-over] {
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-elev));
+}
+
+.tier-label {
+  display: grid;
+  place-items: center;
+  font-size: 1.6rem;
+  font-weight: 750;
+  color: #1a1a17;
+}
+
+.tier-items {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-2);
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.tier-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2.5rem;
+  max-width: 100%;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  cursor: grab;
+  user-select: none;
+}
+
+.tier-chip[data-dragging] {
+  opacity: 0.45;
+}
+
+.tier-chip-label {
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+
+.tier-chip-actions {
+  display: inline-flex;
+  gap: 1px;
+  margin-left: 0.25rem;
+}
+
+.tier-chip-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tier-chip-btn:hover:not(:disabled) {
+  background: var(--bg-mute);
+  color: var(--ink);
+}
+
+.tier-chip-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.tier-pool {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  transition: background 0.12s ease;
+}
+
+.tier-pool-title {
+  margin: 0 0 var(--space-2);
+  font-size: 0.9rem;
+  font-weight: 650;
+}
+
+.tier-pool .tier-items {
+  padding: 0;
+}
+
+.tier-pool .hint {
+  margin: 0;
+}
+
+@media (max-width: 560px) {
+  .tier-row {
+    grid-template-columns: 3rem minmax(0, 1fr);
+  }
+
+  .tier-label {
+    font-size: 1.25rem;
+  }
+}
+
+/* ---------- Small helpers on /mockup ---------- */
+
+.soc-stamps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.soc-stamps .result-row {
+  align-items: center;
+}
+
+.soc-stamp-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 0.15rem;
+}
+
+.soc-stamp-shows {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.soc-result-head {
+  margin-bottom: var(--space-3);
+}
+
+.soc-result-title {
+  margin: 0 0 var(--space-3);
+  font-size: 0.95rem;
+  font-weight: 650;
+}
+
+.soc-result-head .soc-result-title {
+  margin: 0;
+}
+
+.soc-plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.soc-tap-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: var(--space-2);
+}
+
+.soc-tap-grid .btn {
+  justify-content: space-between;
+  min-height: 3rem;
+}
+
+.soc-tap-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.soc-pick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.soc-pick .btn {
+  min-height: 3.5rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.soc-reset {
+  margin-top: var(--space-3);
+}
+
+.soc-bars {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.soc-bars li {
+  display: grid;
+  grid-template-columns: minmax(3rem, 7rem) minmax(0, 1fr) 3rem;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.soc-bar-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.soc-bar {
+  height: 0.6rem;
+  border-radius: 999px;
+  background: var(--bg-mute);
+  overflow: hidden;
+}
+
+.soc-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease;
+}
+
+.soc-bar-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.soc-rank {
+  counter-reset: rank;
+}
+
+.soc-rank .result-row::before {
+  counter-increment: rank;
+  content: counter(rank);
+  min-width: 1.25rem;
+  font-weight: 700;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.soc-rank-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 550;
+}
+
+.soc-screen-canvas {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  max-height: 75vh;
+  margin-inline: auto;
+  border-radius: var(--radius-sm);
+}
+
+.soc-screen-canvas[hidden] {
+  display: none;
+}
+
+/* The stack gap already spaces these; field margins doubled it. */
+.pf-stack > .field,
+.pf-stack > .hint,
+.pf-stack > p {
+  margin-block: 0;
+}
+
+/* Chip and message buttons reach a finger-sized target on touch screens. */
+@media (pointer: coarse) {
+  .tier-chip-btn {
+    width: 2.5rem;
+    height: 2.5rem;
+  }
 }

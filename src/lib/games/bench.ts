@@ -73,12 +73,17 @@ export type Chimp = {
   over: boolean
   cleared: number
   done: boolean
+  /** Misses so far; the third ends the test. */
+  strikes: number
+  /** The cell clicked by mistake on the last deal, for feedback. */
+  wrong: number
 }
 
 export const CHIMP_GRID = 8
 export const CHIMP_MAX = 20
+export const CHIMP_STRIKES = 3
 
-export function dealChimp(count: number, cleared: number, rand: () => number): Chimp {
+export function dealChimp(count: number, cleared: number, rand: () => number, strikes = 0): Chimp {
   const n = Math.max(1, Math.min(CHIMP_MAX, count))
   return {
     count: n,
@@ -88,15 +93,22 @@ export function dealChimp(count: number, cleared: number, rand: () => number): C
     over: false,
     cleared,
     done: false,
+    strikes,
+    wrong: -1,
   }
 }
 
+/** A wrong square is a strike and the same count is dealt again; three strikes end the test. */
 export function clickChimp(state: Chimp, cell: number, rand: () => number): Chimp {
   if (state.over || state.done) return state
-  if (state.spots[state.expect - 1] !== cell) return { ...state, over: true }
+  if (state.spots[state.expect - 1] !== cell) {
+    const strikes = (state.strikes ?? 0) + 1
+    if (strikes >= CHIMP_STRIKES) return { ...state, over: true, strikes, wrong: cell }
+    return { ...dealChimp(state.count, state.cleared, rand, strikes), wrong: cell }
+  }
   if (state.expect === state.count) {
     if (state.count >= CHIMP_MAX) return { ...state, hidden: true, cleared: state.count, done: true }
-    return dealChimp(state.count + 1, state.count, rand)
+    return dealChimp(state.count + 1, state.count, rand, state.strikes ?? 0)
   }
   return { ...state, hidden: true, expect: state.expect + 1 }
 }
@@ -115,11 +127,17 @@ export type Visual = {
   picked: number[]
   over: boolean
   done: boolean
+  /** Lives left. Three wrong squares in one level cost a life and replay the level. */
+  lives: number
+  /** Wrong squares on this board. */
+  misses: number
 }
 
 export const VISUAL_MAX = 18
+export const VISUAL_LIVES = 3
+export const VISUAL_MISSES = 3
 
-export function freshVisual(level: number, rand: () => number): Visual {
+export function freshVisual(level: number, rand: () => number, lives = VISUAL_LIVES): Visual {
   const { size, tiles } = visualLayout(level)
   return {
     level,
@@ -129,6 +147,8 @@ export function freshVisual(level: number, rand: () => number): Visual {
     picked: [],
     over: false,
     done: false,
+    lives,
+    misses: 0,
   }
 }
 
@@ -139,11 +159,17 @@ export function revealVisual(state: Visual): Visual {
 
 export function pickVisual(state: Visual, cell: number, rand: () => number): Visual {
   if (state.over || state.done || state.phase !== 'pick' || state.picked.includes(cell)) return state
-  if (!state.tiles.includes(cell)) return { ...state, over: true, picked: state.picked.concat(cell) }
   const picked = state.picked.concat(cell)
-  if (picked.length < state.tiles.length) return { ...state, picked }
+  if (!state.tiles.includes(cell)) {
+    const misses = (state.misses ?? 0) + 1
+    if (misses < VISUAL_MISSES) return { ...state, picked, misses }
+    const lives = (state.lives ?? 1) - 1
+    if (lives <= 0) return { ...state, picked, misses, lives: 0, over: true }
+    return freshVisual(state.level, rand, lives)
+  }
+  if (picked.filter((item) => state.tiles.includes(item)).length < state.tiles.length) return { ...state, picked }
   if (state.level >= VISUAL_MAX) return { ...state, picked, done: true }
-  return freshVisual(state.level + 1, rand)
+  return freshVisual(state.level + 1, rand, state.lives ?? VISUAL_LIVES)
 }
 
 export type Sequence = { order: number[]; pos: number; failed: boolean }

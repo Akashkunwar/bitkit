@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react'
+import { DateField } from '../../components/DateField'
 import { ToolLayout } from '../../components/ToolLayout'
+import { ErrorText } from '../../components/ErrorText'
+import { SendTo } from '../../components/SendTo'
 import { useCopied } from '../../lib/useCopied'
 import {
   bonafideLetter,
@@ -11,8 +14,15 @@ import {
   type LetterFields,
 } from '../../lib/letters'
 import { amountToWords } from '../../lib/numwords'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { parseDate, toInput } from '../../lib/dates'
+import { textPagePdf } from '../../lib/textPagePdf'
+import { useI18n } from '../../lib/i18n'
+import { useDraft } from '../../lib/drafts'
+import { dateLocale } from '../../lib/numberStyle'
 
-type Mode = 'leave' | 'resign' | 'offer' | 'bonafide' | 'salary' | 'quote'
+const MODE_IDS = ['leave', 'resign', 'offer', 'bonafide', 'salary', 'quote'] as const
+type Mode = (typeof MODE_IDS)[number]
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'leave', label: 'Leave' },
@@ -23,37 +33,61 @@ const MODES: { value: Mode; label: string }[] = [
   { value: 'quote', label: 'Quotation' },
 ]
 
+/** Says which tools can open the letter before it is made. */
+const AS_PDF = [new File([], 'letter.pdf', { type: 'application/pdf' })]
+
 const EMPTY: LetterFields = { sender: '', recipient: '', org: '', role: '', date: '', subject: '', body: '', extra: '' }
 
+/** Drafts from before the date picker hold whatever was typed. */
+function asDate(text: string): string {
+  if (parseDate(text)) return text
+  const read = new Date(text)
+  return Number.isNaN(read.getTime()) ? '' : toInput(read)
+}
+
+/** The letters are in English, and a named month cannot be misread. */
+function writtenDate(iso: string): string {
+  return parseDate(iso)?.toLocaleDateString(dateLocale(), { day: 'numeric', month: 'long', year: 'numeric' }) ?? ''
+}
+
 export default function LettersTool() {
-  const [mode, setMode] = useState<Mode>('leave')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'leave')
   const [fields, setFields] = useState<LetterFields>({
     ...EMPTY,
     sender: 'A. Sharma',
     recipient: 'The Manager',
     org: 'Northwind Studio',
     role: 'Designer',
-    date: new Date().toISOString().slice(0, 10),
+    date: toInput(new Date()),
     subject: 'casual leave',
     extra: '12 May to 14 May',
   })
   const [earnings, setEarnings] = useState('Basic 40000\nHRA 16000')
   const [deductions, setDeductions] = useState('PF 4800\nTax 2000')
   const [items, setItems] = useState('Design, 1, 12000\nPrint, 50, 40')
+  useDraft('letters', { fields, earnings, deductions, items }, (saved) => {
+    setFields({ ...saved.fields, date: asDate(saved.fields.date) })
+    setEarnings(saved.earnings)
+    setDeductions(saved.deductions)
+    setItems(saved.items)
+  })
   const [tax, setTax] = useState('18')
   const { copied, copy } = useCopied()
+  const { language } = useI18n()
+  const [sendError, setSendError] = useState(false)
 
   const set = (key: keyof LetterFields) => (value: string) => setFields((prev) => ({ ...prev, [key]: value }))
 
   const output = useMemo(() => {
+    const written = { ...fields, date: writtenDate(fields.date) }
     try {
-      if (mode === 'leave') return { text: leaveLetter(fields), error: null }
-      if (mode === 'resign') return { text: resignationLetter(fields), error: null }
-      if (mode === 'offer') return { text: offerLetter(fields), error: null }
-      if (mode === 'bonafide') return { text: bonafideLetter(fields), error: null }
+      if (mode === 'leave') return { text: leaveLetter(written), error: null }
+      if (mode === 'resign') return { text: resignationLetter(written), error: null }
+      if (mode === 'offer') return { text: offerLetter(written), error: null }
+      if (mode === 'bonafide') return { text: bonafideLetter(written), error: null }
       if (mode === 'salary') {
         const text = salarySlip({
-          ...fields,
+          ...written,
           earnings: parseMoneyLines(earnings),
           deductions: parseMoneyLines(deductions),
         })
@@ -61,75 +95,94 @@ export default function LettersTool() {
         return { text: `${text}\n\n${amountToWords(net, { chequeStyle: true })}`, error: null }
       }
       const parsed = parseItems(items)
-      return { text: quotation({ ...fields, items: parsed, taxPct: Number(tax) || 0 }), error: null }
+      return { text: quotation({ ...written, items: parsed, taxPct: Number(tax) || 0 }), error: null }
     } catch (err) {
       return { text: '', error: err instanceof Error ? err.message : 'Could not build that letter.' }
     }
   }, [mode, fields, earnings, deductions, items, tax])
 
+  const columns = mode === 'salary' || mode === 'quote'
+  const asPdf = async () => {
+    try {
+      const blob = await textPagePdf(output.text, { title: MODES.find(({ value }) => value === mode)!.label, columns })
+      setSendError(false)
+      return [new File([blob], `${mode}-letter.pdf`, { type: 'application/pdf' })]
+    } catch {
+      setSendError(true)
+      return null
+    }
+  }
+
   return (
     <ToolLayout
-      title="Letters"
+      title="Letter templates"
       lede="Leave, resignation, offer, bonafide, a salary slip, and a quotation. Edit the draft, then copy or print it."
     >
-      <label className="field">
-        <span>Letter</span>
-        <select className="text-input" value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
-          {MODES.map((item) => (
-            <option key={item.value} value={item.value}>
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <div className="split">
-        <Field label="Your name" value={fields.sender} onChange={set('sender')} />
-        <Field label="Recipient" value={fields.recipient} onChange={set('recipient')} />
-        <Field label="Organisation" value={fields.org} onChange={set('org')} />
-        <Field label="Role" value={fields.role} onChange={set('role')} />
-        <Field label="Date" value={fields.date} onChange={set('date')} />
-        <Field
-          label={mode === 'offer' ? 'Pay' : 'Subject or reason'}
-          value={fields.subject}
-          onChange={set('subject')}
-        />
-        <Field label={mode === 'salary' ? 'Month' : 'Dates or extra'} value={fields.extra} onChange={set('extra')} />
-      </div>
-      {mode === 'salary' ? (
-        <div className="split">
-          <Area label="Earnings — name and amount" value={earnings} onChange={setEarnings} />
-          <Area label="Deductions — name and amount" value={deductions} onChange={setDeductions} />
+      <section className="panel no-print" aria-label="Letter details">
+        <label className="field">
+          <span>Letter</span>
+          <select className="text-input" value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
+            {MODES.map((item) => (
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="ltr-fields">
+          <Field label="Your name" value={fields.sender} onChange={set('sender')} />
+          <Field label="Recipient" value={fields.recipient} onChange={set('recipient')} />
+          <Field label="Organisation" value={fields.org} onChange={set('org')} />
+          <Field label="Role" value={fields.role} onChange={set('role')} />
+          <label className="field">
+            <span>Date</span>
+            <DateField value={fields.date} onChange={set('date')} />
+          </label>
+          <Field
+            label={mode === 'offer' ? 'Pay' : 'Subject or reason'}
+            value={fields.subject}
+            onChange={set('subject')}
+          />
+          <Field label={mode === 'salary' ? 'Month' : 'Dates or extra'} value={fields.extra} onChange={set('extra')} />
+          {mode === 'quote' ? <Field label="Tax %" value={tax} onChange={setTax} /> : null}
         </div>
-      ) : null}
-      {mode === 'quote' ? (
-        <div className="split">
-          <Area label="Items — name, qty, rate" value={items} onChange={setItems} />
-          <Field label="Tax %" value={tax} onChange={setTax} />
-        </div>
-      ) : null}
-      {mode !== 'salary' && mode !== 'quote' ? (
-        <Area label="A sentence of your own" value={fields.body} onChange={set('body')} />
-      ) : mode === 'quote' ? (
-        <Area label="Note" value={fields.body} onChange={set('body')} />
-      ) : null}
+        {mode === 'salary' ? (
+          <div className="grid-2">
+            <Area label="Earnings — name and amount" value={earnings} onChange={setEarnings} />
+            <Area label="Deductions — name and amount" value={deductions} onChange={setDeductions} />
+          </div>
+        ) : null}
+        {mode === 'quote' ? <Area label="Items — name, qty, rate" value={items} onChange={setItems} /> : null}
+        {mode !== 'salary' && mode !== 'quote' ? (
+          <Area label="A sentence of your own" value={fields.body} onChange={set('body')} rows={3} />
+        ) : mode === 'quote' ? (
+          <Area label="Note" value={fields.body} onChange={set('body')} rows={3} />
+        ) : null}
+      </section>
       {output.error ? (
-        <p className="status-bad" role="alert">
-          {output.error}
-        </p>
+        <ErrorText>{output.error}</ErrorText>
       ) : (
-        <>
-          <pre className="mono-val" style={{ whiteSpace: 'pre-wrap' }}>
-            {output.text}
-          </pre>
-          <div className="row">
+        <section className="ltr-preview" aria-label="Letter preview">
+          <div className="row no-print">
             <button type="button" className="btn btn-primary" onClick={() => void copy(output.text)}>
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? 'Copied' : 'Copy text'}
             </button>
             <button type="button" className="btn" onClick={() => window.print()}>
               Print
             </button>
           </div>
-        </>
+          <div className="ltr-paper-wrap">
+            <pre className={`ltr-paper print-root${columns ? ' ltr-paper-mono' : ''}`}>{output.text}</pre>
+          </div>
+          {sendError ? (
+            <ErrorText>
+              {language === 'hi' ? 'इस पत्र की PDF नहीं बन सकी।' : 'This letter could not be made into a PDF.'}
+            </ErrorText>
+          ) : null}
+          <div className="no-print">
+            <SendTo from="letters" files={AS_PDF} prepare={asPdf} />
+          </div>
+        </section>
       )}
     </ToolLayout>
   )
@@ -178,11 +231,21 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
   )
 }
 
-function Area({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+function Area({
+  label,
+  value,
+  onChange,
+  rows = 5,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  rows?: number
+}) {
   return (
     <label className="field">
       <span>{label}</span>
-      <textarea className="text-input" rows={5} value={value} onChange={(event) => onChange(event.target.value)} />
+      <textarea className="text-input" rows={rows} value={value} onChange={(event) => onChange(event.target.value)} />
     </label>
   )
 }

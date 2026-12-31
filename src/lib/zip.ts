@@ -1,20 +1,36 @@
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256)
+import { pumpBytes } from './byteStream'
+import { uniqueName } from './folder'
+
+/** Four tables, so that four bytes are taken at a time: about three times as fast as one by one. */
+const CRC_TABLES = (() => {
+  const tables = Array.from({ length: 4 }, () => new Uint32Array(256))
   for (let i = 0; i < 256; i += 1) {
     let c = i
     for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1
-    table[i] = c
+    tables[0][i] = c
   }
-  return table
+  for (let n = 1; n < 4; n += 1) {
+    for (let i = 0; i < 256; i += 1) tables[n][i] = tables[0][tables[n - 1][i] & 0xff] ^ (tables[n - 1][i] >>> 8)
+  }
+  return tables
 })()
+
+/** What the old ZIP password scheme mixes its keys with (`zipCrypt.ts`). */
+export const CRC_TABLE = CRC_TABLES[0]
 
 export function crc32Init(): number {
   return 0xffffffff
 }
 
 export function crc32Feed(crc: number, data: Uint8Array): number {
+  const [one, two, three, four] = CRC_TABLES
   let next = crc
-  for (let i = 0; i < data.length; i += 1) next = CRC_TABLE[(next ^ data[i]) & 0xff] ^ (next >>> 8)
+  let i = 0
+  for (const end = data.length - 3; i < end; i += 4) {
+    next ^= data[i] | (data[i + 1] << 8) | (data[i + 2] << 16) | (data[i + 3] << 24)
+    next = four[next & 0xff] ^ three[(next >>> 8) & 0xff] ^ two[(next >>> 16) & 0xff] ^ one[next >>> 24]
+  }
+  for (; i < data.length; i += 1) next = one[(next ^ data[i]) & 0xff] ^ (next >>> 8)
   return next
 }
 
@@ -36,6 +52,19 @@ function u32(n: number): Uint8Array {
 
 export type ZipEntry = { name: string; data: Uint8Array }
 
+/**
+ * Two files with one name leave only the last of them after unpacking. Tools
+ * number their own files, and this catches what they miss: "a.jpg", "a.jpg"
+ * and "a-2.jpg" never end up as two files called "a-2.jpg".
+ */
+export function withOwnNames(entries: ZipEntry[]): ZipEntry[] {
+  const used = new Set<string>()
+  return entries.map((entry) => {
+    const name = entry.name.replaceAll('\\', '/')
+    return { name: name.endsWith('/') ? name : uniqueName(name, used), data: entry.data }
+  })
+}
+
 /** General purpose bit 11: filename is UTF-8. Without it, non-ASCII names garble. */
 const UTF8_FLAG = 0x0800
 
@@ -45,8 +74,8 @@ export function zipStore(entries: ZipEntry[]): Uint8Array {
   const centrals: Uint8Array[] = []
   let offset = 0
 
-  for (const entry of entries) {
-    const name = new TextEncoder().encode(entry.name.replaceAll('\\', '/'))
+  for (const entry of withOwnNames(entries)) {
+    const name = new TextEncoder().encode(entry.name)
     const crc = crc32(entry.data)
     const size = entry.data.length
     const local = concat(
@@ -120,18 +149,7 @@ async function deflateRaw(data: Uint8Array): Promise<Uint8Array> {
       'This browser cannot compress a ZIP. Choose Stored, or use a current Chrome, Edge, Safari, or Firefox.',
     )
   }
-  const stream = new CompressionStream('deflate-raw')
-  const writer = stream.writable.getWriter()
-  await writer.write(data.slice())
-  await writer.close()
-  const chunks: Uint8Array[] = []
-  const reader = stream.readable.getReader()
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    if (value) chunks.push(value)
-  }
-  return concat(...chunks)
+  return pumpBytes(data, new CompressionStream('deflate-raw'))
 }
 
 /**
@@ -143,8 +161,8 @@ export async function zipDeflate(entries: ZipEntry[]): Promise<Uint8Array> {
   const centrals: Uint8Array[] = []
   let offset = 0
 
-  for (const entry of entries) {
-    const name = new TextEncoder().encode(entry.name.replaceAll('\\', '/'))
+  for (const entry of withOwnNames(entries)) {
+    const name = new TextEncoder().encode(entry.name)
     const crc = crc32(entry.data)
     const deflated = await deflateRaw(entry.data)
     const store = deflated.length >= entry.data.length

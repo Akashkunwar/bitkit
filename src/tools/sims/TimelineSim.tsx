@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react'
 import { parseTimeline } from '../../lib/sims'
+import { useDraft } from '../../lib/drafts'
+import { ErrorText } from '../../components/ErrorText'
 
 export function TimelineSim() {
   const [text, setText] = useState('[{"lat":1,"lng":2,"time":"t"}]')
+  useDraft('sims:timeline', text, setText)
   const parsed = useMemo(() => {
     try {
       return { points: parseTimeline(text), error: null as string | null }
@@ -21,7 +24,7 @@ export function TimelineSim() {
         <span>Points as JSON</span>
         <textarea className="code-area" rows={6} value={text} onChange={(event) => setText(event.target.value)} />
       </label>
-      {parsed.error ? <p className="status-bad">{parsed.error}</p> : null}
+      {parsed.error ? <ErrorText>{parsed.error}</ErrorText> : null}
       {parsed.error ? null : (
         <div className="table-wrap" style={{ maxHeight: 'none' }}>
           <table className="simple-table">

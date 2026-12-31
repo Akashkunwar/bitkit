@@ -1,42 +1,64 @@
 import { useMemo, useRef, useState } from 'react'
-import { ToolLayout } from '../../components/ToolLayout'
+import { PresetBar } from '../../components/PresetBar'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
-import { useCopied } from '../../lib/useCopied'
-import { ColorsPanel } from './ColorsPanel'
-import { NamesPanel } from './NamesPanel'
+import { ToolLayout } from '../../components/ToolLayout'
+import { getPref } from '../../lib/db'
+import { handoffText } from '../../lib/handoff'
+import { useI18n } from '../../lib/i18n'
 import {
-  angleForIndex,
-  flipCoins,
-  makeTeams,
+  joinEntries,
+  MOST_NUMBERS,
   parseEntries,
-  pickMany,
-  randomInt,
-  rollDice,
+  readWeight,
   shuffle,
-  wheelSlices,
+  SIDES,
+  type DrawProblem,
 } from '../../lib/randomize'
+import { within } from '../../lib/shareLink'
+import { useUndo } from '../../lib/undo'
+import { useCopied } from '../../lib/useCopied'
+import { useHandoff } from '../../lib/useHandoff'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useRemembered } from '../../lib/useRemembered'
+import { useSaved } from '../../lib/useSaved'
+import { MOST_WINNERS, readWinners, WINNERS_KEY } from '../../lib/winners'
+import { ColorsPanel } from './ColorsPanel'
+import { DicePanel } from './DicePanel'
+import { NamesPanel } from './NamesPanel'
+import { NumbersPanel } from './NumbersPanel'
+import { TeamsPanel } from './TeamsPanel'
+import { WheelPanel } from './WheelPanel'
+import { WinnerList } from './WinnerList'
+import './random.css'
 
-type Mode = 'wheel' | 'teams' | 'dice' | 'number' | 'names' | 'colors'
+const MODE_IDS = ['wheel', 'teams', 'dice', 'number', 'names', 'colors'] as const
+type Mode = (typeof MODE_IDS)[number]
 
-const MODES: { value: Mode; label: string }[] = [
-  { value: 'wheel', label: 'Wheel' },
-  { value: 'teams', label: 'Teams' },
-  { value: 'dice', label: 'Dice & coins' },
-  { value: 'number', label: 'Numbers' },
-  { value: 'names', label: 'Names' },
-  { value: 'colors', label: 'Colors' },
-]
+const MODE_NAMES: Record<Mode, { en: string; hi: string }> = {
+  wheel: { en: 'Wheel', hi: 'पहिया' },
+  teams: { en: 'Teams', hi: 'टीमें' },
+  dice: { en: 'Dice & coins', hi: 'पासा और सिक्का' },
+  number: { en: 'Numbers', hi: 'संख्याएँ' },
+  names: { en: 'Names', hi: 'नाम' },
+  colors: { en: 'Colours', hi: 'रंग' },
+}
 
 const SAMPLE = 'Asha\nRohan\nMaya\nKabir\nNina\nArjun'
 
+const wholeWithin = (low: number, high: number) => (value: number) =>
+  Number.isInteger(value) && within(low, high)(value)
+
 export default function RandomTool() {
-  const [mode, setMode] = useState<Mode>('wheel')
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const { push } = useUndo()
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'wheel')
   const [text, setText] = useState(SAMPLE)
   const [winner, setWinner] = useState<string | null>(null)
-  const [spinning, setSpinning] = useState(false)
-  const [angle, setAngle] = useState(0)
   const [removeWinner, setRemoveWinner] = useState(false)
+  const [sound, setSound] = useState(true)
+  const winners = useSaved(WINNERS_KEY, readWinners)
 
   const [teamCount, setTeamCount] = useState(2)
   const [teams, setTeams] = useState<string[][]>([])
@@ -46,334 +68,202 @@ export default function RandomTool() {
   const [dice, setDice] = useState<number[]>([])
   const [coins, setCoins] = useState<string[]>([])
 
-  const [min, setMin] = useState(1)
-  const [max, setMax] = useState(100)
-  const [howMany, setHowMany] = useState(1)
+  const [min, setMin] = useState('1')
+  const [max, setMax] = useState('100')
+  const [howMany, setHowMany] = useState('1')
   const [unique, setUnique] = useState(true)
-  const [numbers, setNumbers] = useState<number[]>([])
+  const [drawn, setDrawn] = useState<number[] | DrawProblem | null>(null)
 
-  const spinTimer = useRef<number | undefined>(undefined)
-  const { copied, copy } = useCopied()
-
-  const entries = useMemo(() => parseEntries(text), [text])
-  const slices = useMemo(() => wheelSlices(entries), [entries])
-
-  const spin = () => {
-    if (!entries.length || spinning) return
-    const index = randomInt(entries.length)
-    const target = angleForIndex(index, entries.length)
-    setSpinning(true)
+  /** A changed list draws the wheel anew, so the last result no longer matches the pointer. */
+  const changeText = (next: string) => {
+    setText(next)
     setWinner(null)
-    // The transition duration below and this timeout must agree.
-    setAngle((current) => current + target)
-    window.clearTimeout(spinTimer.current)
-    spinTimer.current = window.setTimeout(() => {
-      setWinner(entries[index])
-      setSpinning(false)
-      if (removeWinner) setText(entries.filter((_, i) => i !== index).join('\n'))
-    }, 3400)
+  }
+
+  // A box that is empty or half typed is NaN here, and is not let back in.
+  const typed = (value: string) => (value.trim() ? Number(value) : Number.NaN)
+  useRemembered('random', {
+    text: [text, changeText],
+    removeWinner: [removeWinner, setRemoveWinner],
+    sound: [sound, setSound],
+    teams: [teamCount, setTeamCount, wholeWithin(2, 50)],
+    sides: [sides, setSides, SIDES],
+    dice: [diceCount, setDiceCount, wholeWithin(1, 20)],
+    min: [typed(min), (value) => setMin(String(value)), Number.isSafeInteger],
+    max: [typed(max), (value) => setMax(String(value)), Number.isSafeInteger],
+    howMany: [typed(howMany), (value) => setHowMany(String(value)), wholeWithin(1, MOST_NUMBERS)],
+    unique: [unique, setUnique],
+  })
+
+  const latest = useRef(text)
+  latest.current = text
+  useHandoff((payload) => {
+    void handoffText(payload).then(async (sent) => {
+      if (!sent) return
+      // The list that was here may still be loading.
+      const kept = await getPref<{ text?: unknown } | null>('tool-settings:random', null).catch(() => null)
+      const before = typeof kept?.text === 'string' ? kept.text : latest.current
+      changeText(sent)
+      if (before !== SAMPLE && before !== sent)
+        push({ label: L('Your list was replaced', 'आपकी सूची बदल गई'), undo: () => changeText(before) })
+    })
+  })
+
+  const { copied, copy } = useCopied()
+  const entries = useMemo(() => parseEntries(text), [text])
+  const names = useMemo(() => entries.map((entry) => readWeight(entry).label), [entries])
+
+  const won = (name: string | null) => {
+    setWinner(name)
+    if (name)
+      winners.change((list) => [{ id: crypto.randomUUID(), name, at: Date.now() }, ...list].slice(0, MOST_WINNERS))
   }
 
   const summary =
     mode === 'teams' && teams.length
-      ? teams.map((team, i) => `Team ${i + 1}: ${team.join(', ')}`).join('\n')
+      ? teams.map((team, i) => `${L('Team', 'टीम')} ${i + 1}: ${team.join(', ')}`).join('\n')
       : mode === 'wheel' && winner
         ? winner
         : mode === 'dice'
           ? [
-              dice.length ? `Dice: ${dice.join(', ')} (total ${dice.reduce((a, b) => a + b, 0)})` : '',
-              coins.length ? `Coins: ${coins.join(', ')}` : '',
+              dice.length
+                ? L(
+                    `Dice: ${dice.join(', ')} (total ${dice.reduce((a, b) => a + b, 0)})`,
+                    `पासे: ${dice.join(', ')} (कुल ${dice.reduce((a, b) => a + b, 0)})`,
+                  )
+                : '',
+              coins.length
+                ? L(
+                    `Coins: ${coins.join(', ')}`,
+                    `सिक्के: ${coins.map((face) => (face === 'Heads' ? 'चित' : 'पट')).join(', ')}`,
+                  )
+                : '',
             ]
               .filter(Boolean)
               .join('\n')
-          : mode === 'number'
-            ? numbers.join(', ')
+          : mode === 'number' && Array.isArray(drawn)
+            ? drawn.join(', ')
             : ''
+
+  const entriesField = (locked: boolean) => (
+    <label className="field">
+      <span>{L('Entries, one on each line', 'हर पंक्ति में एक नाम')}</span>
+      <textarea
+        className="code-area"
+        rows={mode === 'wheel' ? 8 : 6}
+        spellCheck={false}
+        dir="auto"
+        value={text}
+        readOnly={locked}
+        onChange={(event) => changeText(event.target.value)}
+      />
+    </label>
+  )
 
   return (
     <ToolLayout
-      title="Random picker"
-      lede="Pick a name, split teams, roll dice, draw numbers, or make random names and colors — using the browser's cryptographic randomness, not Math.random."
+      title={L('Random picker', 'यादृच्छिक चयन')}
+      lede={L(
+        'Spin a wheel, split teams, roll dice, draw numbers, or make random names and colours. The draw uses the secure random source of your browser.',
+        'पहिया घुमाएँ, टीमें बनाएँ, पासा फेंकें, संख्याएँ निकालें, या नाम और रंग बनाएँ। चुनाव आपके ब्राउज़र के सुरक्षित रैंडम स्रोत से होता है।',
+      )}
     >
-      <Segmented label="Mode" value={mode} options={MODES} onChange={setMode} />
-
-      {mode === 'wheel' || mode === 'teams' ? (
-        <label className="field">
-          <span>Entries — one per line</span>
-          <textarea
-            className="code-area"
-            rows={6}
-            spellCheck={false}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-        </label>
-      ) : null}
+      <div className="random-mode">
+        <Segmented
+          label={L('Mode', 'मोड')}
+          hideLabel
+          value={mode}
+          options={MODE_IDS.map((value) => ({ value, label: MODE_NAMES[value][language] }))}
+          onChange={setMode}
+        />
+      </div>
 
       {mode === 'wheel' ? (
         <>
-          <div className="wheel-wrap">
-            <div className="wheel-pointer" aria-hidden="true" />
-            <svg
-              className="wheel"
-              viewBox="-105 -105 210 210"
-              style={{
-                transform: `rotate(${angle}deg)`,
-                transition: spinning ? 'transform 3.3s cubic-bezier(.15,.85,.2,1)' : 'none',
+          <WheelPanel
+            text={text}
+            onText={setText}
+            entriesField={entriesField}
+            removeWinner={removeWinner}
+            onRemoveWinner={setRemoveWinner}
+            sound={sound}
+            onSound={setSound}
+            winner={winner}
+            onWinner={won}
+          >
+            <PresetBar
+              toolId="random"
+              title={L('My wheels', 'मेरे पहिए')}
+              example={L('Class 7B', 'कक्षा 7B')}
+              note={L('The list above is remembered by itself.', 'ऊपर की सूची अपने आप याद रहती है।')}
+              fields={{ text: [text, changeText], removeWinner: [removeWinner, setRemoveWinner] }}
+              onUse={(name) => {
+                const before = { text, removeWinner }
+                push({
+                  label: L(`Opened ${name}`, `${name} खोला गया`),
+                  undo: () => {
+                    changeText(before.text)
+                    setRemoveWinner(before.removeWinner)
+                  },
+                })
               }}
-              role="img"
-              aria-label={`Wheel with ${entries.length} entries`}
-            >
-              {slices.map((slice) => {
-                const large = slice.end - slice.start > Math.PI ? 1 : 0
-                const x1 = Math.cos(slice.start) * 100
-                const y1 = Math.sin(slice.start) * 100
-                const x2 = Math.cos(slice.end) * 100
-                const y2 = Math.sin(slice.end) * 100
-                const mid = (slice.start + slice.end) / 2
-                return (
-                  <g key={slice.label}>
-                    <path
-                      d={
-                        entries.length === 1
-                          ? 'M-100,0 a100,100 0 1,0 200,0 a100,100 0 1,0 -200,0'
-                          : `M0,0 L${x1.toFixed(2)},${y1.toFixed(2)} A100,100 0 ${large},1 ${x2.toFixed(2)},${y2.toFixed(2)} Z`
-                      }
-                      fill={slice.colour}
-                    />
-                    <text
-                      x={Math.cos(mid) * 62}
-                      y={Math.sin(mid) * 62}
-                      fill="#fff"
-                      fontSize="8"
-                      textAnchor="middle"
-                      dominantBaseline="middle"
-                      transform={`rotate(${(mid * 180) / Math.PI}, ${Math.cos(mid) * 62}, ${Math.sin(mid) * 62})`}
-                    >
-                      {slice.label.length > 14 ? `${slice.label.slice(0, 13)}…` : slice.label}
-                    </text>
-                  </g>
-                )
-              })}
-            </svg>
-          </div>
-
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-primary" disabled={!entries.length || spinning} onClick={spin}>
-              {spinning ? 'Spinning…' : 'Spin'}
-            </button>
-            <label className="row">
-              <input type="checkbox" checked={removeWinner} onChange={(e) => setRemoveWinner(e.target.checked)} />
-              Remove the winner after each spin
-            </label>
-          </div>
-
-          {winner ? (
-            <div className="big-answer">
-              <strong>{winner}</strong>
-            </div>
-          ) : null}
+            />
+          </WheelPanel>
+          <WinnerList saved={winners} />
         </>
       ) : null}
 
       {mode === 'teams' ? (
-        <>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <label className="field" style={{ minWidth: '9rem' }}>
-              <span>Teams</span>
-              <input
-                className="text-input"
-                type="number"
-                min={2}
-                max={Math.max(2, entries.length)}
-                value={teamCount}
-                onChange={(e) => setTeamCount(Math.max(2, Number(e.target.value) || 2))}
-              />
-            </label>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={entries.length < 2}
-              onClick={() => setTeams(makeTeams(entries, teamCount))}
-            >
-              Split
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!entries.length}
-              onClick={() => setText(shuffle(entries).join('\n'))}
-            >
-              Just shuffle
-            </button>
-          </div>
-
-          {teams.length ? (
-            <div className="grid-tools" style={{ marginTop: '1rem' }}>
-              {teams.map((team, i) => (
-                <div key={i} className="panel">
-                  <p className="field-label">
-                    Team {i + 1} · {team.length}
-                  </p>
-                  <ul className="plain-list">
-                    {team.map((member) => (
-                      <li key={member}>{member}</li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </>
+        <div>
+          {entriesField(false)}
+          <TeamsPanel
+            names={names}
+            count={teamCount}
+            onCount={setTeamCount}
+            teams={teams}
+            onTeams={setTeams}
+            onShuffle={() => changeText(joinEntries(shuffle(entries)))}
+          />
+        </div>
       ) : null}
 
       {mode === 'dice' ? (
-        <>
-          <div className="split">
-            <label className="field">
-              <span>Sides</span>
-              <select className="text-input" value={sides} onChange={(e) => setSides(Number(e.target.value))}>
-                {[4, 6, 8, 10, 12, 20, 100].map((s) => (
-                  <option key={s} value={s}>
-                    d{s}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="field">
-              <span>How many</span>
-              <input
-                className="text-input"
-                type="number"
-                min={1}
-                max={20}
-                value={diceCount}
-                onChange={(e) => setDiceCount(Math.min(20, Math.max(1, Number(e.target.value) || 1)))}
-              />
-            </label>
-          </div>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                setDice(rollDice(sides, diceCount))
-                setCoins([])
-              }}
-            >
-              Roll
-            </button>
-            <button
-              type="button"
-              className="btn"
-              onClick={() => {
-                setCoins(flipCoins(diceCount))
-                setDice([])
-              }}
-            >
-              Flip {diceCount} coin{diceCount === 1 ? '' : 's'}
-            </button>
-          </div>
-
-          {dice.length ? (
-            <>
-              <div className="dice-row">
-                {dice.map((value, i) => (
-                  <span key={i} className="die">
-                    {value}
-                  </span>
-                ))}
-              </div>
-              <div className="pill-row">
-                <span className="pill">Total {dice.reduce((a, b) => a + b, 0)}</span>
-                <span className="pill">Highest {Math.max(...dice)}</span>
-                <span className="pill">Lowest {Math.min(...dice)}</span>
-              </div>
-            </>
-          ) : null}
-
-          {coins.length ? (
-            <div className="dice-row">
-              {coins.map((face, i) => (
-                <span key={i} className="die" data-wide="true">
-                  {face}
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </>
+        <div>
+          <DicePanel
+            sides={sides}
+            onSides={setSides}
+            count={diceCount}
+            onCount={setDiceCount}
+            dice={dice}
+            onDice={setDice}
+            coins={coins}
+            onCoins={setCoins}
+          />
+        </div>
       ) : null}
 
       {mode === 'number' ? (
-        <>
-          <div className="split">
-            <label className="field">
-              <span>From</span>
-              <input
-                className="text-input"
-                type="number"
-                value={min}
-                onChange={(e) => setMin(Number(e.target.value) || 0)}
-              />
-            </label>
-            <label className="field">
-              <span>To</span>
-              <input
-                className="text-input"
-                type="number"
-                value={max}
-                onChange={(e) => setMax(Number(e.target.value) || 0)}
-              />
-            </label>
-          </div>
-          <div className="row" style={{ flexWrap: 'wrap' }}>
-            <label className="field" style={{ minWidth: '9rem' }}>
-              <span>How many</span>
-              <input
-                className="text-input"
-                type="number"
-                min={1}
-                max={100}
-                value={howMany}
-                onChange={(e) => setHowMany(Math.min(100, Math.max(1, Number(e.target.value) || 1)))}
-              />
-            </label>
-            <label className="row">
-              <input type="checkbox" checked={unique} onChange={(e) => setUnique(e.target.checked)} />
-              No repeats
-            </label>
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => {
-                const lo = Math.min(min, max)
-                const hi = Math.max(min, max)
-                const pool = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i)
-                setNumbers(pickMany(pool, howMany, !unique))
-              }}
-            >
-              Draw
-            </button>
-          </div>
-          {numbers.length ? (
-            <div className="dice-row">
-              {numbers.map((n, i) => (
-                <span key={i} className="die" data-wide="true">
-                  {n}
-                </span>
-              ))}
-            </div>
-          ) : null}
-        </>
+        <NumbersPanel
+          min={min}
+          max={max}
+          howMany={howMany}
+          unique={unique}
+          onMin={setMin}
+          onMax={setMax}
+          onHowMany={setHowMany}
+          onUnique={setUnique}
+          result={drawn}
+          onResult={setDrawn}
+        />
       ) : null}
 
       {mode === 'names' ? <NamesPanel /> : null}
       {mode === 'colors' ? <ColorsPanel /> : null}
 
       {summary ? (
-        <div className="row" style={{ marginTop: '1rem' }}>
+        <div className="row">
           <button type="button" className="btn" onClick={() => void copy(summary, 'res')}>
-            {copied === 'res' ? 'Copied' : 'Copy result'}
+            {copied === 'res' ? L('Copied', 'कॉपी हो गया') : L('Copy the result', 'नतीजा कॉपी करें')}
           </button>
         </div>
       ) : null}

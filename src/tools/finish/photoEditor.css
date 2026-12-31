@@ -1,0 +1,230 @@
+.photo-view {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+}
+
+.photo-result {
+  display: block;
+  max-width: 100%;
+  max-height: 70vh;
+  max-height: 70dvh;
+  border-radius: var(--radius-sm);
+}
+
+.photo-size {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.photo-crop {
+  /* The corner buttons reach past the picture. */
+  overflow: visible;
+  margin-block: 0.5rem;
+}
+
+.photo-crop canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+  max-height: 65dvh;
+  pointer-events: none;
+}
+
+/* The shade is cut off at the edge of the picture. The corners are not, so they have a box of their own. */
+.photo-crop-shade {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.photo-crop-shade > div {
+  position: absolute;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.5);
+}
+
+.photo-crop-box {
+  position: absolute;
+  outline: 2px solid var(--accent);
+  cursor: move;
+}
+
+.photo-crop-box::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid rgb(255 255 255 / 0.85);
+  pointer-events: none;
+}
+
+.photo-crop-move {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: none;
+  cursor: move;
+}
+
+.photo-crop-corner {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+}
+
+.photo-crop-corner::before {
+  content: '';
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--bg-elev);
+  border: 3px solid var(--accent);
+}
+
+.photo-crop-corner[data-corner='tl'] {
+  left: -22px;
+  top: -22px;
+  cursor: nwse-resize;
+}
+
+.photo-crop-corner[data-corner='tr'] {
+  right: -22px;
+  top: -22px;
+  cursor: nesw-resize;
+}
+
+.photo-crop-corner[data-corner='bl'] {
+  left: -22px;
+  bottom: -22px;
+  cursor: nesw-resize;
+}
+
+.photo-crop-corner[data-corner='br'] {
+  right: -22px;
+  bottom: -22px;
+  cursor: nwse-resize;
+}
+
+/* Three in the first row and two in the second, both filled. */
+.photo-tabs > .segmented-block {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.photo-tabs .segmented-option {
+  grid-column: span 2;
+  padding-inline: 0.25rem;
+}
+
+.photo-tabs .segmented-option:nth-child(n + 4) {
+  grid-column: span 3;
+}
+
+.photo-panel {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-3);
+}
+
+.photo-panel > * {
+  margin: 0;
+}
+
+.photo-turns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.photo-turns .btn {
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem 0.25rem;
+  white-space: normal;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.photo-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+
+.photo-fields .field {
+  margin: 0;
+}
+
+.photo-looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+  gap: var(--space-2);
+}
+
+.photo-look {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.25rem;
+  padding: 0.3rem;
+  border: 2px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.photo-look canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--radius-sm);
+}
+
+.photo-look[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--bg-mute);
+  font-weight: 600;
+}
+
+.photo-save {
+  display: grid;
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.photo-save > * {
+  margin: 0;
+}
+
+.photo-check {
+  min-height: 44px;
+}
+
+/* On a phone the photo stays in view while the settings under it are changed. A short screen has no room for both. */
+@media (max-width: 960px) and (min-height: 680px) {
+  /* A setting reached with the keyboard must not stop under the photo or the bar at the bottom. */
+  .photo-editor aside :is(button, input, select, textarea) {
+    scroll-margin-block: calc(36dvh + 6rem) 5rem;
+  }
+
+  .photo-view {
+    position: sticky;
+    top: var(--header-h);
+    z-index: 2;
+  }
+
+  .photo-result,
+  .photo-crop canvas {
+    max-height: 36vh;
+    max-height: 36dvh;
+  }
+}

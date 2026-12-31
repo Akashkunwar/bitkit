@@ -8,8 +8,11 @@ import { dictKeys, makeTranslator } from '../lib/i18n'
 import { tools } from '../registry'
 
 describe('chords', () => {
-  it('gives every tool a chord', () => {
-    expect(tools.every((tool) => Boolean(tool.shortcut))).toBe(true)
+  it('keeps the chords of the original tools, and only well-formed ones', () => {
+    // New tools do not need a chord: two hundred of them is already plenty.
+    const chords = tools.flatMap((tool) => [tool.shortcut, ...(tool.aliases ?? [])].filter(Boolean))
+    expect(chords.length).toBeGreaterThan(150)
+    for (const chord of chords) expect(chord).toMatch(/^G( [A-Z0-9])+$/)
   })
 
   it('has no duplicate or ambiguous chords', () => {
@@ -210,7 +213,7 @@ describe('i18n', () => {
 
   it('interpolates variables', () => {
     const t = makeTranslator('en')
-    expect(t('home.searchPlaceholder', { count: 61 })).toContain('61')
+    expect(t('home.statTools', { tools: 61, games: 9 })).toContain('61')
   })
 
   it('translates into Hindi', () => {

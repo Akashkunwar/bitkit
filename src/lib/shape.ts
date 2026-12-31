@@ -3,13 +3,15 @@
  * character reverse, binary, character codes, and an IPv4 address as bits.
  */
 
+import { splitLetters } from './textCount'
+
 export type BionicPiece = { text: string; bold: boolean }
 
-const WORD = /[\p{L}\p{N}]+/gu
+const WORD = /[\p{L}\p{N}][\p{L}\p{M}\p{N}\u200c\u200d]*/gu
 
 /** How many characters of a word carry the fixation mark. */
 export function fixationLength(word: string): number {
-  const n = [...word].length
+  const n = splitLetters(word).length
   if (n <= 1) return n
   if (n <= 3) return 1
   if (n <= 5) return 2
@@ -23,7 +25,7 @@ export function bionicPieces(input: string): BionicPiece[] {
   for (const match of input.matchAll(WORD)) {
     const index = match.index ?? 0
     if (index > last) pieces.push({ text: input.slice(last, index), bold: false })
-    const chars = [...match[0]]
+    const chars = splitLetters(match[0])
     const cut = fixationLength(match[0])
     pieces.push({ text: chars.slice(0, cut).join(''), bold: true })
     const rest = chars.slice(cut).join('')
@@ -40,7 +42,7 @@ export function repeatText(input: string, times: number, separator = ''): string
 }
 
 export function reverseText(input: string): string {
-  return [...input].reverse().join('')
+  return splitLetters(input).reverse().join('')
 }
 
 export function textToBinary(input: string): string {

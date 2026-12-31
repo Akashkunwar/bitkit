@@ -1,3 +1,5 @@
+import { showNumber } from './numberStyle'
+
 /**
  * Column profiling for a table of strings.
  *
@@ -455,9 +457,7 @@ export function profileToJson(profile: Profile, source = ''): string {
 
 function fmt(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—'
-  return Number.isInteger(value)
-    ? value.toLocaleString('en-US')
-    : value.toLocaleString('en-US', { maximumFractionDigits: 4 })
+  return Number.isInteger(value) ? showNumber(value) : showNumber(value, { maximumFractionDigits: 4 })
 }
 
 const mdEscape = (value: string) => value.replaceAll('|', '\\|').replace(/\r?\n/g, ' ')

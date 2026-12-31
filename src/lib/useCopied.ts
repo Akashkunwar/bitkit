@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { focusedWindow } from './miniWindow'
 
 /**
  * Copies text and remembers, briefly, which thing was copied so a button can
@@ -6,6 +7,8 @@ import { useCallback, useState } from 'react'
  * is missing or refused (insecure origin, denied permission, older WebViews).
  */
 export async function copyText(text: string): Promise<boolean> {
+  // A browser only lets the window that has the keyboard copy.
+  const { navigator, document } = focusedWindow()
   try {
     await navigator.clipboard.writeText(text)
     return true

@@ -15,8 +15,12 @@ import {
   type Align,
   type BoxStyle,
 } from '../../lib/boxdraw'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink } from '../../lib/shareLink'
 
-type Mode = 'table' | 'box' | 'tree'
+const MODE_IDS = ['table', 'box', 'tree'] as const
+type Mode = (typeof MODE_IDS)[number]
 
 const MODES: { value: Mode; label: string }[] = [
   { value: 'table', label: 'Table' },
@@ -37,13 +41,22 @@ const SAMPLES: Record<Mode, string> = {
 }
 
 export default function BoxDrawTool() {
-  const [mode, setMode] = useState<Mode>('table')
+  const [mode, setMode] = useQueryMode<Mode>(MODE_IDS, 'table')
   const [input, setInput] = useState(SAMPLES.table)
+  useDraft('boxdraw', input, setInput)
   const [style, setStyle] = useState<BoxStyle>('light')
   const [align, setAlign] = useState<Align>('left')
   const [header, setHeader] = useState(true)
   const [padding, setPadding] = useState(1)
   const [delimiter, setDelimiter] = useState(',')
+  useShareLink({
+    input: [input, setInput],
+    style: [style, setStyle, BOX_STYLES.map((option) => option.value)],
+    align: [align, setAlign, ['left', 'center', 'right']],
+    header: [header, setHeader],
+    padding: [padding, setPadding, (n) => n >= 0 && n <= 8],
+    delimiter: [delimiter, setDelimiter],
+  })
   const { copied, copy } = useCopied()
 
   useHandoff((payload) => {
@@ -95,7 +108,7 @@ export default function BoxDrawTool() {
         />
       </label>
 
-      <div className="split">
+      <div className="boxdraw-options">
         <label className="field">
           <span>Line style</span>
           <select className="text-input" value={style} onChange={(e) => setStyle(e.target.value as BoxStyle)}>
@@ -116,39 +129,31 @@ export default function BoxDrawTool() {
               <option value="\t">Tab</option>
             </select>
           </label>
-        ) : (
-          <label className="field">
-            <span>Padding — {padding}</span>
-            <input type="range" min={0} max={4} value={padding} onChange={(e) => setPadding(Number(e.target.value))} />
-          </label>
-        )}
+        ) : null}
+        {mode !== 'tree' ? (
+          <>
+            <Segmented label="Align" value={align} options={ALIGNS} onChange={setAlign} />
+            <label className="field">
+              <span>Padding — {padding}</span>
+              <input
+                type="range"
+                min={0}
+                max={4}
+                value={padding}
+                onChange={(e) => setPadding(Number(e.target.value))}
+              />
+            </label>
+          </>
+        ) : null}
       </div>
-
-      {mode !== 'tree' ? (
-        <div className="row" style={{ flexWrap: 'wrap' }}>
-          <Segmented label="Align" value={align} options={ALIGNS} onChange={setAlign} />
-          {mode === 'table' ? (
-            <>
-              <label className="row">
-                <input type="checkbox" checked={header} onChange={(e) => setHeader(e.target.checked)} />
-                First row is a header
-              </label>
-              <label className="field" style={{ minWidth: '10rem' }}>
-                <span>Padding — {padding}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={4}
-                  value={padding}
-                  onChange={(e) => setPadding(Number(e.target.value))}
-                />
-              </label>
-            </>
-          ) : null}
-        </div>
+      {mode === 'table' ? (
+        <label className="row boxdraw-check">
+          <input type="checkbox" checked={header} onChange={(e) => setHeader(e.target.checked)} />
+          First row is a header
+        </label>
       ) : null}
 
-      <pre className="ascii-out" aria-label="Drawing output">
+      <pre className="ascii-out boxdraw-out" aria-label="Drawing output">
         {output}
       </pre>
 
@@ -174,7 +179,7 @@ export default function BoxDrawTool() {
         </button>
       </div>
 
-      <p className="hint" style={{ marginTop: '1rem' }}>
+      <p className="hint" style={{ marginTop: '0.8rem' }}>
         Columns are measured by display width, so CJK characters and emoji — which take two terminal cells — still line
         up.
       </p>

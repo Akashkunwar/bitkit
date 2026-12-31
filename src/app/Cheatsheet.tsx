@@ -1,38 +1,56 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useViewportFit } from '../components/useViewportFit'
 import { X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { CATEGORIES, tools } from '../registry'
 import { chordsByTool, LEADER } from '../lib/chords'
+import { toolText } from '../lib/hiTools'
+import { useI18n } from '../lib/i18n'
+import { findShortcuts } from '../lib/shortcutSearch'
+import { useSingleKeys } from '../lib/singleKeys'
 
 type Props = { open: boolean; onClose: () => void }
 
-const GLOBAL: { keys: string; what: string }[] = [
-  { keys: '?', what: 'Open this cheatsheet' },
-  { keys: '⌘K  /  Ctrl K', what: 'Search tools and run actions' },
-  { keys: '/', what: 'Open the command palette' },
-  { keys: '[', what: 'Show or hide the sidebar' },
-  { keys: 'Esc', what: 'Close search, menu, or this panel' },
-  { keys: `${LEADER.toUpperCase()} H`, what: 'Home' },
-  { keys: 'Ctrl Z', what: 'Undo the last destructive action' },
-  { keys: 'Ctrl V', what: 'Paste an image on Home to route it' },
-]
+/** Written as tools are, so the same search can find them. */
+const GLOBAL = [
+  { keys: '?', en: 'Open this cheatsheet', hi: 'यह सूची खोलें' },
+  { keys: '⌘K  /  Ctrl K', en: 'Search tools and run actions', hi: 'उपकरण खोजें और काम चलाएँ' },
+  { keys: '/', en: 'Open the command palette', hi: 'खोज और काम का बॉक्स खोलें' },
+  { keys: '[', en: 'Show or hide the sidebar', hi: 'साइडबार दिखाएँ या छिपाएँ' },
+  { keys: 'Esc', en: 'Close search, menu, or this panel', hi: 'खोज, मेन्यू या यह सूची बंद करें' },
+  { keys: `${LEADER.toUpperCase()} H`, en: 'Home', hi: 'होम' },
+  {
+    keys: '1–9',
+    en: 'Open a pinned tool, from any page that is not a tool',
+    hi: 'पिन किया उपकरण खोलें, किसी भी ऐसे पेज से जो उपकरण नहीं है',
+  },
+  {
+    keys: `${LEADER.toUpperCase()} 1 Enter`,
+    en: 'Open the first pinned tool, from anywhere',
+    hi: 'पहला पिन किया उपकरण कहीं से भी खोलें',
+  },
+  { keys: 'Ctrl Z', en: 'Undo the last destructive action', hi: 'पिछला बदलाव वापस लें' },
+  { keys: 'Ctrl V', en: 'Paste on Home to see which tools fit', hi: 'होम पर पेस्ट करें और सही उपकरण देखें' },
+].map(({ keys, en, hi }) => ({
+  tool: { id: keys, title: en, blurb: '', category: '', keywords: [], hi: { title: hi, blurb: '' } },
+  chords: [keys],
+}))
 
 export function Cheatsheet({ open, onClose }: Props) {
+  const { t, language } = useI18n()
+  const hi = language === 'hi'
+  const L = (english: string, hindi: string) => (hi ? hindi : english)
   const [query, setQuery] = useState('')
+  const singleKeys = useSingleKeys()
   const dialogRef = useRef<HTMLDivElement>(null)
+  const backdropRef = useRef<HTMLDivElement>(null)
+  useViewportFit(backdropRef, open)
   const closeRef = useRef<HTMLButtonElement>(null)
   const restoreRef = useRef<Element | null>(null)
 
   const rows = useMemo(() => chordsByTool(tools), [])
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return rows
-    return rows.filter(
-      (row) =>
-        row.tool.title.toLowerCase().includes(q) ||
-        row.chords.some((c) => c.toLowerCase().includes(q)) ||
-        row.tool.category.toLowerCase().includes(q),
-    )
-  }, [rows, query])
+  const filtered = useMemo(() => findShortcuts(rows, query, (tool) => t(`category.${tool.category}`)), [rows, query, t])
+  const anywhere = useMemo(() => findShortcuts(GLOBAL, query), [query])
 
   useEffect(() => {
     if (!open) return
@@ -69,10 +87,22 @@ export function Cheatsheet({ open, onClose }: Props) {
 
   if (!open) return null
 
-  const keycaps = (chord: string) => chord.split(' ').map((key, i) => <kbd key={`${key}-${i}`}>{key}</kbd>)
+  // "⌘K  /  Ctrl K" lists alternatives: each side is its own chord, joined by "or".
+  const keycaps = (chord: string) =>
+    chord.split(/\s+\/\s+/).map((part, alt) => (
+      <span key={`${part}-${alt}`} className="sheet-chord">
+        {alt > 0 ? <span className="sheet-or">{L('or', 'या')}</span> : null}
+        {part
+          .split(/\s+/)
+          .filter(Boolean)
+          .map((key, i) => (
+            <kbd key={`${key}-${i}`}>{key}</kbd>
+          ))}
+      </span>
+    ))
 
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div ref={backdropRef} className="sheet-backdrop" onClick={onClose}>
       <div
         ref={dialogRef}
         className="sheet"
@@ -82,8 +112,14 @@ export function Cheatsheet({ open, onClose }: Props) {
         onClick={(event) => event.stopPropagation()}
       >
         <header className="sheet-head">
-          <h2 id="cheatsheet-title">Keyboard shortcuts</h2>
-          <button ref={closeRef} type="button" className="icon-btn" aria-label="Close" onClick={onClose}>
+          <h2 id="cheatsheet-title">{L('Keyboard shortcuts', 'कीबोर्ड शॉर्टकट')}</h2>
+          <button
+            ref={closeRef}
+            type="button"
+            className="icon-btn"
+            aria-label={L('Close', 'बंद करें')}
+            onClick={onClose}
+          >
             <X size={18} aria-hidden="true" />
           </button>
         </header>
@@ -91,45 +127,58 @@ export function Cheatsheet({ open, onClose }: Props) {
         <input
           className="text-input"
           type="search"
-          placeholder="Filter shortcuts…"
+          placeholder={L('Filter shortcuts…', 'शॉर्टकट खोजें…')}
           value={query}
-          aria-label="Filter shortcuts"
+          aria-label={L('Filter shortcuts', 'शॉर्टकट खोजें')}
           onChange={(e) => setQuery(e.target.value)}
         />
 
+        <p className="hint sheet-keys-note">
+          {singleKeys
+            ? L('Do these go off by accident? ', 'क्या ये गलती से दब जाते हैं? ')
+            : L(
+                'Shortcuts of one key are switched off. Only those with Ctrl, ⌘ or Esc work. ',
+                'एक कुंजी वाले शॉर्टकट बंद हैं। सिर्फ़ Ctrl, ⌘ या Esc वाले काम करते हैं। ',
+              )}
+          <Link to="/settings#keys" onClick={onClose}>
+            {singleKeys ? L('Switch them off', 'इन्हें बंद करें') : L('Switch them on', 'इन्हें चालू करें')}
+          </Link>
+        </p>
+
         <div className="sheet-body">
-          {!query ? (
+          {anywhere.length ? (
             <section className="sheet-group">
-              <h3>Anywhere</h3>
+              <h3>{L('Anywhere', 'हर जगह')}</h3>
               <ul>
-                {GLOBAL.map((row) => (
-                  <li key={row.keys}>
-                    <span className="sheet-keys">{keycaps(row.keys)}</span>
-                    <span>{row.what}</span>
+                {anywhere.map((row) => (
+                  <li key={row.tool.id}>
+                    <span className="sheet-keys">{keycaps(row.chords[0])}</span>
+                    <span>{toolText(language, row.tool).title}</span>
                   </li>
                 ))}
               </ul>
             </section>
           ) : null}
 
-          {CATEGORIES.map((category) => {
-            const list = filtered.filter((row) => row.tool.category === category)
+          {(query.trim() ? [null] : [...CATEGORIES, 'Site' as const]).map((category) => {
+            const list = category ? filtered.filter((row) => row.tool.category === category) : filtered
             if (!list.length) return null
             return (
-              <section key={category} className="sheet-group">
-                <h3>{category}</h3>
+              <section key={category ?? 'found'} className="sheet-group">
+                <h3>{category ? t(`category.${category}`) : t('palette.tools')}</h3>
                 <ul>
                   {list.map((row) => (
                     <li key={row.tool.id}>
                       <span className="sheet-keys">
                         {keycaps(row.chords[0])}
                         {row.chords[1] ? (
-                          <span className="sheet-alias" title="Also works">
+                          <span className="sheet-alias" title={L('Also works', 'यह भी चलता है')}>
+                            <span className="sheet-or">{L('or', 'या')}</span>
                             {keycaps(row.chords[1])}
                           </span>
                         ) : null}
                       </span>
-                      <span>{row.tool.title}</span>
+                      <span>{toolText(language, row.tool).title}</span>
                     </li>
                   ))}
                 </ul>
@@ -137,12 +186,22 @@ export function Cheatsheet({ open, onClose }: Props) {
             )
           })}
 
-          {query && !filtered.length ? <p className="muted">Nothing matched “{query}”.</p> : null}
+          {filtered.length || anywhere.length ? null : (
+            <p className="muted" role="status">
+              {L(`Nothing matched “${query}”.`, `“${query}” से कुछ नहीं मिला।`)}
+            </p>
+          )}
         </div>
 
         <footer className="sheet-foot">
-          Chords start with <kbd>G</kbd>. The digit picks a category in sidebar order, so
-          <kbd>G</kbd> <kbd>4</kbd> <kbd>D</kbd> is the fourth group, Data table.
+          {hi ? 'शॉर्टकट' : 'Chords start with'} <kbd>G</kbd>
+          {hi ? ' से शुरू होते हैं। कुंजियाँ एक के बाद एक दबाएँ, जैसे ' : '. Press the keys one after another, so '}
+          <span className="sheet-chord">
+            <kbd>G</kbd>
+            <kbd>4</kbd>
+            <kbd>D</kbd>
+          </span>
+          {hi ? ' से डेटा टेबल खुलती है।' : ' opens the data table.'}
         </footer>
       </div>
     </div>

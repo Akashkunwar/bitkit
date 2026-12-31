@@ -3,39 +3,37 @@ import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
 import { SendTo } from '../../components/SendTo'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { triggerDownload } from '../../lib/download'
 import { useHandoff } from '../../lib/useHandoff'
 import { usePasteFiles } from '../../lib/usePasteFiles'
 import { decodeImage } from '../../lib/image/compress'
 import { workingBitmap } from '../../lib/image/safeCanvas'
 import { PASSPORT_PX, passportLayout, type SheetKind } from '../../lib/passport'
+import { useI18n } from '../../lib/i18n'
+import { useUnsavedWork } from '../../lib/unsaved'
+import { usePreviewUrl } from '../../lib/image/usePreviewUrl'
+import { CopyImageButton } from '../../components/CopyImageButton'
 
 export default function PassportTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
   const [file, setFile] = useState<File | null>(null)
-  const [url, setUrl] = useState<string | null>(null)
-  const urlRef = useRef<string | null>(null)
-  urlRef.current = url
+  const { url } = usePreviewUrl(file)
   const [kind, setKind] = useState<SheetKind>('4x6')
   const [copies, setCopies] = useState(6)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sheet, setSheet] = useState<File | null>(null)
+  useUnsavedWork(sheet)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   const load = (next: File) => {
-    if (url) URL.revokeObjectURL(url)
     setFile(next)
-    setUrl(URL.createObjectURL(next))
     setSheet(null)
     setError(null)
   }
-
-  useEffect(
-    () => () => {
-      if (urlRef.current) URL.revokeObjectURL(urlRef.current)
-    },
-    [],
-  )
 
   useHandoff((payload) => {
     const image = payload.files?.find((f) => f.type.startsWith('image/'))
@@ -46,8 +44,7 @@ export default function PassportTool() {
     if (files[0]) load(files[0])
   })
 
-  const render = async () => {
-    if (!file) return
+  const render = async (file: File, kind: SheetKind, copies: number) => {
     setBusy(true)
     setError(null)
     try {
@@ -86,7 +83,12 @@ export default function PassportTool() {
     }
   }
 
+  useEffect(() => {
+    if (file) void render(file, kind, copies)
+  }, [file, kind, copies])
+
   const layout = passportLayout(kind, copies)
+  const maxCopies = kind === '4x6' ? 6 : 12
 
   return (
     <ToolLayout
@@ -94,19 +96,24 @@ export default function PassportTool() {
       lede="Cover-crop to 600 × 600, then tile onto a 4×6 or A4 print sheet. Check the destination country’s rules before you print."
     >
       <DropZone
+        camera
+        sample="portrait"
         onFiles={(files) => files[0] && load(files[0])}
-        hint="Center the face. Cover crop matches the compress passport preset."
+        compact={Boolean(file)}
+        label={file ? 'Use another photo' : undefined}
+        hint={file ? undefined : 'Center the face. Cover crop matches the compress passport preset.'}
       />
       <div className="split">
         <section className="panel">
           {url ? (
-            <div className="preview-frame" style={{ width: 240, height: 240 }}>
-              <img src={url} alt="Source" style={{ objectFit: 'cover', width: 240, height: 240 }} />
+            <div className="passport-source">
+              <img src={url} alt="Cropped source" />
+              <p className="hint">Each photo is cropped to this square from the centre.</p>
             </div>
           ) : (
-            <p className="muted">Drop a portrait photo.</p>
+            <p className="muted">Add a portrait photo. The print sheet shows here.</p>
           )}
-          <canvas ref={canvasRef} className="paper-preview" style={{ maxWidth: '100%', height: 'auto' }} />
+          <canvas ref={canvasRef} className="paper-preview passport-sheet" hidden={!sheet} />
         </section>
         <aside className="panel">
           <Segmented
@@ -116,38 +123,44 @@ export default function PassportTool() {
               { value: '4x6', label: '4 × 6 in' },
               { value: 'a4', label: 'A4' },
             ]}
-            onChange={setKind}
+            onChange={(next) => {
+              setKind(next)
+              setCopies((c) => Math.min(c, next === '4x6' ? 6 : 12))
+            }}
           />
           <label className="field">
             <span>
-              Copies — {copies} / {layout.cells.length || copies}
+              Copies · {layout.cells.length} of {maxCopies}
             </span>
             <input
               type="range"
               min={1}
-              max={kind === '4x6' ? 6 : 12}
+              max={maxCopies}
               value={copies}
               onChange={(e) => setCopies(Number(e.target.value))}
             />
           </label>
-          <div className="row">
-            <button type="button" className="btn btn-primary" disabled={!file || busy} onClick={() => void render()}>
-              {busy ? 'Building…' : 'Show sheet'}
-            </button>
-            <button
-              type="button"
-              className="btn"
-              disabled={!sheet}
-              onClick={() => sheet && triggerDownload(sheet, sheet.name)}
-            >
-              Download sheet
-            </button>
-          </div>
-          {error ? <p className="status-bad">{error}</p> : null}
+          {sheet || busy ? (
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy}
+                onClick={() => sheet && triggerDownload(sheet, sheet.name)}
+              >
+                {busy ? 'Building sheet…' : 'Download sheet'}{' '}
+              </button>{' '}
+              <CopyImageButton disabled={busy} image={sheet} />
+            </div>
+          ) : null}
+          <StatusText busy={busy && L('Making the sheet…', 'शीट बन रही है…')}>
+            {sheet ? L('The photo sheet is ready to save.', 'फ़ोटो शीट सहेजने के लिए तैयार है।') : null}
+          </StatusText>
+          {error ? <ErrorText>{error}</ErrorText> : null}
           <p className="hint">
             4×6 holds six 2-inch photos at 300 dpi. This is a print aid, not a guarantee of visa acceptance.
           </p>
-          <SendTo from="passport" files={sheet ? [sheet] : file ? [file] : undefined} />
+          <SendTo from="passport" share={!!sheet} files={sheet ? [sheet] : file ? [file] : undefined} />
         </aside>
       </div>
     </ToolLayout>

@@ -1,0 +1,147 @@
+.tag-list-panel {
+  margin-bottom: 1rem;
+}
+
+.tag-files {
+  display: grid;
+  gap: 0.4rem;
+  max-height: 22rem;
+  margin: 0.6rem 0 0;
+  padding: 0.15rem;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.tag-files li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.tag-files li > :nth-child(3) {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.tag-file {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.15rem 0.8rem;
+  min-width: 0;
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elev);
+  color: inherit;
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tag-file:hover {
+  border-color: var(--accent);
+}
+
+.tag-file[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.tag-file-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tag-verdict {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.tag-preview img {
+  max-height: 28rem;
+}
+
+.tag-facts {
+  display: grid;
+  gap: 0.9rem;
+  margin-top: 1rem;
+}
+
+.tag-facts p {
+  margin-block: 0.2rem;
+}
+
+.tag-facts h2 {
+  margin: 0 0 0.35rem;
+  font-size: 0.95rem;
+}
+
+.tag-pairs {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0.3rem 0.9rem;
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.tag-pairs dt {
+  color: var(--muted);
+}
+
+.tag-pairs dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.tag-more > summary {
+  padding-block: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tag-more h3 {
+  margin: 0.8rem 0 0.3rem;
+  font-size: 0.85rem;
+}
+
+.tag-actions {
+  display: grid;
+  gap: 0.75rem;
+  align-content: start;
+}
+
+.tag-actions > p {
+  margin: 0;
+}
+
+.tag-keep {
+  display: grid;
+  gap: 0.35rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.6rem 0.8rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+
+.tag-keep legend {
+  padding-inline: 0.3rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.tag-keep .hint {
+  margin: 0.2rem 0 0;
+}
+
+@media (pointer: coarse) {
+  .tag-file,
+  .tag-more > summary {
+    min-height: 44px;
+  }
+}

@@ -1,0 +1,88 @@
+.policy-split {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.policy-questions legend {
+  padding: 0;
+}
+
+.policy-questions {
+  min-width: 0;
+  margin: 0 0 var(--space-4);
+  padding: 0;
+  border: 0;
+}
+
+.policy-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-height: 2.25rem;
+  padding: 0.4rem 0;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.policy-check input {
+  flex: none;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.1rem 0 0;
+  accent-color: var(--accent);
+}
+
+.policy-check[data-disabled] {
+  color: var(--muted);
+  cursor: default;
+}
+
+.policy-detail {
+  padding-left: 1.8rem;
+}
+
+.policy-detail .field {
+  margin-bottom: var(--space-3);
+}
+
+.policy-todo {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--bg-mute);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.policy-todo p {
+  margin: 0;
+  font-weight: 600;
+}
+
+.policy-todo ul {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.2rem;
+}
+
+.policy-note {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.policy-draft {
+  line-height: 1.55;
+}
+
+@media (max-width: 960px) {
+  .policy-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .policy-check {
+    min-height: 44px;
+    padding: 0.65rem 0;
+  }
+}

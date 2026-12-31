@@ -1,15 +1,22 @@
 import { formatColor } from './colorPick'
 import { parseHex } from './colorMix'
+import { plainDigits } from './digits'
 import { oklchToHex } from './tailwind'
 
-/** Unbiased random integer in [0, max) via rejection sampling on 32 bits. */
+/**
+ * Unbiased random integer in [0, max) via rejection sampling: on 32 bits, and
+ * on 53 for a larger `max`, which is as far as whole numbers go.
+ */
 export function randomInt(max: number): number {
   if (max <= 1) return 0
-  const limit = 2 ** 32 - (2 ** 32 % max)
-  const buf = new Uint32Array(1)
+  const wide = max > 2 ** 32
+  const all = wide ? 2 ** 53 : 2 ** 32
+  const limit = all - (all % max)
+  const buf = new Uint32Array(wide ? 2 : 1)
   for (;;) {
     crypto.getRandomValues(buf)
-    if (buf[0] < limit) return buf[0] % max
+    const drawn = wide ? (buf[1] & 0x1fffff) * 2 ** 32 + buf[0] : buf[0]
+    if (drawn < limit) return drawn % max
   }
 }
 
@@ -45,6 +52,9 @@ export function makeTeams<T>(items: T[], teamCount: number): T[][] {
   return teams
 }
 
+/** Dice you can buy. */
+export const SIDES = [4, 6, 8, 10, 12, 20, 100]
+
 export function rollDice(sides: number, count: number): number[] {
   return Array.from({ length: Math.max(1, count) }, () => randomInt(Math.max(2, sides)) + 1)
 }
@@ -53,34 +63,118 @@ export function flipCoins(count: number): ('Heads' | 'Tails')[] {
   return Array.from({ length: Math.max(1, count) }, () => (randomInt(2) ? 'Heads' : 'Tails'))
 }
 
+/* ---------- Numbers ---------- */
+
+export const MOST_NUMBERS = 1000
+
+/** What is wrong with a draw. `size` is how many different numbers the range has. */
+export type DrawProblem = { kind: 'range' } | { kind: 'count' } | { kind: 'few'; size: number }
+
+/**
+ * Whole numbers from `min` to `max`, both included, in the order they were
+ * drawn. The range is never written out, so it may be as long as numbers go.
+ */
+export function drawNumbers(
+  min: number,
+  max: number,
+  count: number,
+  unique: boolean,
+  rand: RandomSource = randomInt,
+): number[] | DrawProblem {
+  const low = Math.min(min, max)
+  const size = Math.abs(max - min) + 1
+  if (![min, max, size].every(Number.isSafeInteger)) return { kind: 'range' }
+  if (!Number.isInteger(count) || count < 1 || count > MOST_NUMBERS) return { kind: 'count' }
+  if (!unique) return Array.from({ length: count }, () => low + rand(size))
+  if (count > size) return { kind: 'few', size }
+  // The start of a shuffle that writes down only the places it has touched.
+  const moved = new Map<number, number>()
+  return Array.from({ length: count }, (_, i) => {
+    const from = i + rand(size - i)
+    const drawn = moved.get(from) ?? from
+    moved.set(from, moved.get(i) ?? i)
+    return low + drawn
+  })
+}
+
+/* ---------- The list and the wheel ---------- */
+
+/**
+ * One entry on each line. Commas part the entries only when everything stands
+ * on a single line, so "Smith, John" in a list of lines stays whole.
+ */
 export function parseEntries(input: string): string[] {
-  return input
-    .split(/[\n,]/)
-    .map((line) => line.trim())
+  const lines = input.split(/\r\n?|\n/)
+  const filled = lines.map((line) => line.trim()).filter(Boolean)
+  if (filled.length !== 1 || lines.length > 2) return filled
+  return filled[0]
+    .split(/[,，،]/)
+    .map((entry) => entry.trim())
     .filter(Boolean)
+}
+
+/** The text that parseEntries reads back as exactly these entries. */
+export function joinEntries(entries: string[]): string {
+  const text = entries.join('\n')
+  return entries.length === 1 && /[,，،]/.test(text) ? `${text}\n\n` : text
+}
+
+export type WheelEntry = { label: string; weight: number }
+
+/** "Asha * 3" has three chances. Without a number it is one. */
+export function readWeight(entry: string): WheelEntry {
+  const found = /^(.*\S)\s*[*×]\s*(\p{Nd}{1,3})$/u.exec(entry)
+  const weight = found ? Number(plainDigits(found[2])) : 0
+  return found && weight ? { label: found[1], weight } : { label: entry, weight: 1 }
+}
+
+/** The index of one of them, each as likely as its weight. */
+export function pickWeighted(weights: number[], rand: RandomSource = randomInt): number {
+  let left = rand(weights.reduce((sum, weight) => sum + weight, 0))
+  for (let i = 0; i < weights.length; i += 1) {
+    left -= weights[i]
+    if (left < 0) return i
+  }
+  return weights.length - 1
 }
 
 export type Slice = { label: string; start: number; end: number; colour: string }
 
-/** Hues spaced by the golden angle stay distinct however many slices there are. */
-export function wheelSlices(entries: string[]): Slice[] {
-  const step = (Math.PI * 2) / Math.max(1, entries.length)
-  return entries.map((label, i) => ({
-    label,
-    start: i * step,
-    end: (i + 1) * step,
-    colour: `hsl(${(i * 137.508) % 360} 62% 52%)`,
-  }))
+/**
+ * Hues spaced by the golden angle stay distinct however many slices there are,
+ * and one lightness for all keeps the white names readable on each of them.
+ */
+export function wheelSlices(entries: string[], weights?: number[]): Slice[] {
+  const total = weights?.reduce((sum, weight) => sum + weight, 0) ?? entries.length
+  const step = (Math.PI * 2) / Math.max(1, total)
+  let from = 0
+  return entries.map((label, i) => {
+    const start = from * step
+    from += weights?.[i] ?? 1
+    return { label, start, end: from * step, colour: oklchToHex({ l: 0.52, c: 0.13, h: (i * 137.508) % 360 }) }
+  })
 }
 
+/** Where the pointer sits, in the same clockwise-from-3-o'clock degrees the slices use: the top. */
+const POINTER_DEG = 270
+
 /**
- * Angle to land the wheel on `index`, including several full turns so the
- * spin reads as a spin. The pointer sits at the top (−90°).
+ * The rotation that brings the middle of slice `index` under the pointer.
+ *
+ * `current` is the rotation the wheel already has. The answer is always at
+ * least `turns` full turns past it, so every spin goes forward and lands
+ * exactly, however many spins came before.
  */
-export function angleForIndex(index: number, total: number, turns = 5): number {
+export function angleForIndex(index: number, total: number, turns = 5, current = 0): number {
   const step = 360 / Math.max(1, total)
-  const centre = index * step + step / 2
-  return turns * 360 + (360 - centre)
+  return angleForCentre(index * step + step / 2, turns, current)
+}
+
+/** The same for a wheel whose slices differ in size. `centre` is in degrees. */
+export function angleForCentre(centre: number, turns = 5, current = 0): number {
+  const from = current + turns * 360
+  const rest = (((POINTER_DEG - centre - from) % 360) + 360) % 360
+  return from + rest
 }
 
 /* ---------- Names ---------- */

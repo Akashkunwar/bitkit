@@ -14,3 +14,11 @@ if (!globalThis.crypto?.randomUUID) {
     },
   })
 }
+
+// Node 25 and later have a localStorage of their own, without a file to keep it in, and it hides the page's.
+const page = (globalThis as { jsdom?: { window: Window } }).jsdom?.window
+if (page) {
+  for (const name of ['localStorage', 'sessionStorage'] as const) {
+    Object.defineProperty(globalThis, name, { value: page[name], configurable: true, writable: true })
+  }
+}

@@ -1,19 +1,44 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { ChevronLeft, ChevronRight, Maximize, PanelLeft, RotateCw, Search, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import {
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  Maximize,
+  Moon,
+  PanelLeft,
+  Printer,
+  RotateCw,
+  Search,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { PdfPassword } from '../../components/PdfPassword'
+import { ErrorText } from '../../components/ErrorText'
+import { JobProgress } from '../../components/JobProgress'
+import { SendTo } from '../../components/SendTo'
+import { StatusText } from '../../components/StatusText'
+import { announce } from '../../lib/announce'
+import { downloadNamed } from '../../lib/download'
+import { setHandoff } from '../../lib/handoff'
+import { useToolSettings } from '../../lib/prefs'
+import { findDest, type PageLink } from '../../lib/pageLinks'
+import { useI18n } from '../../lib/i18n'
 import { useHandoff } from '../../lib/useHandoff'
-import { pdfjs } from '../../lib/pdfjsRuntime'
-import { isPdfPasswordError, openPdfJs } from '../../lib/pdfJs'
+import { isPageDrawError } from '../../lib/pdfPageCheck'
+import { useWarmEngine } from '../../lib/useWarmEngine'
+import { isPdfPasswordError, openPdf, warmPdfJs } from '../../lib/pdfJs'
 import {
   buildSearchIndex,
   findMatches,
   fitScale,
   matchRects,
+  pdfToView,
   rectToView,
-  renderRatio,
   stepZoom,
   viewSize,
   type Box,
@@ -21,14 +46,20 @@ import {
   type TextItem,
   type ZoomMode,
 } from '../../lib/pdfView'
+import { ViewerPage, type PageMeta } from './ViewerPage'
+import { paint } from './paint'
+import { usePinchZoom, type ZoomFocus } from './usePinchZoom'
+import { printPages } from './printPages'
+import './pdfview.css'
 
-type PageMeta = { width: number; height: number; rotate: number; view: [number, number, number, number] }
 type OutlineNode = Awaited<ReturnType<PDFDocumentProxy['getOutline']>>[number]
 type Hit = { page: number; start: number; end: number }
 type PageText = { items: TextItem[]; index: SearchIndex }
 
 const GAP = 12
 const PAD = 12
+/** One and the same list for every page without matches, so that such pages are not drawn again. */
+const NO_BOXES: Box[] = []
 
 function isTypingTarget(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
@@ -36,108 +67,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el?.isContentEditable)
 }
 
-/** Renders a page into an off-screen canvas and copies it over, so a zoom never flashes blank. */
-async function paint(
-  doc: PDFDocumentProxy,
-  pageNumber: number,
-  target: HTMLCanvasElement,
-  scale: number,
-  rotation: number,
-  cssW: number,
-  cssH: number,
-  onTask: (task: RenderTask) => void,
-): Promise<void> {
-  const page = await doc.getPage(pageNumber)
-  const ratio = renderRatio(cssW, cssH, window.devicePixelRatio || 1)
-  const viewport = page.getViewport({ scale: scale * ratio, rotation })
-  const off = document.createElement('canvas')
-  off.width = Math.max(1, Math.floor(viewport.width))
-  off.height = Math.max(1, Math.floor(viewport.height))
-  const ctx = off.getContext('2d')
-  if (!ctx) return
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, off.width, off.height)
-  const task = page.render({ canvas: off, canvasContext: ctx, viewport })
-  onTask(task)
-  await task.promise
-  target.width = off.width
-  target.height = off.height
-  target.getContext('2d')?.drawImage(off, 0, 0)
-  off.width = 0
-  off.height = 0
-}
-
-function ViewerPage({
-  doc,
-  number,
-  meta,
-  rotation,
-  scale,
-  active,
-  highlights,
-  activeHighlight,
-  register,
-}: {
-  doc: PDFDocumentProxy
-  number: number
-  meta: PageMeta
-  rotation: number
-  scale: number
-  active: boolean
-  highlights: Box[]
-  activeHighlight: number
-  register: (index: number, el: HTMLDivElement | null) => void
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const rot = (meta.rotate + rotation) % 360
-  const size = viewSize(meta.width, meta.height, rot)
-  const cssW = Math.max(1, Math.round(size.width * scale))
-  const cssH = Math.max(1, Math.round(size.height * scale))
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return undefined
-    if (!active) {
-      // Far from view: give the memory back.
-      canvas.width = 0
-      canvas.height = 0
-      return undefined
-    }
-    let task: RenderTask | null = null
-    let cancelled = false
-    void paint(doc, number, canvas, scale, rot, cssW, cssH, (t) => {
-      task = t
-      if (cancelled) t.cancel()
-    }).catch(() => {
-      /* cancelled or a damaged page; the placeholder stays */
-    })
-    return () => {
-      cancelled = true
-      task?.cancel()
-    }
-  }, [doc, number, active, scale, rot, cssW, cssH])
-
-  return (
-    <div
-      className="pvw-page"
-      data-index={number - 1}
-      ref={(el) => register(number - 1, el)}
-      style={{ width: cssW, height: cssH }}
-      aria-label={`Page ${number}`}
-      role="img"
-    >
-      <canvas ref={canvasRef} style={{ width: cssW, height: cssH }} aria-hidden="true" />
-      {highlights.map((box, i) => (
-        <span
-          key={i}
-          className="pvw-hit"
-          data-active={i === activeHighlight}
-          style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
-        />
-      ))}
-    </div>
-  )
-}
+const middle = (root: HTMLElement, el: HTMLElement) => el.offsetLeft - (root.clientWidth - el.offsetWidth) / 2
 
 function Thumb({
   doc,
@@ -158,6 +88,7 @@ function Thumb({
   observe: (el: HTMLElement | null) => void
   visible: boolean
 }) {
+  const { language } = useI18n()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const rot = (meta.rotate + rotation) % 360
   const size = viewSize(meta.width, meta.height, rot)
@@ -186,7 +117,7 @@ function Thumb({
         data-index={number - 1}
         ref={observe}
         aria-current={current ? 'page' : undefined}
-        aria-label={`Go to page ${number}`}
+        aria-label={language === 'hi' ? `पेज ${number} पर जाएँ` : `Go to page ${number}`}
         onClick={() => onPick(number - 1)}
       >
         <canvas ref={canvasRef} style={{ width, height }} aria-hidden="true" />
@@ -197,13 +128,21 @@ function Thumb({
 }
 
 function OutlineList({ nodes, onPick }: { nodes: OutlineNode[]; onPick: (node: OutlineNode) => void }) {
+  const { language } = useI18n()
   return (
     <ul className="pvw-outline">
       {nodes.map((node, i) => (
         <li key={`${node.title}-${i}`}>
-          <button type="button" className="pvw-outline-item" onClick={() => onPick(node)}>
-            {node.title || 'Untitled'}
-          </button>
+          {node.url ? (
+            // pdf.js gives an address only when it is a safe one.
+            <a className="pvw-outline-item" href={node.url} target="_blank" rel="noopener noreferrer">
+              {node.title || node.url}
+            </a>
+          ) : (
+            <button type="button" className="pvw-outline-item" onClick={() => onPick(node)}>
+              {node.title || (language === 'hi' ? 'बिना नाम' : 'Untitled')}
+            </button>
+          )}
           {node.items?.length ? <OutlineList nodes={node.items as OutlineNode[]} onPick={onPick} /> : null}
         </li>
       ))}
@@ -212,14 +151,18 @@ function OutlineList({ nodes, onPick }: { nodes: OutlineNode[]; onPick: (node: O
 }
 
 export default function PdfViewTool() {
+  const { language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  /** The file on show. */
   const [file, setFile] = useState<File | null>(null)
+  /** A file whose password is asked for, while another one can still be on show. */
+  const [locked, setLocked] = useState<File | null>(null)
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [metas, setMetas] = useState<PageMeta[]>([])
   const [outline, setOutline] = useState<OutlineNode[]>([])
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [password, setPassword] = useState('')
-  const [needsPassword, setNeedsPassword] = useState(false)
 
   const [zoom, setZoom] = useState<ZoomMode>('fit-width')
   const [rotation, setRotation] = useState(0)
@@ -236,16 +179,24 @@ export default function PdfViewTool() {
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<Hit[]>([])
   const [hitIndex, setHitIndex] = useState(-1)
-  const [searching, setSearching] = useState<string | null>(null)
+  /** The page being searched, while a search runs. */
+  const [searching, setSearching] = useState<number | null>(null)
   const [searched, setSearched] = useState('')
   const texts = useRef(new Map<number, PageText>())
   const searchRun = useRef(0)
+
+  const { settings, update } = useToolSettings('pdfview', { dark: false })
+  const [printing, setPrinting] = useState<{ done: number; total: number } | null>(null)
+  const printRun = useRef<AbortController | null>(null)
+  /** Whether each page that came near has words. */
+  const [worded, setWorded] = useState<ReadonlyMap<number, boolean>>(new Map())
 
   const [presenting, setPresenting] = useState(false)
   const [presentIndex, setPresentIndex] = useState(0)
   const [counterOn, setCounterOn] = useState(false)
 
   const scrollRef = useRef<HTMLDivElement>(null)
+  const pagesRef = useRef<HTMLDivElement>(null)
   const pageEls = useRef(new Map<number, HTMLDivElement>())
   const io = useRef<IntersectionObserver | null>(null)
   const thumbIo = useRef<IntersectionObserver | null>(null)
@@ -265,7 +216,7 @@ export default function PdfViewTool() {
     setError(null)
     try {
       const data = new Uint8Array(await target.arrayBuffer())
-      const next = await openPdfJs(pdfjs, data, pass || undefined)
+      const next = await openPdf(data, pass || undefined)
       if (loadRun.current !== token) {
         void next.loadingTask.destroy()
         return
@@ -273,12 +224,16 @@ export default function PdfViewTool() {
       void docRef.current?.loadingTask.destroy()
       docRef.current = next
       texts.current = new Map()
+      printRun.current?.abort()
+      setPrinting(null)
+      setWorded(new Map())
       searchRun.current += 1
       setHits([])
       setHitIndex(-1)
       setSearching(null)
       setSearched('')
-      setNeedsPassword(false)
+      setLocked(null)
+      setFile(target)
       setCurrent(0)
       setPageInput('1')
       setActive(new Set())
@@ -296,6 +251,7 @@ export default function PdfViewTool() {
       const all: PageMeta[] = Array.from({ length: next.numPages }, () => base)
       setMetas(all)
       setDoc(next)
+      announce(L(`Opened ${target.name}, ${next.numPages} pages.`, `${target.name} खुल गई, ${next.numPages} पेज।`))
       setOutline([])
       void next
         .getOutline()
@@ -319,10 +275,19 @@ export default function PdfViewTool() {
     } catch (err) {
       if (loadRun.current !== token) return
       if (isPdfPasswordError(err)) {
-        setNeedsPassword(true)
-        setError(err.message)
+        setLocked(target)
+        setError(
+          pass
+            ? L('That password is not right. Try again.', 'यह पासवर्ड सही नहीं है। फिर कोशिश करें।')
+            : L(`“${target.name}” needs its password to open.`, `“${target.name}” खोलने के लिए पासवर्ड चाहिए।`),
+        )
       } else {
-        setError(err instanceof Error ? `Could not open that PDF: ${err.message}` : 'Could not open that PDF.')
+        setError(
+          L(
+            'Could not open that PDF. The file may be damaged or not a PDF.',
+            'यह PDF नहीं खुली। फ़ाइल ख़राब हो सकती है, या PDF नहीं है।',
+          ),
+        )
       }
     } finally {
       if (loadRun.current === token) setBusy(false)
@@ -332,13 +297,15 @@ export default function PdfViewTool() {
   const take = (files: File[]) => {
     const pdf = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'))
     if (!pdf) {
-      setError('Drop a PDF file.')
+      setError(L('That is not a PDF. Choose a PDF file.', 'यह PDF नहीं है। कोई PDF फ़ाइल चुनें।'))
       return
     }
-    setFile(pdf)
+    setLocked(null)
     setPassword('')
     void open(pdf)
   }
+
+  useWarmEngine(warmPdfJs)
 
   useHandoff((payload) => {
     if (payload.files?.length) take(payload.files)
@@ -347,6 +314,7 @@ export default function PdfViewTool() {
   useEffect(
     () => () => {
       loadRun.current += 1
+      printRun.current?.abort()
       void docRef.current?.loadingTask.destroy()
     },
     [],
@@ -371,6 +339,10 @@ export default function PdfViewTool() {
     return fitScale(zoom, box.width - PAD * 2, box.height - PAD * 2, shown.width, shown.height)
   }, [reference, rotation, zoom, box])
   const percent = Math.round(scale * 100)
+
+  const onText = useCallback((page: number, hasText: boolean) => {
+    setWorded((old) => (old.get(page) === hasText ? old : new Map(old).set(page, hasText)))
+  }, [])
 
   // Render only pages near the viewport; free the rest.
   useEffect(() => {
@@ -436,7 +408,10 @@ export default function PdfViewTool() {
     const el = pageEls.current.get(index)
     const root = scrollRef.current
     if (!el || !root) return
-    root.scrollTo({ top: el.offsetTop - PAD + offsetInPage })
+    // A page narrower than the widest one lies in the middle, which can be out of sight.
+    root.scrollTo({ top: el.offsetTop - PAD + offsetInPage, left: middle(root, el) })
+    // A page of another width changes the zoom at once, before the scroll is heard of.
+    anchor.current = { page: index, fraction: el.offsetHeight ? offsetInPage / el.offsetHeight : 0 }
     setCurrent(index)
     setPageInput(String(index + 1))
   }, [])
@@ -464,14 +439,45 @@ export default function PdfViewTool() {
     }
   }
 
+  /** The spot of a page that a pinch holds on to, until the pages have their new size. */
+  const held = useRef<{ page: number; fx: number; fy: number; x: number; y: number } | null>(null)
+  const onPinch = (next: number, { from, to }: ZoomFocus) => {
+    const root = scrollRef.current
+    if (!root) return
+    const frame = root.getBoundingClientRect()
+    let best: { page: number; away: number; box: DOMRect } | null = null
+    for (const [page, el] of pageEls.current) {
+      const box = el.getBoundingClientRect()
+      const away = Math.max(0, box.top - from.y, from.y - box.bottom)
+      if (!best || away < best.away) best = { page, away, box }
+    }
+    if (best)
+      held.current = {
+        page: best.page,
+        fx: (from.x - best.box.left) / best.box.width,
+        fy: (from.y - best.box.top) / best.box.height,
+        x: to.x - frame.left,
+        y: to.y - frame.top,
+      }
+    setZoom(next)
+  }
+
   // Keep the same spot in view across zoom and rotation changes.
   useLayoutEffect(() => {
     const root = scrollRef.current
-    const el = pageEls.current.get(anchor.current.page)
+    const spot = held.current
+    held.current = null
+    const el = pageEls.current.get(spot?.page ?? anchor.current.page)
     if (!root || !el) return
+    if (spot) {
+      root.scrollTop = el.offsetTop + spot.fy * el.offsetHeight - spot.y
+      root.scrollLeft = el.offsetLeft + spot.fx * el.offsetWidth - spot.x
+      return
+    }
     root.scrollTop = el.offsetTop - PAD + anchor.current.fraction * el.offsetHeight
+    root.scrollLeft = middle(root, el)
     // Only zoom and rotation should move the view, not every render.
-  }, [scale, rotation])
+  }, [scale, rotation, metas])
 
   // ------------------------------------------------------------ search
 
@@ -499,7 +505,7 @@ export default function PdfViewTool() {
       if (searchRun.current !== token) return
       for (const m of findMatches(text.index, q)) found.push({ page: n, ...m })
       if (n % 10 === 0 || n === doc.numPages) {
-        setSearching(`Searching page ${n} of ${doc.numPages}…`)
+        setSearching(n)
         setHits([...found])
       }
     }
@@ -668,7 +674,14 @@ export default function PdfViewTool() {
       searchRef.current?.select()
       return
     }
-    if (meta || event.altKey || event.key === 'Escape') return
+    if (meta && !event.altKey && event.key.toLowerCase() === 'p' && doc) {
+      event.preventDefault()
+      event.stopPropagation()
+      void print()
+      return
+    }
+    // With Shift the arrows stretch a selection.
+    if (meta || event.altKey || event.key === 'Escape' || (event.shiftKey && event.key.startsWith('Arrow'))) return
     // Inside the viewer, letters belong to the viewer, not the app's chords.
     event.stopPropagation()
     if (isTypingTarget(event.target) || !doc) return
@@ -685,51 +698,104 @@ export default function PdfViewTool() {
     event.preventDefault()
   }
 
+  const goToDest = async (dest: string | readonly unknown[]) => {
+    if (!doc) return
+    const place = await findDest(doc, dest)
+    const meta = place && metas[place.page]
+    if (!place || !meta) {
+      announce(L('This link leads nowhere.', 'यह लिंक कहीं नहीं जाता।'))
+      return
+    }
+    const top =
+      place.top === null ? 0 : pdfToView(meta.view[0], place.top, meta.view, (meta.rotate + rotation) % 360, scale).y
+    goTo(place.page, Math.max(0, top))
+    announce(L(`Page ${place.page + 1}`, `पेज ${place.page + 1}`))
+  }
+
   const pickOutline = async (node: OutlineNode) => {
-    if (!doc || !node.dest) return
+    if (!node.dest) return
+    await goToDest(node.dest)
+    if (!window.matchMedia?.('(min-width: 900px)').matches) setSideOpen(false)
+  }
+
+  // One function for all pages, so that a page is not drawn again for every step of a scroll.
+  const follow = useRef<(link: PageLink) => void>(() => undefined)
+  follow.current = ({ dest, move }) => {
+    if (dest) void goToDest(dest)
+    else if (move === 'NextPage') goTo(Math.min(metas.length - 1, current + 1))
+    else if (move === 'PrevPage') goTo(Math.max(0, current - 1))
+    else if (move === 'FirstPage') goTo(0)
+    else if (move === 'LastPage') goTo(metas.length - 1)
+  }
+  const onFollow = useCallback((link: PageLink) => follow.current(link), [])
+
+  usePinchZoom(scrollRef, pagesRef, percent, onPinch, doc !== null)
+
+  // ------------------------------------------------------------ print
+
+  const print = async () => {
+    if (!doc || printing) return
+    const run = new AbortController()
+    printRun.current = run
+    setError(null)
+    const pages = Array.from({ length: doc.numPages }, (_, i) => i + 1)
+    setPrinting({ done: 0, total: pages.length })
     try {
-      const dest = typeof node.dest === 'string' ? await doc.getDestination(node.dest) : node.dest
-      const ref = dest?.[0]
-      const index = typeof ref === 'number' ? ref : ref && typeof ref === 'object' ? await doc.getPageIndex(ref) : null
-      if (index != null) {
-        goTo(index)
-        if (!window.matchMedia?.('(min-width: 900px)').matches) setSideOpen(false)
-      }
-    } catch {
-      /* an outline entry pointing nowhere */
+      await printPages(doc, pages, {
+        signal: run.signal,
+        progress: (done) => {
+          if (!run.signal.aborted) setPrinting({ done, total: pages.length })
+        },
+      })
+    } catch (err) {
+      if (!run.signal.aborted)
+        setError(
+          isPageDrawError(err)
+            ? L(
+                `A picture on page ${err.pages.join(', ')} could not be read, so nothing was printed.`,
+                `पेज ${err.pages.join(', ')} की एक तस्वीर पढ़ी नहीं जा सकी, इसलिए कुछ नहीं छपा।`,
+              )
+            : L('The pages could not be prepared for printing.', 'पेज छपाई के लिए तैयार नहीं हो सके।'),
+        )
+    } finally {
+      if (printRun.current === run) setPrinting(null)
     }
   }
 
   const zoomValue = typeof zoom === 'number' ? String(zoom) : zoom
   const total = metas.length
+  /** Nothing to select on any of the pages seen so far. */
+  const pictures = worded.size > 0 && worded.size >= Math.min(3, total) && ![...worded.values()].includes(true)
 
   return (
-    <ToolLayout title="PDF viewer" lede="Read, search, and present a PDF full screen.">
+    <ToolLayout
+      title={L('PDF viewer', 'PDF व्यूअर')}
+      lede={L(
+        'Read, search, copy from, print and present a PDF.',
+        'PDF पढ़ें, खोजें, उससे कॉपी करें, छापें और पूरी स्क्रीन पर दिखाएँ।',
+      )}
+    >
       {!doc ? (
         <DropZone
           accept="application/pdf,.pdf"
-          label="Drop a PDF to read."
-          hint="Pages are drawn in this tab. Nothing is uploaded."
+          label={L('Drop a PDF to read.', 'पढ़ने के लिए PDF डालें।')}
+          hint={L('Long files open page by page.', 'लंबी फ़ाइलें पेज-पेज करके खुलती हैं।')}
           onFiles={take}
         />
       ) : null}
-      {busy && !doc ? <p className="hint">Opening…</p> : null}
-      {error ? (
-        <p className="status-bad" role="alert">
-          {error}
-        </p>
-      ) : null}
-      {needsPassword && file ? (
-        <PdfPassword value={password} onChange={setPassword} busy={busy} onUnlock={() => void open(file, password)} />
+      <StatusText busy={busy && !doc ? L('Opening…', 'खुल रही है…') : null} />
+      {error ? <ErrorText>{error}</ErrorText> : null}
+      {locked ? (
+        <PdfPassword value={password} onChange={setPassword} busy={busy} onUnlock={() => void open(locked, password)} />
       ) : null}
 
       {doc ? (
         <div className="pvw" onKeyDown={onViewerKey}>
-          <div className="pvw-bar" role="toolbar" aria-label="Viewer controls">
+          <div className="pvw-bar" role="toolbar" aria-label={L('Viewer controls', 'व्यूअर के बटन')}>
             <button
               type="button"
               className="btn btn-sm"
-              aria-label={sideOpen ? 'Hide sidebar' : 'Show sidebar'}
+              aria-label={sideOpen ? L('Hide sidebar', 'साइडबार छिपाएँ') : L('Show sidebar', 'साइडबार दिखाएँ')}
               aria-expanded={sideOpen}
               onClick={() => setSideOpen((v) => !v)}
             >
@@ -739,14 +805,14 @@ export default function PdfViewTool() {
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-label="Previous page"
+                aria-label={L('Previous page', 'पिछला पेज')}
                 disabled={current <= 0}
                 onClick={() => goTo(current - 1)}
               >
                 <ChevronLeft size={16} aria-hidden="true" />
               </button>
               <label className="pvw-pagebox">
-                <span className="visually-hidden">Page number</span>
+                <span className="visually-hidden">{L('Page number', 'पेज नंबर')}</span>
                 <input
                   className="text-input"
                   inputMode="numeric"
@@ -764,7 +830,7 @@ export default function PdfViewTool() {
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-label="Next page"
+                aria-label={L('Next page', 'अगला पेज')}
                 disabled={current >= total - 1}
                 onClick={() => goTo(current + 1)}
               >
@@ -772,11 +838,16 @@ export default function PdfViewTool() {
               </button>
             </div>
             <div className="pvw-group">
-              <button type="button" className="btn btn-sm" aria-label="Zoom out" onClick={() => zoomBy(-1)}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label={L('Zoom out', 'छोटा करें')}
+                onClick={() => zoomBy(-1)}
+              >
                 <ZoomOut size={16} aria-hidden="true" />
               </button>
               <label>
-                <span className="visually-hidden">Zoom</span>
+                <span className="visually-hidden">{L('Zoom', 'ज़ूम')}</span>
                 <select
                   className="select-inline pvw-zoom"
                   value={zoomValue}
@@ -785,8 +856,8 @@ export default function PdfViewTool() {
                     setZoom(v === 'fit-width' || v === 'fit-page' ? v : Number(v))
                   }}
                 >
-                  <option value="fit-width">Fit width</option>
-                  <option value="fit-page">Fit page</option>
+                  <option value="fit-width">{L('Fit width', 'पूरी चौड़ाई')}</option>
+                  <option value="fit-page">{L('Fit page', 'पूरा पेज')}</option>
                   {typeof zoom === 'number' && ![50, 75, 100, 125, 150, 200, 300, 400].includes(zoom) ? (
                     <option value={String(zoom)}>{zoom}%</option>
                   ) : null}
@@ -797,14 +868,24 @@ export default function PdfViewTool() {
                   ))}
                 </select>
               </label>
-              <button type="button" className="btn btn-sm" aria-label="Zoom in" onClick={() => zoomBy(1)}>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label={L('Zoom in', 'बड़ा करें')}
+                onClick={() => zoomBy(1)}
+              >
                 <ZoomIn size={16} aria-hidden="true" />
               </button>
               <span className="pvw-pct" aria-live="polite">
                 {percent}%
               </span>
             </div>
-            <button type="button" className="btn btn-sm" aria-label="Rotate view clockwise" onClick={rotate}>
+            <button
+              type="button"
+              className="btn btn-sm pvw-rotate"
+              aria-label={L('Rotate view clockwise', 'दाएँ घुमाएँ')}
+              onClick={rotate}
+            >
               <RotateCw size={16} aria-hidden="true" />
             </button>
             <form
@@ -816,12 +897,12 @@ export default function PdfViewTool() {
               }}
             >
               <label>
-                <span className="visually-hidden">Find in document</span>
+                <span className="visually-hidden">{L('Find in document', 'दस्तावेज़ में खोजें')}</span>
                 <input
                   ref={searchRef}
                   className="text-input"
                   type="search"
-                  placeholder="Find"
+                  placeholder={L('Find', 'खोजें')}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={(e) => {
@@ -832,13 +913,13 @@ export default function PdfViewTool() {
                   }}
                 />
               </label>
-              <button type="submit" className="btn btn-sm" aria-label="Search">
+              <button type="submit" className="btn btn-sm" aria-label={L('Search', 'खोजें')}>
                 <Search size={16} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-label="Previous match"
+                aria-label={L('Previous match', 'पिछला मिलान')}
                 disabled={!hits.length}
                 onClick={() => stepHit(-1)}
               >
@@ -847,25 +928,26 @@ export default function PdfViewTool() {
               <button
                 type="button"
                 className="btn btn-sm"
-                aria-label="Next match"
+                aria-label={L('Next match', 'अगला मिलान')}
                 disabled={!hits.length}
                 onClick={() => stepHit(1)}
               >
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
               <span className="pvw-count" aria-live="polite">
-                {searching ??
-                  (searched && searched === query.trim()
+                {searching !== null
+                  ? L(`Searching page ${searching} of ${total}…`, `${total} में से पेज ${searching} में खोज…`)
+                  : searched && searched === query.trim()
                     ? hits.length
-                      ? `${hitIndex + 1} of ${hits.length}`
-                      : 'No matches'
-                    : '')}
+                      ? L(`${hitIndex + 1} of ${hits.length}`, `${hits.length} में से ${hitIndex + 1}`)
+                      : L('No matches', 'कुछ नहीं मिला')
+                    : ''}
               </span>
               {hits.length ? (
                 <button
                   type="button"
                   className="btn btn-sm"
-                  aria-label="Clear search"
+                  aria-label={L('Clear search', 'खोज हटाएँ')}
                   onClick={() => {
                     searchRun.current += 1
                     setHits([])
@@ -878,24 +960,91 @@ export default function PdfViewTool() {
                 </button>
               ) : null}
             </form>
-            <button type="button" className="btn btn-sm btn-primary" onClick={startPresenting}>
+            <div className="pvw-group pvw-tools">
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-pressed={settings.dark}
+                aria-label={L('Dark pages', 'गहरे पेज')}
+                title={L('Dark pages', 'गहरे पेज')}
+                onClick={() => update({ dark: !settings.dark })}
+              >
+                <Moon size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label={L('Print', 'छापें')}
+                title={L('Print', 'छापें')}
+                disabled={printing !== null}
+                onClick={() => void print()}
+              >
+                <Printer size={16} aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                aria-label={L('Download', 'डाउनलोड करें')}
+                title={L('Download', 'डाउनलोड करें')}
+                onClick={() => file && void downloadNamed(file, file.name)}
+              >
+                <Download size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <button type="button" className="btn btn-sm btn-primary pvw-present-btn" onClick={startPresenting}>
               <Maximize size={16} aria-hidden="true" />
-              Present
+              <span className="pvw-present-word">{L('Present', 'प्रस्तुत करें')}</span>
             </button>
           </div>
 
-          <div className="pvw-body" data-side={sideOpen}>
+          {printing ? (
+            <JobProgress
+              label={L(
+                `Preparing page ${printing.done + 1} of ${printing.total} for the printer`,
+                `${printing.total} में से पेज ${printing.done + 1} छपाई के लिए तैयार हो रहा है`,
+              )}
+              value={printing.done / printing.total}
+              onStop={() => {
+                printRun.current?.abort()
+                setPrinting(null)
+              }}
+            />
+          ) : null}
+          {pictures && file ? (
+            <div className="banner">
+              <div className="stack">
+                <div role="status">
+                  {L(
+                    'These pages are pictures, so there are no words to select or search. OCR can add them.',
+                    'ये पेज तस्वीरें हैं, इसलिए चुनने या खोजने के लिए शब्द नहीं हैं। OCR उन्हें जोड़ सकता है।',
+                  )}
+                </div>
+                <div className="row">
+                  <Link
+                    className="btn btn-sm"
+                    to="/ocr"
+                    state={{ handoff: 1 }}
+                    onClick={() => setHandoff({ files: [file], from: 'pdfview' })}
+                  >
+                    {L('Read it with OCR', 'OCR से पढ़ें')}
+                  </Link>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          <div className="pvw-body" data-side={sideOpen} data-dark={settings.dark}>
             {sideOpen ? (
               <>
                 <button
                   type="button"
                   className="pvw-scrim"
-                  aria-label="Close sidebar"
+                  aria-label={L('Close sidebar', 'साइडबार बंद करें')}
                   onClick={() => setSideOpen(false)}
                 />
                 <div className="pvw-side" ref={sideRef}>
                   {outline.length ? (
-                    <div className="pvw-side-tabs" role="tablist" aria-label="Sidebar">
+                    <div className="pvw-side-tabs" role="tablist" aria-label={L('Sidebar', 'साइडबार')}>
                       <button
                         type="button"
                         role="tab"
@@ -903,7 +1052,7 @@ export default function PdfViewTool() {
                         className="btn btn-sm"
                         onClick={() => setSideTab('pages')}
                       >
-                        Pages
+                        {L('Pages', 'पेज')}
                       </button>
                       <button
                         type="button"
@@ -912,7 +1061,7 @@ export default function PdfViewTool() {
                         className="btn btn-sm"
                         onClick={() => setSideTab('outline')}
                       >
-                        Outline
+                        {L('Outline', 'विषय-सूची')}
                       </button>
                     </div>
                   ) : null}
@@ -946,9 +1095,13 @@ export default function PdfViewTool() {
               ref={scrollRef}
               tabIndex={0}
               onScroll={onScroll}
-              aria-label={`${file?.name ?? 'PDF'}, page ${current + 1} of ${total}`}
+              role="region"
+              aria-label={L(
+                `${file?.name ?? 'PDF'}, page ${current + 1} of ${total}`,
+                `${file?.name ?? 'PDF'}, ${total} में से पेज ${current + 1}`,
+              )}
             >
-              <div className="pvw-pages" style={{ gap: GAP, padding: PAD }}>
+              <div ref={pagesRef} className="pvw-pages" style={{ gap: GAP, padding: PAD }}>
                 {metas.map((meta, i) => {
                   const h = highlights.get(i)
                   return (
@@ -960,9 +1113,11 @@ export default function PdfViewTool() {
                       rotation={rotation}
                       scale={scale}
                       active={active.has(i)}
-                      highlights={h?.boxes ?? []}
+                      highlights={h?.boxes ?? NO_BOXES}
                       activeHighlight={h ? h.hitIds.indexOf(hitIndex) : -1}
                       register={register}
+                      onText={onText}
+                      onFollow={onFollow}
                     />
                   )
                 })}
@@ -970,11 +1125,27 @@ export default function PdfViewTool() {
             </div>
           </div>
           <p className="hint">
-            Keys while the viewer has focus: ← → pages, + − zoom, 0 fit width, R rotate, Ctrl+F or ⌘F find. In
-            presentation: arrows, Space, or click to move; Esc to leave.
-            {canFullscreen ? '' : ' This browser has no full-screen mode, so presentation fills the window instead.'}
+            <span className="for-keys">
+              {L(
+                'Keys: ← → pages, + − zoom, 0 fit width, R rotate, Ctrl or ⌘ with F to find and P to print. In a presentation: arrows, Space or a click to move, Esc to leave.',
+                'कुंजियाँ: ← → पेज, + − ज़ूम, 0 पूरी चौड़ाई, R घुमाएँ, Ctrl या ⌘ के साथ F खोज और P छपाई। प्रस्तुति में: तीर, Space या क्लिक से आगे, Esc से बाहर।',
+              )}
+            </span>
+            {canFullscreen
+              ? ''
+              : ` ${L(
+                  'This browser has no full-screen mode, so presentation fills the window instead.',
+                  'इस ब्राउज़र में फ़ुल-स्क्रीन नहीं है, इसलिए प्रस्तुति खिड़की भर में दिखती है।',
+                )}`}
           </p>
-          <DropZone compact accept="application/pdf,.pdf" label="Open another PDF." onFiles={take} />
+          {/* A file that is only read is not a result, so nothing is offered as one. */}
+          <SendTo from="pdfview" files={file ? [file] : []} share={false} />
+          <DropZone
+            compact
+            accept="application/pdf,.pdf"
+            label={L('Open another PDF.', 'दूसरी PDF खोलें।')}
+            onFiles={take}
+          />
         </div>
       ) : null}
 
@@ -982,20 +1153,25 @@ export default function PdfViewTool() {
         className="pvw-present"
         ref={presentRef}
         data-on={presenting}
+        data-dark={settings.dark}
         role="dialog"
         aria-modal="true"
-        aria-label="Presentation"
+        aria-label={L('Presentation', 'प्रस्तुति')}
         hidden={!presenting}
         onClick={() => setPresentIndex((i) => Math.min(total - 1, i + 1))}
       >
-        <canvas ref={presentCanvas} aria-label={`Slide ${presentIndex + 1} of ${total}`} role="img" />
+        <canvas
+          ref={presentCanvas}
+          aria-label={L(`Slide ${presentIndex + 1} of ${total}`, `${total} में से स्लाइड ${presentIndex + 1}`)}
+          role="img"
+        />
         <span className="pvw-present-count" data-on={counterOn}>
           {presentIndex + 1} / {total}
         </span>
         <button
           type="button"
           className="pvw-present-exit"
-          aria-label="Leave presentation"
+          aria-label={L('Leave presentation', 'प्रस्तुति बंद करें')}
           onClick={(e) => {
             e.stopPropagation()
             stopPresenting()

@@ -1,29 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Segmented } from '../../components/Segmented'
 import { ToolLayout } from '../../components/ToolLayout'
+import { CopyImageButton } from '../../components/CopyImageButton'
+import { canvasPicture } from '../../lib/copyImage'
 import {
   brickCount,
   circlePoints,
   domeLayers,
   downscale,
   paintIds,
-  perlerCounts,
+  beadCounts,
   sphereLayers,
   stitchSymbols,
   stringArtSteps,
 } from '../../lib/craft'
-import { triggerDownload } from '../../lib/download'
+import { downloadNamed } from '../../lib/download'
+import { useQueryMode } from '../../lib/useQueryMode'
 
 const CRAFT_MODES = [
-  { value: 'perler', label: 'Perler beads' },
+  { value: 'beads', label: 'Fuse beads' },
   { value: 'stitch', label: 'Cross stitch' },
-  { value: 'lego', label: 'LEGO mosaic' },
+  { value: 'brick', label: 'Brick mosaic' },
   { value: 'pixel', label: 'Pixel art' },
   { value: 'paint', label: 'Paint by numbers' },
   { value: 'string', label: 'String art' },
-  { value: 'circle', label: 'Minecraft circle' },
-  { value: 'sphere', label: 'Minecraft sphere' },
-  { value: 'dome', label: 'Minecraft dome' },
+  { value: 'circle', label: 'Block circle' },
+  { value: 'sphere', label: 'Block sphere' },
+  { value: 'dome', label: 'Block dome' },
 ] as const
 
 type CraftMode = (typeof CRAFT_MODES)[number]['value']
@@ -91,12 +94,13 @@ function CanvasCard({
         className="btn btn-primary"
         onClick={() => {
           canvasRef.current?.toBlob((blob) => {
-            if (blob) triggerDownload(blob, filename)
+            if (blob) void downloadNamed(blob, filename)
           }, 'image/png')
         }}
       >
         Download PNG
       </button>
+      <CopyImageButton image={() => canvasPicture(canvasRef.current)} />
     </div>
   )
 }
@@ -105,8 +109,8 @@ function beadIndex(index: number): { x: number; y: number } {
   return { x: index % 4, y: Math.floor(index / 4) }
 }
 
-function PerlerSim() {
-  const counts = perlerCounts(BEADS)
+function BeadSim() {
+  const counts = beadCounts(BEADS)
   const draw = (ctx: CanvasRenderingContext2D) => {
     ctx.fillStyle = '#efe8dc'
     ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -129,7 +133,7 @@ function PerlerSim() {
         <table className="simple-table">
           <thead>
             <tr>
-              <th>Color</th>
+              <th>Colour</th>
               <th className="num">Beads</th>
             </tr>
           </thead>
@@ -156,7 +160,7 @@ function PerlerSim() {
           </tbody>
         </table>
       </div>
-      <CanvasCard width={220} height={220} draw={draw} filename="perler.png" label="Perler beads" />
+      <CanvasCard width={220} height={220} draw={draw} filename="fuse-beads.png" label="Fuse beads" />
     </div>
   )
 }
@@ -191,7 +195,7 @@ function StitchSim() {
           <thead>
             <tr>
               <th>Symbol</th>
-              <th>Color</th>
+              <th>Colour</th>
             </tr>
           </thead>
           <tbody>
@@ -209,7 +213,7 @@ function StitchSim() {
   )
 }
 
-function LegoSim() {
+function BrickSim() {
   const [width, setWidth] = useState(8)
   const [height, setHeight] = useState(6)
   const total = brickCount(width, height)
@@ -255,7 +259,13 @@ function LegoSim() {
         </label>
       </div>
       <p>{total} bricks.</p>
-      <CanvasCard width={width * 28} height={height * 28} draw={draw} filename="lego-mosaic.png" label="LEGO mosaic" />
+      <CanvasCard
+        width={width * 28}
+        height={height * 28}
+        draw={draw}
+        filename="brick-mosaic.png"
+        label="Brick mosaic"
+      />
     </div>
   )
 }
@@ -338,7 +348,7 @@ function PaintSim() {
           <thead>
             <tr>
               <th>Number</th>
-              <th>Color</th>
+              <th>Colour</th>
             </tr>
           </thead>
           <tbody>
@@ -416,10 +426,32 @@ function CircleSim() {
   const [radius, setRadius] = useState(4)
   const points = useMemo(() => circlePoints(radius), [radius])
   const text = points.map((point) => `(${point.x}, ${point.y})`).join('\n')
+  const cell = 22
+  const span = radius * 2 + 1
+  const size = span * cell + 2
+  const draw = (ctx: CanvasRenderingContext2D) => {
+    ctx.fillStyle = '#f4f1ea'
+    ctx.fillRect(0, 0, size, size)
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'
+    ctx.lineWidth = 1
+    for (let i = 0; i <= span; i += 1) {
+      ctx.beginPath()
+      ctx.moveTo(1 + i * cell + 0.5, 1)
+      ctx.lineTo(1 + i * cell + 0.5, size - 1)
+      ctx.moveTo(1, 1 + i * cell + 0.5)
+      ctx.lineTo(size - 1, 1 + i * cell + 0.5)
+      ctx.stroke()
+    }
+    ctx.fillStyle = '#6b8e3d'
+    for (const point of points) {
+      ctx.fillRect(1 + (point.x + radius) * cell + 1, 1 + (radius - point.y) * cell + 1, cell - 1, cell - 1)
+    }
+    ctx.fillStyle = '#c45b2d'
+    ctx.fillRect(1 + radius * cell + 7, 1 + radius * cell + 7, cell - 13, cell - 13)
+  }
 
   return (
     <div className="stack">
-      <p>Coordinate list, not a game.</p>
       <label className="field">
         <span>Radius · {radius}</span>
         <input
@@ -430,10 +462,15 @@ function CircleSim() {
           onChange={(event) => setRadius(Number(event.target.value))}
         />
       </label>
-      <p className="muted">{points.length} blocks on the ring.</p>
-      <pre className="code-area" style={{ maxHeight: '24rem' }}>
-        {text}
-      </pre>
+      <p className="muted">
+        {points.length} blocks on the ring. Positions are counted from the centre block, marked in orange.
+      </p>
+      <div className="craft-coords">
+        <CanvasCard width={size} height={size} draw={draw} filename={`circle-r${radius}.png`} label="Circle layout" />
+        <pre className="code-area" style={{ maxHeight: '24rem' }}>
+          {text}
+        </pre>
+      </div>
     </div>
   )
 }
@@ -446,7 +483,6 @@ function SphereSim({ upper }: { upper: boolean }) {
 
   return (
     <div className="stack">
-      <p>Coordinate list, not a game.</p>
       <label className="field">
         <span>Radius · {radius}</span>
         <input
@@ -470,12 +506,12 @@ function SphereSim({ upper }: { upper: boolean }) {
 
 function CraftBody({ mode }: { mode: CraftMode }) {
   switch (mode) {
-    case 'perler':
-      return <PerlerSim />
+    case 'beads':
+      return <BeadSim />
     case 'stitch':
       return <StitchSim />
-    case 'lego':
-      return <LegoSim />
+    case 'brick':
+      return <BrickSim />
     case 'pixel':
       return <PixelSim />
     case 'paint':
@@ -496,7 +532,10 @@ function CraftBody({ mode }: { mode: CraftMode }) {
 }
 
 export default function CraftTool() {
-  const [mode, setMode] = useState<CraftMode>('perler')
+  const [mode, setMode] = useQueryMode<CraftMode>(
+    CRAFT_MODES.map((item) => item.value),
+    'beads',
+  )
   const options: { value: CraftMode; label: string }[] = CRAFT_MODES.map((item) => ({
     value: item.value,
     label: item.label,
@@ -504,11 +543,13 @@ export default function CraftTool() {
 
   return (
     <ToolLayout
-      title="Craft patterns"
+      title="Cross-stitch, bead & pixel patterns"
       lede="Count beads, stitches, and bricks, then download a PNG. Block shapes stay as coordinate lists."
     >
       <Segmented label="Pattern" value={mode} options={options} onChange={setMode} />
-      <CraftBody mode={mode} />
+      <div className="craft-body">
+        <CraftBody mode={mode} />
+      </div>
     </ToolLayout>
   )
 }

@@ -1,0 +1,18 @@
+/*
+ * Styles for tool pages. Loaded with the first tool opened (see
+ * src/toolStyles.ts), after global.css. Print rules repeat at the end because
+ * they must follow whatever they override.
+ */
+@import './tools.css';
+@import './tools-dev1.css';
+@import './tools-dev2.css';
+@import './tools-design.css';
+@import './tools-image.css';
+@import './tools-media-audio.css';
+@import './tools-media-video.css';
+@import './tools-pdf.css';
+@import './tools-data-writing.css';
+@import './tools-social.css';
+@import './tools-business.css';
+@import './touch.css';
+@import './print.css';

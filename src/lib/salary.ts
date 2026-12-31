@@ -3,6 +3,8 @@
  * assumptions spelled out, so the numbers can be checked by hand.
  */
 
+import { MoneyError } from './moneyError'
+
 export type PayUnit = 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly'
 
 export type WorkPattern = { hoursPerDay: number; daysPerWeek: number; weeksPerYear: number }
@@ -18,15 +20,21 @@ export const PAY_UNITS: { value: PayUnit; label: string }[] = [
 ]
 
 function checkPattern({ hoursPerDay, daysPerWeek, weeksPerYear }: WorkPattern): void {
-  if (!(hoursPerDay > 0 && hoursPerDay <= 24)) throw new Error('Hours per day must be between 0 and 24.')
-  if (!(daysPerWeek > 0 && daysPerWeek <= 7)) throw new Error('Days per week must be between 0 and 7.')
-  if (!(weeksPerYear > 0 && weeksPerYear <= 53)) throw new Error('Paid weeks per year must be between 0 and 53.')
+  if (!(hoursPerDay > 0 && hoursPerDay <= 24))
+    throw new MoneyError('Hours per day must be between 0 and 24.', 'दिन में घंटे 0 से 24 के बीच होने चाहिए।')
+  if (!(daysPerWeek > 0 && daysPerWeek <= 7))
+    throw new MoneyError('Days per week must be between 0 and 7.', 'हफ़्ते में दिन 0 से 7 के बीच होने चाहिए।')
+  if (!(weeksPerYear > 0 && weeksPerYear <= 53))
+    throw new MoneyError(
+      'Paid weeks per year must be between 0 and 53.',
+      'साल में वेतन वाले हफ़्ते 0 से 53 के बीच होने चाहिए।',
+    )
 }
 
 /** One pay figure in every unit. A month is a twelfth of the year. */
 export function convertPay(amount: number, unit: PayUnit, pattern: WorkPattern): PayTable {
   checkPattern(pattern)
-  if (!(amount >= 0)) throw new Error('Enter an amount of zero or more.')
+  if (!(amount >= 0)) throw new MoneyError('Enter an amount of zero or more.', 'शून्य या उससे ज़्यादा रकम लिखें।')
   const hoursPerYear = pattern.hoursPerDay * pattern.daysPerWeek * pattern.weeksPerYear
   const perYear: Record<PayUnit, number> = {
     hourly: hoursPerYear,
@@ -51,8 +59,10 @@ export function overtime(
   otHoursPerWeek: number,
   weeksPerYear: number,
 ): { otHourly: number; weekly: number; monthly: number; yearly: number } {
-  if (!(multiplier >= 0)) throw new Error('The overtime multiplier cannot be negative.')
-  if (!(otHoursPerWeek >= 0)) throw new Error('Overtime hours cannot be negative.')
+  if (!(multiplier >= 0))
+    throw new MoneyError('The overtime multiplier cannot be negative.', 'ओवरटाइम का गुणक ऋण में नहीं हो सकता।')
+  if (!(otHoursPerWeek >= 0))
+    throw new MoneyError('Overtime hours cannot be negative.', 'ओवरटाइम के घंटे ऋण में नहीं हो सकते।')
   const otHourly = hourly * multiplier
   const weekly = otHourly * otHoursPerWeek
   const yearly = weekly * weeksPerYear
@@ -90,16 +100,25 @@ export type FreelanceResult = {
 export function freelanceRate(input: FreelanceInput): FreelanceResult {
   const { takeHome, expenses, taxPct, vacationWeeks, holidayDays, sickDays, hoursPerDay, daysPerWeek, billablePct } =
     input
-  if (!(takeHome >= 0) || !(expenses >= 0)) throw new Error('Income and expenses cannot be negative.')
-  if (!(taxPct >= 0 && taxPct < 100)) throw new Error('Tax must be at least 0 and below 100%.')
-  if (!(billablePct > 0 && billablePct <= 100)) throw new Error('Billable share must be above 0 and at most 100%.')
-  if (!(hoursPerDay > 0 && hoursPerDay <= 24)) throw new Error('Hours per day must be between 0 and 24.')
-  if (!(daysPerWeek > 0 && daysPerWeek <= 7)) throw new Error('Days per week must be between 0 and 7.')
+  if (!(takeHome >= 0) || !(expenses >= 0))
+    throw new MoneyError('Income and expenses cannot be negative.', 'आय और ख़र्च ऋण में नहीं हो सकते।')
+  if (!(taxPct >= 0 && taxPct < 100))
+    throw new MoneyError('Tax must be at least 0 and below 100%.', 'टैक्स 0 से 100% के बीच होना चाहिए, 100% से कम।')
+  if (!(billablePct > 0 && billablePct <= 100))
+    throw new MoneyError(
+      'Billable share must be above 0 and at most 100%.',
+      'बिल होने वाला समय 0 से ज़्यादा और 100% तक होना चाहिए।',
+    )
+  if (!(hoursPerDay > 0 && hoursPerDay <= 24))
+    throw new MoneyError('Hours per day must be between 0 and 24.', 'दिन में घंटे 0 से 24 के बीच होने चाहिए।')
+  if (!(daysPerWeek > 0 && daysPerWeek <= 7))
+    throw new MoneyError('Days per week must be between 0 and 7.', 'हफ़्ते में दिन 0 से 7 के बीच होने चाहिए।')
   const preTax = takeHome / (1 - taxPct / 100)
   const tax = preTax - takeHome
   const revenue = preTax + expenses
   const workingDays = (52 - Math.max(0, vacationWeeks)) * daysPerWeek - Math.max(0, holidayDays) - Math.max(0, sickDays)
-  if (workingDays <= 0) throw new Error('Time off leaves no working days.')
+  if (workingDays <= 0)
+    throw new MoneyError('Time off leaves no working days.', 'छुट्टियों के बाद काम का कोई दिन नहीं बचता।')
   const billableDays = (workingDays * billablePct) / 100
   const billableHours = billableDays * hoursPerDay
   const hourly = revenue / billableHours
@@ -219,4 +238,27 @@ export function electricityCost(appliances: Appliance[], tariff: Tariff): Electr
     yearly: monthly * 12,
     effectiveRate: kwhPerMonth > 0 ? monthly / kwhPerMonth : 0,
   }
+}
+
+/** The same bill, but it says so when a number is missing its sense instead of counting it as 0. */
+export function checkedElectricityCost(appliances: Appliance[], tariff: Tariff): ElectricityResult {
+  for (const { name, watts, hoursPerDay, daysPerMonth, quantity } of appliances) {
+    if (!(watts >= 0 && quantity >= 0)) {
+      throw new MoneyError(`Check the power and the number of: ${name}.`, `${name} की पावर और गिनती जाँचें।`)
+    }
+    if (!(hoursPerDay >= 0 && hoursPerDay <= 24)) {
+      throw new MoneyError(`${name}: a day has 0 to 24 hours.`, `${name}: दिन में घंटे 0 से 24 तक ही हो सकते हैं।`)
+    }
+    if (!(daysPerMonth >= 0 && daysPerMonth <= 31)) {
+      throw new MoneyError(`${name}: a month has 0 to 31 days.`, `${name}: महीने में दिन 0 से 31 तक ही हो सकते हैं।`)
+    }
+  }
+  const rates = tariff.kind === 'flat' ? [tariff.rate] : tariff.slabs.flatMap(({ upTo, rate }) => [upTo ?? 0, rate])
+  if (![...rates, tariff.fixed].every((value) => value >= 0)) {
+    throw new MoneyError(
+      'Check the tariff. Rates and charges must be numbers of 0 or more.',
+      'बिजली की दर जाँचें। दर और शुल्क 0 या उससे ज़्यादा होने चाहिए।',
+    )
+  }
+  return electricityCost(appliances, tariff)
 }

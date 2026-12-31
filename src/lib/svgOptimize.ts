@@ -4,6 +4,7 @@
  * pass that hurts their file. Nothing here runs the SVG; previews elsewhere
  * load the output as an <img>, where scripts never execute.
  */
+import { minifyCss } from './code/cssMinify'
 
 export type SvgOptions = {
   comments: boolean
@@ -161,15 +162,26 @@ export function shortenColor(value: string): string {
   return hex
 }
 
+/** Quoted text and url(#aabbcc), which names an id, look like colours but are not. */
 function shortenColorsInStyle(style: string): string {
-  return style.replace(/(#[0-9a-fA-F]{6}\b|rgb\([^)]*\))/g, (m) => shortenColor(m))
+  return style.replace(
+    /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|url\([^)]*\)|(#[0-9a-fA-F]{6}\b|rgb\([^)]*\))/gi,
+    (whole, colour?: string) => (colour ? shortenColor(colour) : whole),
+  )
 }
 
 export function parseSvg(text: string): Document {
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml')
   const error = doc.getElementsByTagName('parsererror')[0]
   if (error) {
-    const detail = (error.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 160)
+    // Browsers wrap the reason in a sentence about a page the visitor never sees.
+    const detail = (error.textContent ?? '')
+      .replace(/\s+/g, ' ')
+      .replace(/^\s*This page contains the following errors:\s*/i, '')
+      .replace(/\s*Below is a rendering of the page up to the first error\.?\s*$/i, '')
+      .trim()
+      .replace(/^error on/, 'Error on')
+      .slice(0, 160)
     throw new Error(`This is not well-formed SVG. ${detail}`.trim())
   }
   const root = doc.documentElement
@@ -303,11 +315,7 @@ export function optimizeSvg(input: string, options: SvgOptions = DEFAULT_SVG_OPT
       if (options.colors && COLOR_ATTRS.has(name)) value = shortenColor(value)
       if (name === 'style') {
         if (options.colors) value = shortenColorsInStyle(value)
-        if (options.whitespace)
-          value = value
-            .replace(/\s*([;:])\s*/g, '$1')
-            .replace(/;$/, '')
-            .trim()
+        if (options.whitespace) value = tidyCss(value)
       }
       if (value !== attr.value) attr.value = value
     }
@@ -351,7 +359,7 @@ export function optimizeSvg(input: string, options: SvgOptions = DEFAULT_SVG_OPT
       if (KEEP_SPACE.has(parent.localName) || parent.closest('text')) {
         if (parent.localName !== 'style' && parent.localName !== 'script' && !preservesSpace(parent))
           node.textContent = (node.textContent ?? '').replace(/\s+/g, ' ')
-        if (parent.localName === 'style') node.textContent = minifyCss(node.textContent ?? '')
+        if (parent.localName === 'style') node.textContent = tidyCss(node.textContent ?? '')
       } else if (!(node.textContent ?? '').trim()) node.parentNode?.removeChild(node)
     }
   }
@@ -364,13 +372,13 @@ export function optimizeSvg(input: string, options: SvgOptions = DEFAULT_SVG_OPT
   return { output, before: utf8Bytes(input), after: utf8Bytes(output) }
 }
 
-function minifyCss(css: string): string {
-  return css
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\s+/g, ' ')
-    .replace(/\s*([{}:;,>])\s*/g, '$1')
-    .replace(/;}/g, '}')
-    .trim()
+/** A smaller file is not worth a changed picture, so CSS that cannot be read is kept as it is. */
+function tidyCss(css: string): string {
+  try {
+    return minifyCss(css)
+  } catch {
+    return css
+  }
 }
 
 export function savingPercent(before: number, after: number): number {

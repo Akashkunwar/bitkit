@@ -1,0 +1,21 @@
+.html-frame {
+  display: block;
+  /* Panes that hold a preview are flex boxes, and would squash a tall frame to fit. */
+  flex: none;
+  width: 100%;
+  /* Set from the content as soon as it is in. */
+  height: 0;
+  border: 0;
+  background: transparent;
+}
+
+/* The copy that exists only while printing. */
+.paper-print {
+  display: none;
+}
+
+@media print {
+  .paper-print {
+    display: block;
+  }
+}

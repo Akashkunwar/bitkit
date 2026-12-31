@@ -1,272 +1,221 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { LayoutGrid, Search, ShieldCheck, Sparkles, Star, WifiOff, X, Zap } from 'lucide-react'
-import { CATEGORIES, CATEGORY_META, searchTools, tools, type ToolCategory, type ToolMeta } from '../registry'
-import { getPref } from '../lib/db'
-import { readUsage, sortByUsage, type Usage } from '../lib/prefs'
-import { usePins } from '../lib/usePins'
-import { toolsForFiles } from '../lib/fileRoutes'
-import { setHandoff } from '../lib/handoff'
-import { clearHomeInput, peekHomeInput, subscribeHomeInput } from '../lib/homeStage'
-import { useSessionTray } from './useSessionTray'
-import { useI18n } from '../lib/i18n'
-import { toolText } from '../lib/hiTools'
-import { DropZone } from '../components/DropZone'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, Navigate, useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
+import {
+  ArrowRight,
+  ChevronDown,
+  History,
+  LayoutGrid,
+  ShieldCheck,
+  Sparkles,
+  TrendingUp,
+  WifiOff,
+  Zap,
+} from 'lucide-react'
+import { MOVED_CATEGORIES } from '../catalog/moved'
 import { ToolIcon } from '../components/ToolIcon'
+import { getPref } from '../lib/db'
+import { useHiddenCategories } from '../lib/hiddenCategories'
+import { toolText } from '../lib/hiTools'
+import { clearHomeInput, peekHomeInput, stageHomeInput, subscribeHomeInput } from '../lib/homeStage'
+import { useI18n } from '../lib/i18n'
+import { isNewTool } from '../lib/newTool'
+import { registerDropTarget } from '../lib/pageDrop'
+import { readUsage, sortByUsage, type Usage } from '../lib/prefs'
+import { keepsResults } from '../lib/resultKeeper'
+import { arrange, useFolders, useNicknames, useNumberKeys } from '../lib/myTools'
+import { usePins } from '../lib/usePins'
+import {
+  CATEGORIES,
+  CATEGORY_META,
+  categoryTools,
+  getTool,
+  popularTools,
+  GAME_COUNT,
+  shownTools,
+  TOOL_COUNT,
+  type ToolCategory,
+  type ToolMeta,
+} from '../registry'
+import { CategoryNav } from './CategoryNav'
+import { Finder } from './Finder'
+import { searchEverything } from './searchEverything'
+import { SearchResults } from './SearchResults'
+import { BackupReminder } from './BackupReminder'
+import { SmartDrop } from './SmartDrop'
+import { StarterSets } from './StarterSets'
+import { ToolGrid } from './ToolCard'
+import './pins.css'
+import { useRunAction } from './useRunAction'
+import { askedPreset } from '../lib/askedSize'
+import { setPreset } from '../lib/actions'
+import { useSearchHelp } from './useSearchHelp'
+import { useSearchText } from './useSearchText'
+import { useSessionTray } from './useSessionTray'
 
-type Filter = 'All' | ToolCategory
+/** Each category shows its best known tools here; its own page lists them all. */
+const PREVIEW = 6
 
-function isCategory(value: string | null): value is ToolCategory {
-  return !!value && (CATEGORIES as string[]).includes(value)
+const COUNTS = { tools: TOOL_COUNT - GAME_COUNT, games: GAME_COUNT }
+
+/** Kept while the tab is open, so Back from a new tool finds the list as it was left. */
+let newIsOpen = false
+
+const isCategory = (value: string | null): value is ToolCategory => (CATEGORIES as (string | null)[]).includes(value)
+
+type SectionProps = {
+  id: string
+  title: string
+  icon?: ReactNode
+  blurb?: string
+  count?: number
+  /** Turns the title into a link to the full list. */
+  to?: string
+  children: ReactNode
 }
 
-function ToolCard({ tool, showTag }: { tool: ToolMeta; showTag?: boolean }) {
-  const { isPinned, toggle } = usePins()
-  const { t, language } = useI18n()
-  const copy = toolText(language, tool)
-  const pinned = isPinned(tool.id)
+function Section({ id, title, icon, blurb, count, to, children }: SectionProps) {
   return (
-    <div className="tool-card" style={{ '--cat': CATEGORY_META[tool.category].color } as CSSProperties}>
-      <Link className="tool-card-link" to={tool.path}>
-        <ToolIcon icon={tool.icon} category={tool.category} />
-        <span className="tool-card-text">
-          <h3>
-            {copy.title}
-            {tool.isNew ? <span className="badge badge-new">{t('nav.new')}</span> : null}
-          </h3>
-          <p>{copy.blurb}</p>
-          {showTag ? <span className="tool-tag">{t(`category.${tool.category}`)}</span> : null}
-        </span>
-      </Link>
-      <button
-        type="button"
-        className="pin-btn"
-        aria-pressed={pinned}
-        aria-label={pinned ? `${t('nav.unpin')} ${copy.title}` : `${t('nav.pin')} ${copy.title}`}
-        onClick={() => toggle(tool.id)}
-      >
-        <Star size={15} aria-hidden="true" />
-      </button>
-    </div>
-  )
-}
-
-/** Drop any file on Home and get the tools that can open it. */
-function SmartDrop() {
-  const { t, language } = useI18n()
-  const navigate = useNavigate()
-  const tray = useSessionTray()
-  const [files, setFiles] = useState<File[]>([])
-  const suggestions = useMemo(() => toolsForFiles(files), [files])
-
-  useEffect(() => {
-    const apply = () => {
-      const staged = peekHomeInput()
-      if (!staged?.files.length) return
-      setFiles(staged.files)
-      tray.add(staged.files)
-      clearHomeInput()
-    }
-    apply()
-    return subscribeHomeInput(apply)
-  }, [tray])
-
-  const open = (tool: ToolMeta) => {
-    setHandoff({ files, from: 'home' })
-    navigate(tool.path, { state: { handoff: Date.now() } })
-  }
-
-  return (
-    <section className="smart-drop" aria-label={t('home.drop')}>
-      {files.length ? (
-        <div className="suggest">
-          <div className="suggest-head">
-            <h2>
-              {files.length === 1
-                ? t('home.openWith', { name: files[0].name })
-                : t('home.openWithMany', { count: files.length })}
-            </h2>
-            <button type="button" className="btn btn-sm" onClick={() => setFiles([])}>
-              <X size={14} aria-hidden="true" />
-              {t('home.clear')}
-            </button>
-          </div>
-          {suggestions.length ? (
-            <div className="suggest-grid">
-              {suggestions.map((tool) => (
-                <button
-                  key={tool.id}
-                  type="button"
-                  className="suggest-item"
-                  style={{ '--cat': CATEGORY_META[tool.category].color } as CSSProperties}
-                  onClick={() => open(tool)}
-                >
-                  <ToolIcon icon={tool.icon} category={tool.category} size="sm" />
-                  <span>
-                    <strong>{toolText(language, tool).title}</strong>
-                    <span>{toolText(language, tool).blurb}</span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">{t('home.noSuggestion')}</p>
-          )}
+    <section className="home-section" id={id} aria-labelledby={`${id}-title`}>
+      <div className="home-section-head">
+        {icon}
+        <div>
+          <h2 id={`${id}-title`}>{to ? <Link to={to}>{title}</Link> : title}</h2>
+          {blurb ? <p>{blurb}</p> : null}
         </div>
-      ) : (
-        <DropZone
-          accept="*/*"
-          multiple
-          compact
-          label={t('home.drop')}
-          hint={t('home.dropHint')}
-          onFiles={(incoming) => {
-            setFiles(incoming)
-            tray.add(incoming)
-          }}
-        />
-      )}
+        {count ? <span className="home-section-count">{count}</span> : null}
+      </div>
+      {children}
     </section>
   )
 }
 
-export function Home() {
-  const [params, setParams] = useSearchParams()
-  const initial = params.get('category')
-  const [recents, setRecents] = useState<string[]>([])
-  const [query, setQuery] = useState('')
-  const [filter, setFilterState] = useState<Filter>(isCategory(initial) ? initial : 'All')
-  const [usage, setUsage] = useState<Usage>({})
-  const { pins } = usePins()
+function NewTools({ list }: { list: ToolMeta[] }) {
   const { t, language } = useI18n()
+  const [open, setOpen] = useState(newIsOpen)
+  return (
+    <Section
+      id="home-new"
+      title={t('home.new')}
+      count={list.length}
+      icon={
+        <span className="tool-icon" aria-hidden="true">
+          <Sparkles size={17} />
+        </span>
+      }
+    >
+      <ToolGrid id="home-new-grid" tools={open ? list : list.slice(0, PREVIEW)} showTag />
+      <div className="home-more">
+        {list.length > PREVIEW ? (
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-expanded={open}
+            aria-controls="home-new-grid"
+            onClick={() => {
+              newIsOpen = !open
+              setOpen(!open)
+            }}
+          >
+            {open ? t('home.showFewer') : t('home.showAll', { count: list.length })}
+            <ChevronDown size={15} aria-hidden="true" data-flip={open} />
+          </button>
+        ) : null}
+        <Link className="btn btn-sm" to="/whats-new">
+          {language === 'hi' ? 'सभी बदलाव, तारीख़ के साथ' : 'All changes, by date'}
+        </Link>
+      </div>
+    </Section>
+  )
+}
+
+function CategoryPreview({ category }: { category: ToolCategory }) {
+  const { t, language } = useI18n()
+  const list = categoryTools(category)
+  const { icon, path } = CATEGORY_META[category]
+  const name = t(`category.${category}`)
+  return (
+    <Section
+      id={`cat-${category.toLowerCase()}`}
+      title={name}
+      blurb={t(`categoryBlurb.${category}`)}
+      count={list.length}
+      to={path}
+      icon={<ToolIcon icon={icon} category={category} />}
+    >
+      <ToolGrid tools={list.slice(0, PREVIEW)} />
+      {list.length > PREVIEW ? (
+        <Link className="see-all" to={path}>
+          {language === 'hi'
+            ? `सभी ${list.length} ${t(`categoryMany.${category}`)} देखें`
+            : `See all ${list.length} ${t(`categoryMany.${category}`)}`}
+          <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      ) : null}
+    </Section>
+  )
+}
+
+const known = (ids: string[]) => ids.map(getTool).filter((tool): tool is ToolMeta => !!tool)
+
+function Browse() {
+  const { t, language } = useI18n()
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const { pins } = usePins()
+  const pinned = arrange(pins, useFolders())
+  const numbered = useNumberKeys()
+  const numberMark = (tool: ToolMeta) => {
+    const number = pinned.order.indexOf(tool.id) + 1
+    return numbered && number <= 9 ? <kbd className="pin-number">{number}</kbd> : null
+  }
+  const [recents, setRecents] = useState<string[]>([])
+  const [usage, setUsage] = useState<Usage>({})
 
   useEffect(() => {
     void (async () => {
-      setRecents(await getPref<string[]>('recents', []))
-      setUsage(await readUsage())
+      const [ids, counts] = await Promise.all([getPref<string[]>('recents', []), readUsage()])
+      setRecents(ids)
+      setUsage(counts)
     })()
   }, [])
 
-  // Breadcrumb links arrive as /?category=Image.
-  useEffect(() => {
-    const value = params.get('category')
-    if (isCategory(value)) setFilterState(value)
-  }, [params])
-
-  const setFilter = (next: Filter) => {
-    setFilterState(next)
-    setParams(next === 'All' ? {} : { category: next }, { replace: true })
-  }
-
-  const matches = useMemo(() => searchTools(query), [query])
-  // The tools you actually reach for float up.
+  const hidden = useHiddenCategories()
+  const all = shownTools(hidden)
   const mostUsed = useMemo(
     () =>
-      sortByUsage(tools, usage)
+      sortByUsage(all, usage)
         .filter((tool) => usage[tool.id]?.count)
-        .slice(0, 4),
-    [usage],
+        .slice(0, 6),
+    [all, usage],
   )
-  const visible = useMemo(
-    () => (filter === 'All' ? matches : matches.filter((tool) => tool.category === filter)),
-    [matches, filter],
-  )
-
-  const searching = query.trim().length > 0 || filter !== 'All'
-  const pinnedTools = pins.map((id) => tools.find((tool) => tool.id === id)).filter((tool): tool is ToolMeta => !!tool)
-  const recentTools = recents
-    .map((id) => tools.find((tool) => tool.id === id))
-    .filter((tool): tool is ToolMeta => !!tool && !pins.includes(tool.id))
+  const recentTools = known(recents)
+    .filter((tool) => !pins.includes(tool.id) && !hidden.has(tool.category))
     .slice(0, 6)
-  const newTools = tools.filter((tool) => tool.isNew)
+  const newTools = all.filter((tool) => isNewTool(tool))
+  const popular = popularTools().filter((tool) => !hidden.has(tool.category))
 
   return (
-    <div className="home">
-      <section className="hero">
-        <span className="hero-badge">
-          <ShieldCheck size={15} aria-hidden="true" />
-          {t('home.badge')}
-        </span>
-        <h1>
-          {t('home.title').replace(t('home.titleAccent'), '')}
-          <span>{t('home.titleAccent')}</span>
-        </h1>
-        <p>{t('home.lede', { count: tools.length })}</p>
-
-        <div className="finder">
-          <div className="finder-input">
-            <Search size={19} aria-hidden="true" />
-            <input
-              type="search"
-              value={query}
-              aria-label="Search tools"
-              placeholder={t('home.searchPlaceholder', { count: tools.length })}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            {query ? (
-              <button type="button" className="btn-ghost" onClick={() => setQuery('')}>
-                {t('home.clear')}
-              </button>
-            ) : null}
+    <>
+      {pins.length ? (
+        <Section id="home-pinned" title={t('home.pinned')}>
+          {pinned.loose.length ? <ToolGrid tools={known(pinned.loose)} showTag marks={numberMark} /> : null}
+          {pinned.folders.map((folder) =>
+            folder.tools.length ? (
+              <div key={folder.id} className="home-folder" role="group" aria-label={folder.name}>
+                <h3 className="pin-folder-name">{folder.name}</h3>
+                <ToolGrid tools={known(folder.tools)} showTag marks={numberMark} />
+              </div>
+            ) : null,
+          )}
+          <div className="home-more">
+            <Link className="btn btn-sm" to="/my-tools">
+              {L('Arrange and share', 'क्रम बदलें और शेयर करें')}
+            </Link>
           </div>
-        </div>
-
-        <ul className="hero-stats">
-          <li>
-            <LayoutGrid size={15} aria-hidden="true" />
-            {t('home.statTools', { count: tools.length })}
-          </li>
-          <li>
-            <WifiOff size={15} aria-hidden="true" />
-            {t('home.statOffline')}
-          </li>
-          <li>
-            <Zap size={15} aria-hidden="true" />
-            {t('home.statFree')}
-          </li>
-        </ul>
-      </section>
-
-      {!searching ? <SmartDrop /> : null}
-
-      <div className="filter-row" role="group" aria-label="Filter by category">
-        {(['All', ...CATEGORIES] as Filter[]).map((option) => {
-          const meta = option === 'All' ? null : CATEGORY_META[option]
-          const Icon = meta?.icon ?? LayoutGrid
-          return (
-            <button
-              key={option}
-              type="button"
-              className={filter === option ? 'filter-pill is-on' : 'filter-pill'}
-              style={meta ? ({ '--cat': meta.color } as CSSProperties) : undefined}
-              aria-pressed={filter === option}
-              onClick={() => setFilter(option)}
-            >
-              <Icon size={15} aria-hidden="true" />
-              {option === 'All' ? t('home.all') : t(`category.${option}`)}
-            </button>
-          )
-        })}
-      </div>
-
-      {!searching && pinnedTools.length ? (
-        <section className="home-section">
-          <div className="home-section-head">
-            <h2>{t('home.pinned')}</h2>
-          </div>
-          <div className="grid-tools">
-            {pinnedTools.map((tool) => (
-              <ToolCard key={tool.id} tool={tool} showTag />
-            ))}
-          </div>
-        </section>
+        </Section>
       ) : null}
 
-      {!searching && recentTools.length ? (
-        <section className="home-section">
-          <div className="home-section-head">
-            <h2>{t('home.recent')}</h2>
-          </div>
+      {recentTools.length || keepsResults() ? (
+        <Section id="home-recent" title={t('home.recent')}>
           <div className="chip-row">
             {recentTools.map((tool) => {
               const Icon = tool.icon
@@ -277,80 +226,164 @@ export function Home() {
                 </Link>
               )
             })}
+            {keepsResults() ? (
+              <Link className="chip" to="/recent-results">
+                <History size={14} aria-hidden="true" />
+                {L('Recent results', 'हाल के नतीजे')}
+              </Link>
+            ) : null}
           </div>
-        </section>
+        </Section>
       ) : null}
 
-      {!searching && mostUsed.length >= 3 ? (
-        <section className="home-section">
-          <div className="home-section-head">
-            <h2>{t('home.mostUsed')}</h2>
-          </div>
-          <div className="grid-tools">
-            {mostUsed.map((tool) => (
-              <ToolCard key={tool.id} tool={tool} showTag />
-            ))}
-          </div>
-        </section>
+      {mostUsed.length >= 3 ? (
+        <Section id="home-most-used" title={t('home.mostUsed')}>
+          <ToolGrid tools={mostUsed} showTag />
+        </Section>
       ) : null}
 
-      {!searching && newTools.length ? (
-        <section className="home-section">
-          <div className="home-section-head">
+      <StarterSets />
+
+      {popular.length ? (
+        <Section
+          id="home-popular"
+          title={L('Popular', 'लोकप्रिय')}
+          icon={
             <span className="tool-icon" aria-hidden="true">
-              <Sparkles size={17} />
+              <TrendingUp size={17} />
             </span>
-            <h2>{t('home.new')}</h2>
-            <span className="home-section-count">{newTools.length}</span>
-          </div>
-          <div className="grid-tools">
-            {newTools.map((tool) => (
-              <ToolCard key={tool.id} tool={tool} showTag />
-            ))}
-          </div>
-        </section>
+          }
+        >
+          <ToolGrid tools={popular} showTag />
+        </Section>
       ) : null}
 
-      {searching ? (
-        <section className="home-section">
-          <div className="home-section-head">
-            <h2>
-              {visible.length} {visible.length === 1 ? t('home.tool') : t('home.tools')}
-            </h2>
-          </div>
-          {visible.length ? (
-            <div className="grid-tools">
-              {visible.map((tool) => (
-                <ToolCard key={tool.id} tool={tool} showTag={filter === 'All'} />
-              ))}
-            </div>
-          ) : (
-            <p className="muted">{t('home.noMatch', { query })}</p>
+      {newTools.length ? <NewTools list={newTools} /> : null}
+
+      {CATEGORIES.filter((category) => !hidden.has(category)).map((category) => (
+        <CategoryPreview key={category} category={category} />
+      ))}
+      {hidden.size ? (
+        <p className="search-note">
+          {L(
+            `${hidden.size} ${hidden.size === 1 ? 'category is' : 'categories are'} hidden. `,
+            `${hidden.size} श्रेणियाँ छिपी हैं। `,
           )}
-        </section>
+          <Link to="/settings#categories">{L('Choose what to show', 'चुनें कि क्या दिखे')}</Link>
+        </p>
+      ) : null}
+    </>
+  )
+}
+
+export function Home() {
+  const [params] = useSearchParams()
+  const { t } = useI18n()
+  const tray = useSessionTray()
+  const { text, setText, keep } = useSearchText()
+  const { run, copyAnswer, message, hush } = useRunAction()
+  useEffect(hush, [hush, text])
+  const help = useSearchHelp(!!text.trim())
+  const nicknames = useNicknames()
+  const hidden = useHiddenCategories()
+  const noGames = hidden.has('Games')
+  const navigate = useNavigate()
+  const { key } = useLocation()
+  const arrival = useNavigationType()
+  const root = useRef<HTMLDivElement>(null)
+
+  // Coming Home by a link starts afresh. Back returns to the file or paste that was being looked at.
+  useLayoutEffect(() => {
+    if (arrival === 'PUSH') clearHomeInput()
+  }, [arrival, key])
+
+  // A paste or a drop takes over from a search.
+  useEffect(
+    () =>
+      subscribeHomeInput(() => {
+        if (peekHomeInput()) setText('')
+      }),
+    [setText],
+  )
+
+  // A file can be dropped anywhere here, also over the search results.
+  const take = useRef((files: File[]) => tray.add(files))
+  take.current = (files) => tray.add(stageHomeInput(files))
+  useEffect(
+    () => registerDropTarget({ element: () => root.current, accept: '*/*', take: (files) => take.current(files) }),
+    [],
+  )
+
+  // The address categories had before they were pages.
+  const asked = params.get('category')
+  const category = asked && (MOVED_CATEGORIES[asked] ?? asked)
+  if (isCategory(category)) return <Navigate to={CATEGORY_META[category].path} replace />
+
+  return (
+    <div className="home" ref={root}>
+      <section className="hero">
+        <span className="hero-badge">
+          <ShieldCheck size={15} aria-hidden="true" />
+          {t('home.badge')}
+        </span>
+        <h1>
+          {t('home.title').replace(t('home.titleAccent'), '')}
+          <br />
+          <span>{t('home.titleAccent')}</span>
+        </h1>
+        <p>{t(noGames ? 'home.ledeNoGames' : 'home.lede', COUNTS)}</p>
+
+        <Finder
+          text={text}
+          setText={setText}
+          keep={keep}
+          label={t(noGames ? 'home.searchNoGames' : 'home.searchPlaceholder')}
+          placeholder={t(noGames ? 'home.searchNoGames' : 'home.searchPlaceholder')}
+          onEnter={() => {
+            const [first] = searchEverything(text, { help, nicknames, hidden }).rows
+            if (first?.kind === 'answer') void copyAnswer(first.answer)
+            else if (first?.kind === 'action') void run(first.action)
+            else if (first) {
+              const preset = askedPreset(first.tool.id, text)
+              if (preset) setPreset(first.tool.id, preset)
+              navigate(first.tool.path)
+            }
+          }}
+          readsPastes
+        />
+
+        {/* On a small phone these would push the results off the first screen. */}
+        {text.trim() ? null : (
+          <ul className="hero-stats">
+            <li>
+              <LayoutGrid size={15} aria-hidden="true" />
+              {t(noGames ? 'home.statNoGames' : 'home.statTools', COUNTS)}
+            </li>
+            <li>
+              <WifiOff size={15} aria-hidden="true" />
+              {t('home.statOffline')}
+            </li>
+            <li>
+              <Zap size={15} aria-hidden="true" />
+              {t('home.statFree')}
+            </li>
+          </ul>
+        )}
+      </section>
+
+      {text.trim() ? null : (
+        <>
+          <BackupReminder />
+          <SmartDrop />
+        </>
+      )}
+
+      <CategoryNav text={text} />
+
+      {text.trim() ? (
+        <SearchResults text={text} onSearch={setText} onRun={(action) => void run(action)} message={message} />
       ) : (
-        CATEGORIES.map((category) => {
-          const list = tools.filter((tool) => tool.category === category)
-          if (!list.length) return null
-          const meta = CATEGORY_META[category]
-          return (
-            <section key={category} className="home-section" id={`cat-${category.toLowerCase()}`}>
-              <div className="home-section-head">
-                <ToolIcon icon={meta.icon} category={category} />
-                <div>
-                  <h2>{t(`category.${category}`)}</h2>
-                  <p>{t(`categoryBlurb.${category}`)}</p>
-                </div>
-                <span className="home-section-count">{list.length}</span>
-              </div>
-              <div className="grid-tools">
-                {sortByUsage(list, usage).map((tool) => (
-                  <ToolCard key={tool.id} tool={tool} />
-                ))}
-              </div>
-            </section>
-          )
-        })
+        <Browse />
       )}
 
       <footer className="home-foot">

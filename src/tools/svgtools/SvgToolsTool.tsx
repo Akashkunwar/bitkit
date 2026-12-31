@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { ToolLayout } from '../../components/ToolLayout'
 import { DropZone } from '../../components/DropZone'
 import { Segmented } from '../../components/Segmented'
+import { ErrorText } from '../../components/ErrorText'
+import { StatusText } from '../../components/StatusText'
 import { downloadNamed } from '../../lib/download'
 import { useCopied } from '../../lib/useCopied'
 import { useHandoff } from '../../lib/useHandoff'
@@ -14,6 +16,10 @@ import {
   utf8Bytes,
   type SvgOptions,
 } from '../../lib/svgOptimize'
+import { useQueryMode } from '../../lib/useQueryMode'
+import { useDraft } from '../../lib/drafts'
+import { useShareLink } from '../../lib/shareLink'
+import { useRemoval } from '../../lib/useRemoval'
 
 const SAMPLE = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
 <!-- Created with an editor -->
@@ -29,7 +35,8 @@ const SAMPLE = `<?xml version="1.0" encoding="UTF-8" standalone="no"?>
   <g></g>
 </svg>`
 
-type Tab = 'optimize' | 'inspect'
+const TABS = ['optimize', 'inspect'] as const
+type Tab = (typeof TABS)[number]
 
 const TOGGLES: { key: keyof SvgOptions; label: string }[] = [
   { key: 'comments', label: 'Remove comments' },
@@ -40,7 +47,7 @@ const TOGGLES: { key: keyof SvgOptions; label: string }[] = [
   { key: 'unusedIds', label: 'Remove unused ids' },
   { key: 'defaults', label: 'Remove default attribute values' },
   { key: 'whitespace', label: 'Collapse whitespace' },
-  { key: 'colors', label: 'Shorten colors' },
+  { key: 'colors', label: 'Shorten colours' },
   { key: 'xmlDeclaration', label: 'Drop the XML declaration and doctype' },
   { key: 'addViewBox', label: 'Add a viewBox from width and height' },
 ]
@@ -65,10 +72,22 @@ function formatBytes(n: number): string {
 }
 
 export default function SvgToolsTool() {
-  const [tab, setTab] = useState<Tab>('optimize')
+  const takeOut = useRemoval()
+  const [tab, setTab] = useQueryMode<Tab>(TABS, 'optimize')
   const [input, setInput] = useState(SAMPLE)
+  useDraft('svgtools', input, setInput)
   const [name, setName] = useState('image.svg')
   const [options, setOptions] = useState<SvgOptions>(DEFAULT_SVG_OPTIONS)
+  const { precision, ...switches } = options
+  useShareLink({
+    input: [input, setInput],
+    switches: [switches, (next) => setOptions((now) => ({ ...now, ...next }))],
+    precision: [
+      precision === null ? 'off' : String(precision),
+      (next) => setOptions((now) => ({ ...now, precision: next === 'off' ? null : Number(next) })),
+      ['off', '0', '1', '2', '3', '4', '5', '6'],
+    ],
+  })
   const [note, setNote] = useState<string | null>(null)
   const { copied, copy } = useCopied()
 
@@ -123,6 +142,7 @@ export default function SvgToolsTool() {
   return (
     <ToolLayout title="SVG optimizer" lede="Minify an SVG, strip editor clutter, and check it for scripts.">
       <DropZone
+        sample="svg"
         accept=".svg,image/svg+xml"
         onFiles={load}
         compact
@@ -138,7 +158,7 @@ export default function SvgToolsTool() {
           onChange={(e) => setInput(e.target.value)}
         />
       </label>
-      {note ? <p className="hint">{note}</p> : null}
+      <StatusText tone="quiet">{note}</StatusText>
       <Segmented
         label="View"
         value={tab}
@@ -154,10 +174,10 @@ export default function SvgToolsTool() {
       {tab === 'optimize' ? (
         <div className="split">
           <section className="panel stack">
-            {result.error ? <p className="status-bad">{result.error}</p> : null}
+            {result.error ? <ErrorText>{result.error}</ErrorText> : null}
             {result.ok ? (
               <>
-                <div className="stat-grid">
+                <div className="stat-grid svo-stats">
                   <div className="stat">
                     <span className="stat-label">Before</span>
                     <span className="stat-value">{formatBytes(result.ok.before)}</span>
@@ -187,7 +207,7 @@ export default function SvgToolsTool() {
                 </div>
                 <label className="field">
                   <span>Optimized markup</span>
-                  <textarea className="code-area" rows={8} readOnly value={result.ok.output} />
+                  <textarea className="code-area svo-code" rows={8} readOnly value={result.ok.output} />
                 </label>
                 <div className="row">
                   <button
@@ -213,7 +233,7 @@ export default function SvgToolsTool() {
           <aside className="panel stack">
             <h2 className="dz-heading">Passes</h2>
             {TOGGLES.map((toggle) => (
-              <label key={toggle.key} className="row">
+              <label key={toggle.key} className="row svo-check">
                 <input
                   type="checkbox"
                   checked={Boolean(options[toggle.key])}
@@ -245,14 +265,14 @@ export default function SvgToolsTool() {
             <p className="hint">
               Editor data means Inkscape, Sodipodi, Sketch, Figma, Serif, and Illustrator attributes and elements.
             </p>
-            <button type="button" className="btn" onClick={() => setOptions(DEFAULT_SVG_OPTIONS)}>
+            <button type="button" className="btn" onClick={() => takeOut(options, setOptions, DEFAULT_SVG_OPTIONS)}>
               Reset passes
             </button>
           </aside>
         </div>
       ) : (
         <section className="panel stack">
-          {!report ? <p className="status-bad">{result.error ?? 'Could not read this SVG.'}</p> : null}
+          {!report ? <ErrorText>{result.error ?? 'Could not read this SVG.'}</ErrorText> : null}
           {report ? (
             <>
               <div className="stat-grid">

@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Maximize2, Minimize2, Sun } from 'lucide-react'
+import { Maximize2, Minimize2, PictureInPicture2, Sun } from 'lucide-react'
 import { COMMON_ZONES, zoneOffset } from '../../lib/time'
 import { useI18n } from '../../lib/i18n'
+import { findPlaces, placeForZone } from '../../lib/places'
+import { isSwitchedOff, useSingleKeys } from '../../lib/singleKeys'
+import { steadyInterval } from '../../lib/miniWindow'
+import { useMiniWindow } from '../../lib/useMiniWindow'
 import {
   CLOCK_FACES,
   CLOCK_THEMES,
@@ -18,12 +22,19 @@ import {
   mergePrefs,
   prefsToParams,
   readLivePrefs,
+  resolveZone,
   samePrefs,
   writeLivePrefs,
   type ClockParts,
   type DragStep,
   type LivePrefs,
+  type LiveView,
 } from '../../lib/liveClock'
+import { dateLocale } from '../../lib/numberStyle'
+import { useUndo } from '../../lib/undo'
+import { startingCities, type City } from '../../lib/worldClock'
+import { WorldClock, WorldLines } from './WorldClock'
+import './mini.css'
 
 const PINNED = ['auto', ...COMMON_ZONES] as const
 
@@ -34,8 +45,14 @@ const PINNED = ['auto', ...COMMON_ZONES] as const
  * and dragging sideways shifts the displayed time without stopping the tick.
  */
 export default function LiveTool() {
+  const singleKeys = useSingleKeys()
   const { language } = useI18n()
-  const locale = language === 'hi' ? 'hi-IN' : undefined
+  const locale = dateLocale(language)
+  const L = (en: string, hi: string) => (language === 'hi' ? hi : en)
+  const words = useRef(L)
+  words.current = L
+  const { push } = useUndo()
+  const mini = useMiniWindow(L('Live clock', 'लाइव घड़ी'), 340, 200)
   const [params, setParams] = useSearchParams()
   const paramsKey = params.toString()
   const [prefs, setPrefs] = useState<LivePrefs>(() => mergePrefs(readLivePrefs(), params))
@@ -54,6 +71,7 @@ export default function LiveTool() {
   const dragRef = useRef<{ x: number; origin: number } | null>(null)
   const armRef = useRef<() => void>(() => {})
   prefsRef.current = prefs
+  const world = prefs.view === 'world'
 
   const update = useCallback(
     (patch: Partial<LivePrefs>) => {
@@ -73,8 +91,7 @@ export default function LiveTool() {
 
   useEffect(() => {
     const delay = prefs.face === 'analog' && prefs.seconds ? 50 : 100
-    const id = window.setInterval(() => setNow(Date.now()), delay)
-    return () => window.clearInterval(id)
+    return steadyInterval(() => setNow(Date.now()), delay)
   }, [prefs.face, prefs.seconds])
 
   useEffect(() => {
@@ -95,7 +112,7 @@ export default function LiveTool() {
     let sentinel: WakeLockSentinel | null = null
     const fail = () => {
       if (cancelled) return
-      setNotice('This browser did not keep the screen awake.')
+      setNotice(words.current('This browser did not keep the screen awake.', 'इस ब्राउज़र ने स्क्रीन चालू नहीं रखी।'))
       update({ awake: false })
     }
     const request = () => {
@@ -129,7 +146,8 @@ export default function LiveTool() {
     let timer = 0
     const arm = () => {
       window.clearTimeout(timer)
-      if (menu || dragging) {
+      // The world clock scrolls, and what is out of sight must not also fade.
+      if (menu || dragging || world) {
         setQuiet(false)
         return
       }
@@ -146,7 +164,7 @@ export default function LiveTool() {
       node.removeEventListener('pointermove', wake)
       window.clearTimeout(timer)
     }
-  }, [menu, dragging])
+  }, [menu, dragging, world])
 
   useEffect(() => {
     if (menu === 'zone') searchRef.current?.focus()
@@ -159,14 +177,21 @@ export default function LiveTool() {
   const zones = useMemo(() => listZones(), [])
   const shownAt = new Date(now + offset)
   const parts = clockParts(shownAt, prefs.zone, prefs.hour12, locale)
-  const shift = formatOffset(offset)
-  const matches = query.trim() ? filterZones(query, zones) : []
+  const shift = formatOffset(offset, language)
+  const nameOf = (zone: string) => (language === 'hi' ? placeForZone(zone, 'hi') : cityName(zone))
+  const city = nameOf(resolveZone(prefs.zone))
+  const matches = useMemo(() => {
+    if (!query.trim()) return []
+    const byName = filterZones(query, zones)
+    // Cities without a zone of their own, countries, and names typed in Hindi.
+    return byName.length ? byName : [...new Set(findPlaces(query, language, 40).map((place) => place.zone))]
+  }, [query, zones, language])
   const zoneChoices = query.trim() ? matches : [...PINNED]
   const spoken = [
     `${parts.hourText}:${parts.minuteText}${prefs.seconds ? `:${parts.secondText}` : ''}`,
     parts.ampm,
     prefs.showDate ? parts.dateLine : '',
-    parts.city,
+    city,
     prefs.showDate ? parts.offsetLabel : '',
     shift,
   ]
@@ -176,11 +201,11 @@ export default function LiveTool() {
   useEffect(() => {
     const previous = document.title
     const stamp = `${parts.hourText}:${parts.minuteText}${prefs.seconds ? `:${parts.secondText}` : ''}`
-    document.title = `${stamp}${shift ? ` (${shift})` : ''} — Live clock`
+    document.title = `${stamp}${shift ? ` (${shift})` : ''} · ${world ? words.current('World clock', 'विश्व घड़ी') : words.current('Live clock', 'लाइव घड़ी')}`
     return () => {
       document.title = previous
     }
-  }, [parts.hourText, parts.minuteText, parts.secondText, prefs.seconds, shift])
+  }, [parts.hourText, parts.minuteText, parts.secondText, prefs.seconds, shift, world, language])
 
   const toggleFull = async () => {
     const node = stageRef.current
@@ -189,7 +214,12 @@ export default function LiveTool() {
       if (document.fullscreenElement) await document.exitFullscreen()
       else await node.requestFullscreen()
     } catch {
-      setNotice('Full screen was blocked. The clock still fills this page.')
+      setNotice(
+        L(
+          'Full screen was blocked. The clock still fills this page.',
+          'पूरी स्क्रीन नहीं हो सकी। घड़ी फिर भी पूरे पेज पर है।',
+        ),
+      )
     }
   }
 
@@ -202,7 +232,7 @@ export default function LiveTool() {
   const onPointerDown = (event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return
     const target = event.target as HTMLElement
-    if (target.closest('button, input, a, .live-menu')) return
+    if (target.closest('button, input, a, .live-menu, .place-picker')) return
     dragRef.current = { x: event.clientX, origin: offset }
     setDragging(true)
     setQuiet(false)
@@ -222,8 +252,10 @@ export default function LiveTool() {
     setDragging(false)
   }
 
+  const fullWords = full ? L('Exit full screen', 'पूरी स्क्रीन बंद करें') : L('Full screen', 'पूरी स्क्रीन')
+
   const onDoubleClick = (event: React.MouseEvent) => {
-    if ((event.target as HTMLElement).closest('button, input, a, .live-menu')) return
+    if ((event.target as HTMLElement).closest('button, input, a, .live-menu, .place-picker')) return
     setOffset(0)
   }
 
@@ -233,7 +265,7 @@ export default function LiveTool() {
       setMenu(null)
       return
     }
-    if (event.target !== event.currentTarget) return
+    if (event.target !== event.currentTarget || isSwitchedOff(event)) return
     setQuiet(false)
     armRef.current()
     if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
@@ -249,224 +281,321 @@ export default function LiveTool() {
     }
   }
 
-  const zoneLabel = prefs.zone === 'auto' ? `Auto · ${parts.city}` : parts.city
+  const zoneLabel = prefs.zone === 'auto' ? `${L('Auto', 'अपने आप')} · ${city}` : city
+
+  const home = resolveZone(prefs.zone)
+  const cities = useMemo(() => prefs.cities ?? startingCities(home), [prefs.cities, home])
+  const removeCity = (gone: City, name: string) => {
+    const at = cities.indexOf(gone)
+    const same = (other: City) => other.name === gone.name && other.zone === gone.zone
+    update({ cities: cities.filter((other) => other !== gone) })
+    push({
+      label: L(`Removed ${name}`, `${name} हटाया गया`),
+      undo: () => {
+        const now = prefsRef.current.cities ?? []
+        if (!now.some(same)) update({ cities: [...now.slice(0, at), gone, ...now.slice(at)] })
+      },
+    })
+  }
+  const VIEWS: { view: LiveView; label: string }[] = [
+    { view: 'clock', label: L('One clock', 'एक घड़ी') },
+    { view: 'world', label: L('World clock', 'विश्व घड़ी') },
+  ]
+
+  const face =
+    prefs.face === 'analog' ? (
+      <Analog parts={parts} seconds={prefs.seconds} />
+    ) : prefs.face === 'flip' ? (
+      <FlipReadout parts={parts} seconds={prefs.seconds} />
+    ) : (
+      <DigitalReadout parts={parts} seconds={prefs.seconds} mono={prefs.face === 'mono'} />
+    )
+
+  const note = (
+    <p id="live-hint" className="live-note" data-offset={shift ? 'true' : 'false'}>
+      {shift ? (
+        <>
+          <span>{shift}</span>
+          <button type="button" className="live-btn" onClick={() => setOffset(0)}>
+            {L('Back to now', 'अभी पर लौटें')}
+          </button>
+        </>
+      ) : world ? (
+        L(
+          'Drag sideways to see another time of day in every city.',
+          'दाएँ-बाएँ खींचें, तो हर शहर में दिन का दूसरा समय दिखेगा।',
+        )
+      ) : (
+        L(
+          'Drag sideways to shift the time. Double-tap or double-click to come back to now.',
+          'समय आगे-पीछे करने के लिए दाएँ-बाएँ खींचें। अभी पर लौटने के लिए दो बार टैप करें।',
+        )
+      )}
+    </p>
+  )
 
   return (
-    <section
-      ref={stageRef}
-      className="live-stage"
-      data-theme={prefs.theme}
-      data-face={prefs.face}
-      data-quiet={quiet ? 'true' : 'false'}
-      data-dragging={dragging ? 'true' : 'false'}
-      data-full={full ? 'true' : 'false'}
-      tabIndex={0}
-      aria-label={spoken}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={onPointerUp}
-      onDoubleClick={onDoubleClick}
-      onKeyDown={onKeyDown}
-    >
-      <h1 className="visually-hidden">Live clock</h1>
+    <>
+      <section
+        ref={stageRef}
+        className="live-stage"
+        data-theme={prefs.theme}
+        data-face={prefs.face}
+        data-view={prefs.view}
+        data-quiet={quiet && !world ? 'true' : 'false'}
+        data-dragging={dragging ? 'true' : 'false'}
+        data-full={full ? 'true' : 'false'}
+        tabIndex={0}
+        aria-label={world ? L('World clock', 'विश्व घड़ी') : spoken}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onDoubleClick={onDoubleClick}
+        onKeyDown={onKeyDown}
+      >
+        <h1 className="visually-hidden">{world ? L('World clock', 'विश्व घड़ी') : L('Live clock', 'लाइव घड़ी')}</h1>
 
-      <div className="live-top live-chrome">
-        <div className="live-top-side">
-          <Link className="live-home" to="/">
-            BitKit
-          </Link>
-        </div>
-        <div className="live-pop" data-align="center">
-          <button
-            type="button"
-            className="live-btn"
-            aria-expanded={menu === 'zone'}
-            aria-haspopup="listbox"
-            onClick={() => setMenu(menu === 'zone' ? null : 'zone')}
-          >
-            {zoneLabel}
-          </button>
-          {menu === 'zone' ? (
-            <div className="live-menu" role="listbox" aria-label="Time zone">
-              <input
-                ref={searchRef}
-                className="live-search"
-                value={query}
-                placeholder="City, region, or IST"
-                aria-label="Search time zones"
-                onChange={(event) => setQuery(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return
-                  event.preventDefault()
-                  const pick = zoneChoices[0]
-                  if (pick) chooseZone(pick)
-                }}
-              />
-              {zoneChoices.length ? (
-                zoneChoices.map((zone) => (
-                  <button
-                    key={zone}
-                    type="button"
-                    className="live-option"
-                    role="option"
-                    aria-selected={prefs.zone === zone}
-                    onClick={() => chooseZone(zone)}
-                  >
-                    <span>{zone === 'auto' ? 'Auto' : cityName(zone)}</span>
-                    <small>
-                      {zone === 'auto'
-                        ? 'This device'
-                        : zone.includes('/')
-                          ? `${zone.split('/')[0]} · ${zoneOffset(shownAt, zone)}`
-                          : zoneOffset(shownAt, zone)}
-                    </small>
-                  </button>
-                ))
-              ) : (
-                <p className="live-empty">No zone matches.</p>
-              )}
-            </div>
-          ) : null}
-        </div>
-        <div className="live-top-side live-top-icons">
-          <div className="live-pop" data-align="end">
+        <div className="live-top live-chrome">
+          <div className="live-top-side">
+            <Link className="live-home" to="/">
+              BitKit
+            </Link>
+          </div>
+          <div className="live-pop" data-align="center">
             <button
               type="button"
-              className="live-icon"
-              aria-label="Theme"
-              aria-expanded={menu === 'theme'}
+              className="live-btn"
+              aria-expanded={menu === 'zone'}
               aria-haspopup="listbox"
-              onClick={() => setMenu(menu === 'theme' ? null : 'theme')}
+              onClick={() => setMenu(menu === 'zone' ? null : 'zone')}
             >
-              <i className="live-dot" data-theme={prefs.theme} />
+              {zoneLabel}
             </button>
-            {menu === 'theme' ? (
-              <div className="live-menu live-themes" role="listbox" aria-label="Theme">
-                {CLOCK_THEMES.map((theme) => (
-                  <button
-                    key={theme}
-                    type="button"
-                    className="live-option"
-                    role="option"
-                    aria-selected={prefs.theme === theme}
-                    onClick={() => {
-                      update({ theme })
-                      setMenu(null)
-                    }}
-                  >
-                    <span className="live-option-name">
-                      <i className="live-dot" data-theme={theme} />
-                      {THEME_LABELS[theme]}
-                    </span>
-                  </button>
-                ))}
+            {menu === 'zone' ? (
+              <div className="live-menu" role="listbox" aria-label={L('Time zone', 'टाइम ज़ोन')}>
+                <input
+                  ref={searchRef}
+                  className="live-search"
+                  value={query}
+                  placeholder={L('City, region, or IST', 'शहर, इलाक़ा या IST')}
+                  aria-label={L('Search time zones', 'टाइम ज़ोन खोजें')}
+                  onChange={(event) => setQuery(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter') return
+                    event.preventDefault()
+                    const pick = zoneChoices[0]
+                    if (pick) chooseZone(pick)
+                  }}
+                />
+                {zoneChoices.length ? (
+                  zoneChoices.map((zone) => (
+                    <button
+                      key={zone}
+                      type="button"
+                      className="live-option"
+                      role="option"
+                      aria-selected={prefs.zone === zone}
+                      onClick={() => chooseZone(zone)}
+                    >
+                      <span>{zone === 'auto' ? L('Auto', 'अपने आप') : nameOf(zone)}</span>
+                      <small>
+                        {zone === 'auto'
+                          ? L('This device', 'यही डिवाइस')
+                          : zone.includes('/')
+                            ? `${zone.split('/')[0]} · ${zoneOffset(shownAt, zone)}`
+                            : zoneOffset(shownAt, zone)}
+                      </small>
+                    </button>
+                  ))
+                ) : (
+                  <p className="live-empty" role="status">
+                    {L('No place matches.', 'कोई जगह मेल नहीं खाती।')}
+                  </p>
+                )}
               </div>
             ) : null}
           </div>
-          <button
-            type="button"
-            className="live-icon"
-            aria-pressed={prefs.awake}
-            aria-label="Keep screen awake"
-            title="Keep screen awake"
-            onClick={() => update({ awake: !prefs.awake })}
-          >
-            <Sun size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="live-icon"
-            aria-pressed={full}
-            aria-label={full ? 'Exit full screen' : 'Full screen'}
-            title={full ? 'Exit full screen' : 'Full screen (F)'}
-            onClick={() => void toggleFull()}
-          >
-            {full ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
-          </button>
-        </div>
-      </div>
-
-      <div className="live-center">
-        {prefs.face === 'analog' ? (
-          <Analog parts={parts} seconds={prefs.seconds} />
-        ) : prefs.face === 'flip' ? (
-          <FlipReadout parts={parts} seconds={prefs.seconds} />
-        ) : (
-          <DigitalReadout parts={parts} seconds={prefs.seconds} mono={prefs.face === 'mono'} />
-        )}
-        {prefs.showDate ? <p className="live-date">{parts.dateLine}</p> : null}
-        {prefs.showDate ? (
-          <p className="live-where">
-            {parts.city} · {parts.offsetLabel}
-          </p>
-        ) : null}
-        <p id="live-hint" className="live-note" data-offset={shift ? 'true' : 'false'}>
-          {shift ? (
-            <>
-              <span>{shift}</span>
-              <button type="button" className="live-btn" onClick={() => setOffset(0)}>
-                Back to now
+          <div className="live-top-side live-top-icons">
+            <div className="live-pop" data-align="end">
+              <button
+                type="button"
+                className="live-icon"
+                aria-label={L('Theme', 'रंग-रूप')}
+                aria-expanded={menu === 'theme'}
+                aria-haspopup="listbox"
+                onClick={() => setMenu(menu === 'theme' ? null : 'theme')}
+              >
+                <i className="live-dot" data-theme={prefs.theme} />
               </button>
-            </>
-          ) : (
-            'Drag sideways to shift the time. Double-click to come back to now.'
-          )}
-        </p>
-      </div>
-
-      <div className="live-bottom live-chrome">
-        <div className="live-toggles">
-          <button type="button" className="live-btn" aria-pressed={full} onClick={() => void toggleFull()}>
-            {full ? 'Exit' : 'Full screen'}
-          </button>
-          <button
-            type="button"
-            className="live-btn"
-            aria-pressed={prefs.seconds}
-            onClick={() => update({ seconds: !prefs.seconds })}
-          >
-            Seconds
-          </button>
-          <button
-            type="button"
-            className="live-btn"
-            aria-pressed={prefs.showDate}
-            onClick={() => update({ showDate: !prefs.showDate })}
-          >
-            Date
-          </button>
-          <button
-            type="button"
-            className="live-btn"
-            aria-pressed={!prefs.hour12}
-            aria-label="24-hour time"
-            onClick={() => update({ hour12: !prefs.hour12 })}
-          >
-            {prefs.hour12 ? '12h' : '24h'}
-          </button>
-        </div>
-        <div className="live-faces" role="radiogroup" aria-label="Clock face">
-          {CLOCK_FACES.map((face) => (
+              {menu === 'theme' ? (
+                <div className="live-menu live-themes" role="listbox" aria-label={L('Theme', 'रंग-रूप')}>
+                  {CLOCK_THEMES.map((theme) => (
+                    <button
+                      key={theme}
+                      type="button"
+                      className="live-option"
+                      role="option"
+                      aria-selected={prefs.theme === theme}
+                      onClick={() => {
+                        update({ theme })
+                        setMenu(null)
+                      }}
+                    >
+                      <span className="live-option-name">
+                        <i className="live-dot" data-theme={theme} />
+                        {THEME_LABELS[theme][language]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
             <button
-              key={face}
+              type="button"
+              className="live-icon"
+              aria-pressed={prefs.awake}
+              aria-label={L('Keep screen awake', 'स्क्रीन चालू रखें')}
+              title={L('Keep screen awake', 'स्क्रीन चालू रखें')}
+              onClick={() => update({ awake: !prefs.awake })}
+            >
+              <Sun size={16} aria-hidden="true" />
+            </button>
+            {mini.supported ? (
+              <button
+                type="button"
+                className="live-icon"
+                aria-pressed={mini.open}
+                aria-label={L('Small window', 'छोटी विंडो')}
+                title={L('Small window above other programs', 'बाकी प्रोग्रामों के ऊपर छोटी विंडो')}
+                onClick={() => void mini.toggle()}
+              >
+                <PictureInPicture2 size={16} aria-hidden="true" />
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="live-icon"
+              aria-pressed={full}
+              aria-label={fullWords}
+              title={!full && singleKeys ? `${fullWords} (F)` : fullWords}
+              onClick={() => void toggleFull()}
+            >
+              {full ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+
+        {world ? null : (
+          <div className="live-center">
+            {face}
+            {prefs.showDate ? <p className="live-date">{parts.dateLine}</p> : null}
+            {prefs.showDate ? (
+              <p className="live-where">
+                {city} · {parts.offsetLabel}
+              </p>
+            ) : null}
+            {note}
+          </div>
+        )}
+
+        <div className="live-bottom live-chrome">
+          <div className="live-faces live-views" role="group" aria-label={L('What to show', 'क्या दिखाना है')}>
+            {VIEWS.map(({ view, label }) => (
+              <button
+                key={view}
+                type="button"
+                className="live-btn"
+                aria-pressed={prefs.view === view}
+                onClick={() => update({ view })}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="live-toggles">
+            <button type="button" className="live-btn" aria-pressed={full} onClick={() => void toggleFull()}>
+              {full ? L('Exit', 'बंद करें') : L('Full screen', 'पूरी स्क्रीन')}
+            </button>
+            <button
               type="button"
               className="live-btn"
-              role="radio"
-              aria-checked={prefs.face === face}
-              onClick={() => update({ face })}
+              aria-pressed={prefs.seconds}
+              onClick={() => update({ seconds: !prefs.seconds })}
             >
-              {FACE_LABELS[face]}
+              {L('Seconds', 'सेकंड')}
             </button>
-          ))}
+            <button
+              type="button"
+              className="live-btn"
+              aria-pressed={prefs.showDate}
+              onClick={() => update({ showDate: !prefs.showDate })}
+            >
+              {L('Date', 'तारीख़')}
+            </button>
+            <button
+              type="button"
+              className="live-btn"
+              aria-pressed={!prefs.hour12}
+              aria-label={L('24-hour time', '24 घंटे वाला समय')}
+              onClick={() => update({ hour12: !prefs.hour12 })}
+            >
+              {prefs.hour12 ? L('12h', '12 घंटे') : L('24h', '24 घंटे')}
+            </button>
+          </div>
+          {world ? null : (
+            <div className="live-faces" role="radiogroup" aria-label={L('Clock face', 'घड़ी का रूप')}>
+              {CLOCK_FACES.map((face) => (
+                <button
+                  key={face}
+                  type="button"
+                  className="live-btn"
+                  role="radio"
+                  aria-checked={prefs.face === face}
+                  onClick={() => update({ face })}
+                >
+                  {FACE_LABELS[face][language]}
+                </button>
+              ))}
+            </div>
+          )}
+          {notice || mini.failed ? (
+            <p className="live-notice" role="status">
+              {notice ?? L('The browser did not open the small window.', 'ब्राउज़र ने छोटी विंडो नहीं खोली।')}
+            </p>
+          ) : null}
         </div>
-        {notice ? (
-          <p className="live-notice" role="status">
-            {notice}
-          </p>
+        {world ? (
+          <>
+            {note}
+            <WorldClock
+              at={now + offset}
+              home={home}
+              homeName={city}
+              cities={cities}
+              hour12={prefs.hour12}
+              seconds={prefs.seconds}
+              showDate={prefs.showDate}
+              onChange={(next) => update({ cities: next })}
+              onRemove={removeCity}
+            />
+          </>
         ) : null}
-      </div>
-    </section>
+      </section>
+      {mini.draw(
+        <div className="live-stage live-mini" data-theme={prefs.theme} data-face={prefs.face}>
+          {world ? (
+            <WorldLines at={now + offset} home={home} homeName={city} cities={cities} hour12={prefs.hour12} />
+          ) : (
+            <div className="live-center" role="img" aria-label={spoken}>
+              {face}
+              {prefs.showDate ? <p className="live-date">{parts.dateLine}</p> : null}
+              {prefs.zone === 'auto' ? null : <p className="live-where">{city}</p>}
+            </div>
+          )}
+        </div>,
+      )}
+    </>
   )
 }
 
