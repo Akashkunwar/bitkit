@@ -7,7 +7,7 @@
 
 # The result is plain files, the same for every processor, so it is built once
 # on the machine's own and not under emulation.
-FROM --platform=$BUILDPLATFORM node:24-slim AS build
+FROM --platform=$BUILDPLATFORM node:26-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
