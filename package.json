@@ -115,7 +115,7 @@
     "typescript-eslint": "^8.70.1",
     "vite": "^6.3.5",
     "vite-plugin-pwa": "^1.0.0",
-    "vitest": "^3.2.4",
+    "vitest": "^5.1.2",
     "wrangler": "^4.123.0"
   },
   "description": "Private browser tools for PDFs, pictures, documents, sums, data, sound, video and code, and games. They run in your browser, and your files are never uploaded.",
