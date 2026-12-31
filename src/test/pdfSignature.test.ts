@@ -113,7 +113,7 @@ describe('signing a PDF', () => {
 
   it('refuses a signature that leaves room for hidden text', async () => {
     const signed = await sign(await letter())
-    const text = new TextDecoder('latin1').decode(signed)
+    const text = Buffer.from(signed).toString('latin1')
     const range = /\/ByteRange \[0 (\d+) (\d+) (\d+)\]/.exec(text)!
     // One byte before the signature is no longer covered.
     const shorter = range[0].replace(range[1], String(Number(range[1]) - 1))
@@ -160,7 +160,8 @@ describe('signing a PDF', () => {
     })
 
     // Signed after the password was set, as the signing programs do it.
-    const text = new TextDecoder('latin1').decode(locked)
+    // Not TextDecoder('latin1'): that is windows-1252, which changes the bytes 80 to 9F, and this text becomes a file again.
+    const text = Buffer.from(locked).toString('latin1')
     const [gap] = /<[0-9a-fA-F]{8000,}>/.exec(text)!
     const from = text.indexOf(gap)
     const to = from + gap.length

@@ -21,7 +21,8 @@ async function sample(): Promise<Uint8Array> {
   return doc.save({ useObjectStreams: false })
 }
 
-const text = (bytes: Uint8Array) => new TextDecoder('latin1').decode(bytes)
+// Not TextDecoder('latin1'): that is windows-1252, which changes the bytes 80 to 9F, and this text becomes a file again.
+const text = (bytes: Uint8Array) => Buffer.from(bytes).toString('latin1')
 const bytesOf = (words: string) => Uint8Array.from(words, (sign) => sign.charCodeAt(0))
 
 async function wordsIn(bytes: Uint8Array): Promise<string[]> {

@@ -1,3 +1,4 @@
+import { Blob as NodeBlob } from 'node:buffer'
 import { createRequire } from 'node:module'
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -106,8 +107,12 @@ function serve(answer: (file: string) => Response) {
     }),
   )
 }
-const online = () =>
-  serve((file) => (existsSync(file) ? new Response(readFileSync(file)) : new Response('', { status: 404 })))
+/** Newer Node answers with jsdom's Blob, which cannot be read back as bytes the way a browser's can. */
+function found(file: string): Response {
+  const bytes = readFileSync(file)
+  return Object.assign(new Response(bytes), { blob: async () => new NodeBlob([bytes]) as unknown as Blob })
+}
+const online = () => serve((file) => (existsSync(file) ? found(file) : new Response('', { status: 404 })))
 
 const opened: PDFDocumentProxy[] = []
 async function open(pictures: Picture[]): Promise<PDFDocumentProxy> {
